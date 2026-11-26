@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElAlert, ElButton, ElCard, ElInput, ElOption, ElSelect } from 'element-plus'
+import { ElAlert, ElButton, ElInput, ElOption, ElSelect, ElTag } from 'element-plus'
+import { poseFor, portraitFor, stateLabel } from '../../assets/stageManifest'
 import { useTypewriter } from '../../composables/useTypewriter'
 import { useGameStore } from '../../stores/game'
 
@@ -36,6 +37,17 @@ function isPending(round: { generation_status: string }): boolean {
   return PENDING_ROUNDS.includes(round.generation_status)
 }
 
+const portrait = computed(() =>
+  active.value ? portraitFor(active.value.npc_id, active.value.display_state) : null,
+)
+const broken = computed(() =>
+  ['PARTIAL_CONFESSION', 'CONFESSION'].includes(active.value?.display_state ?? ''),
+)
+// The model is still writing a reply this page waits for.
+const thinking = computed(() =>
+  game.conversations.some((round) => isPending(round) && !isExpired(round)),
+)
+
 // Expired and no longer polled: the page has stopped waiting for this round.
 function isExpired(round: {
   conversation_id: string
@@ -67,8 +79,28 @@ function contradict() {
 </script>
 
 <template>
-  <ElCard :header="`审讯 · ${active?.name ?? ''}`">
-    <div v-if="active" data-testid="interrogation-panel" class="panel">
+  <div v-if="active" data-testid="interrogation-panel" class="interrogation">
+    <!-- Left: the person. On narrow screens it folds into a name strip above the talk. -->
+    <aside
+      class="person"
+      :data-pose="poseFor(active.display_state)"
+      :data-state="active.display_state"
+      :aria-label="`审讯对象 ${active.name}`"
+    >
+      <div class="portrait" :class="{ thinking }" aria-hidden="true">
+        <img v-if="portrait" :src="portrait" alt="" />
+        <span v-else class="stand-in">{{ active.name.slice(0, 1) }}</span>
+      </div>
+      <div class="nameplate tm-panel">
+        <h2 class="name">{{ active.name }}</h2>
+        <span class="identity">{{ active.public_identity }}</span>
+        <ElTag size="small">{{ stateLabel(active.display_state) }}</ElTag>
+        <span v-if="broken" class="broken">已突破</span>
+        <span v-if="thinking" class="thinking-note">对方正在思索…</span>
+      </div>
+    </aside>
+
+    <section class="talk tm-panel">
       <ElAlert
         v-if="game.view?.session.generation_available === false"
         type="info"
@@ -212,14 +244,133 @@ function contradict() {
       <ElButton data-testid="leave-interrogation" :disabled="game.busy" @click="game.endTalk()">
         结束审讯
       </ElButton>
-    </div>
-  </ElCard>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-.panel {
+.interrogation {
+  display: grid;
+  grid-template-columns: minmax(0, 36fr) minmax(0, 64fr);
+  gap: 24px;
+  align-items: start;
+}
+.person {
+  /* The person stays in view while the transcript grows. */
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 12px;
+  --tm-pose: var(--tm-border);
+}
+.person[data-pose='tense'] {
+  --tm-pose: var(--tm-amber);
+}
+.person[data-pose='shaken'] {
+  --tm-pose: var(--tm-crimson);
+}
+.portrait {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  /* Keeps the nameplate above the fold on a 16:10 projector. */
+  max-height: 60vh;
+  display: grid;
+  place-items: center;
+  /* Fades into the room; no rectangle around the portrait (plan 4.2). */
+  mask-image: radial-gradient(ellipse 70% 75% at 50% 40%, #000 55%, transparent 100%);
+  background: radial-gradient(
+    ellipse 60% 50% at 50% 30%,
+    color-mix(in srgb, var(--tm-pose) 35%, transparent),
+    transparent 75%
+  );
+  transition: background var(--tm-motion-duration);
+}
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.stand-in {
+  font-family: 'Songti SC', 'Noto Serif SC', serif;
+  font-size: clamp(4rem, 10vw, 9rem);
+  color: var(--tm-paper);
+  opacity: 0.35;
+}
+.person[data-state='EVADING'] .portrait {
+  filter: brightness(0.6);
+}
+.person[data-state='EVADING'] .portrait::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tm-amber) 18%, transparent) 0 6px,
+    transparent 6px 22px
+  );
+}
+.portrait.thinking {
+  animation: breathe calc(var(--tm-motion-duration) * 12) ease-in-out infinite alternate;
+}
+@keyframes breathe {
+  to {
+    filter: brightness(1.25);
+  }
+}
+.nameplate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  border-color: var(--tm-pose);
+}
+.name {
+  margin: 0;
+  font-size: 1.25rem;
+  font-family: 'Songti SC', 'Noto Serif SC', serif;
+}
+.identity,
+.thinking-note {
+  color: var(--tm-text-muted);
+  font-size: 0.85rem;
+}
+.thinking-note {
+  flex-basis: 100%;
+  font-style: italic;
+}
+.broken {
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  color: var(--tm-ink);
+  background: var(--tm-amber);
+}
+.talk {
   display: grid;
   gap: 10px;
+}
+/* Narrow screens: no half-length portrait, a name strip with a small avatar instead. */
+@media (max-width: 767px) {
+  .interrogation {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .person {
+    position: static;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: center;
+  }
+  .portrait {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    mask-image: none;
+    border: 1px solid var(--tm-pose);
+  }
+  .stand-in {
+    font-size: 1.5rem;
+    opacity: 0.8;
+  }
 }
 .log {
   display: grid;
@@ -240,6 +391,7 @@ function contradict() {
   margin: 0;
   padding: 8px 12px;
   background: var(--el-fill-color-light);
+  border-left: 3px solid var(--tm-amber);
   border-radius: 4px;
 }
 .row {

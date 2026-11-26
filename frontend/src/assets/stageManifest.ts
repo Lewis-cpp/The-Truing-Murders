@@ -35,6 +35,20 @@ const poses: Record<string, Pose> = {
   CONFESSION: 'shaken',
 }
 
+const stateLabels: Record<string, string> = {
+  CALM: '平静',
+  DEFENSIVE: '戒备',
+  NERVOUS: '紧张',
+  PRESSURED: '动摇',
+  EVADING: '回避中',
+  CONFESSION: '已完整承认',
+  PARTIAL_CONFESSION: '部分承认',
+}
+
+export function stateLabel(displayState: string): string {
+  return stateLabels[displayState] ?? displayState
+}
+
 export function poseFor(displayState: string): Pose {
   return poses[displayState] ?? 'calm'
 }

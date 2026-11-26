@@ -1,19 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ElButton, ElCard, ElTag } from 'element-plus'
+import { stateLabel } from '../../assets/stageManifest'
 import { useGameStore } from '../../stores/game'
 
 const game = useGameStore()
 const actions = computed(() => game.view?.session.available_actions ?? [])
-const states: Record<string, string> = {
-  CALM: '平静',
-  DEFENSIVE: '戒备',
-  NERVOUS: '紧张',
-  PRESSURED: '动摇',
-  EVADING: '回避中',
-  CONFESSION: '已完整承认',
-  PARTIAL_CONFESSION: '部分承认',
-}
 </script>
 
 <template>
@@ -26,7 +18,7 @@ const states: Record<string, string> = {
         :data-testid="`npc-${npc.npc_id}`"
       >
         <strong>{{ npc.name }}</strong> · {{ npc.public_identity }}
-        <ElTag size="small">{{ states[npc.display_state] ?? npc.display_state }}</ElTag>
+        <ElTag size="small">{{ stateLabel(npc.display_state) }}</ElTag>
         <ElButton
           v-if="!npc.is_active"
           size="small"
