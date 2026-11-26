@@ -14,7 +14,7 @@ import pytest
 
 from backend.application.case import load_case
 from backend.application.conversation import check_reply, load_guard
-from backend.application.memory import ContextBudget, build_context
+from backend.application.memory import PROMPT_VERSION, ContextBudget, build_context
 from backend.config import Settings
 from backend.domain import rules
 from backend.domain.evidence import current_statement
@@ -92,7 +92,7 @@ def test_four_npcs_live_samples():
     normals = [r for r in rows if r["kind"] == "normal"]
     summary = {
         "model": settings.llm_model,
-        "prompt_version": "npc-1",
+        "prompt_version": PROMPT_VERSION,
         "calls": calls,
         "candidate_violations": Counter(r["guard"] for r in rows if r["guard"]),
         "visible_violations": sum(bool(r["forbidden_hits"]) for r in rows),

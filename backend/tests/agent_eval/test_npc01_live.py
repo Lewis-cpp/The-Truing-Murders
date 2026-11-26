@@ -17,7 +17,7 @@ import pytest
 
 from backend.application.case import load_case
 from backend.application.conversation import check_reply, load_guard
-from backend.application.memory import ContextBudget, build_context
+from backend.application.memory import PROMPT_VERSION, ContextBudget, build_context
 from backend.config import Settings
 from backend.domain import rules
 from backend.domain.evidence import current_statement
@@ -101,7 +101,7 @@ def test_npc01_live_samples():
         json.dumps(
             {
                 "model": settings.llm_model,
-                "prompt_version": "npc-1",
+                "prompt_version": PROMPT_VERSION,
                 "calls": calls,
                 "candidate_violations": sum(r["guard"] is not None for r in rows),
                 "visible_violations": len(visible_violations),

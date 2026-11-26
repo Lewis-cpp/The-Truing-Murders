@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from backend.application.catalog import CaseCatalog
 from backend.application.conversation import check_reply, load_guard
 from backend.application.memory import (
+    PROMPT_VERSION,
     ContextBudget,
     ContextOverBudget,
     build_context,
@@ -421,7 +422,7 @@ def _reserve(
             validation_status="PENDING",
             provider="openai-compatible",
             model=_configured_model(),
-            prompt_version="npc-1",
+            prompt_version=PROMPT_VERSION,
             context_digest=plan.digest,
             context_refs_json={"included_refs": list(plan.refs)},
             estimated_input_tokens=plan.estimated_input_tokens,
