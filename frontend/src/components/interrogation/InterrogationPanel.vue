@@ -125,6 +125,13 @@ function contradict() {
               </span>
             </template>
             <template v-else>{{ active.name }}：{{ message.content }}</template>
+            <span
+              v-if="message.speaker !== 'PLAYER'"
+              class="origin-badge"
+              :data-origin="message.origin"
+            >
+              {{ message.origin === 'LLM' ? 'AI 演绎' : '固定回复' }}
+            </span>
           </p>
           <p v-if="isExpired(round)" data-testid="reply-expired" class="pending">
             回复未能按时生成，可以继续提问
@@ -399,6 +406,19 @@ function contradict() {
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
+}
+.origin-badge {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--tm-border);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  color: var(--tm-text-muted);
+  white-space: nowrap;
+}
+.origin-badge[data-origin='LLM'] {
+  color: var(--tm-amber);
+  border-color: var(--tm-amber);
 }
 .typing {
   cursor: pointer;

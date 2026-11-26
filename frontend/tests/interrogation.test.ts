@@ -136,6 +136,22 @@ describe('interrogation', () => {
     wrapper.unmount()
   })
 
+  it('marks each reply as acted by the model or fixed', async () => {
+    const acted = conversation(2, '昨晚呢？', '（推了推眼镜）在休息区。')
+    acted.generation_status = 'COMPLETED'
+    acted.fallback_reason = null
+    acted.messages[1].origin = 'LLM'
+    stubFetch({
+      ...base,
+      'GET /api/v1/sessions/current': views(interrogation()),
+      [log]: () => conversationPage([conversation(1, '你好', '晚上好。'), acted]),
+    })
+    const wrapper = await mountView()
+    const badges = wrapper.findAll('.origin-badge').map((badge) => badge.text())
+    expect(badges).toEqual(['固定回复', 'AI 演绎'])
+    wrapper.unmount()
+  })
+
   it('points out a contradiction between this NPC’s testimony and held evidence', async () => {
     const view = interrogation()
     view.known_information = [
