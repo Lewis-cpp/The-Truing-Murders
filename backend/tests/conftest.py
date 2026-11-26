@@ -80,6 +80,8 @@ def db(migrated_url):
 def make_client(monkeypatch, url: str) -> TestClient:
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("ALLOWED_ORIGINS", f'["{ORIGIN}"]')
+    # A developer's .env may enable the real model; API tests run in fixed mode, like CI.
+    monkeypatch.setenv("LLM_ENABLED", "false")
     from backend.main import app
 
     return TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN})
