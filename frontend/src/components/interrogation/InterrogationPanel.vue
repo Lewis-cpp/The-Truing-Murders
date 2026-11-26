@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ElAlert, ElButton, ElInput, ElOption, ElSelect, ElTag } from 'element-plus'
+import { ElAlert, ElButton, ElInput, ElTag } from 'element-plus'
 import { poseFor, portraitFor, stateLabel } from '../../assets/stageManifest'
 import { useTypewriter } from '../../composables/useTypewriter'
 import { useGameStore } from '../../stores/game'
@@ -9,6 +9,7 @@ const game = useGameStore()
 const question = ref('')
 const testimonyId = ref('')
 const contradictionEvidenceId = ref('')
+const move = ref<'present' | 'contradict'>('present')
 const actions = computed(() => game.view?.session.available_actions ?? [])
 const active = computed(() => game.view?.npcs.find((npc) => npc.is_active) ?? null)
 // Only the active NPC's recorded words can be cited; public case facts are not testimony.
@@ -197,8 +198,29 @@ function contradict() {
           提问
         </ElButton>
       </div>
-      <div class="row">
-        <span>出示：</span>
+      <!-- One move at a time: the evidence tray or the contradiction picker. -->
+      <div class="moves" role="group" aria-label="出示或指证">
+        <ElButton
+          data-testid="move-present"
+          size="small"
+          :aria-pressed="move === 'present'"
+          :type="move === 'present' ? 'warning' : undefined"
+          @click="move = 'present'"
+        >
+          出示证物
+        </ElButton>
+        <ElButton
+          data-testid="move-contradict"
+          size="small"
+          :aria-pressed="move === 'contradict'"
+          :type="move === 'contradict' ? 'warning' : undefined"
+          @click="move = 'contradict'"
+        >
+          指出矛盾
+        </ElButton>
+      </div>
+      <div v-if="move === 'present'" class="tray">
+        <p v-if="!game.view?.evidence.length" class="hint">还没有可出示的证物。</p>
         <ElButton
           v-for="item in game.view?.evidence"
           :key="item.evidence_id"
@@ -211,38 +233,45 @@ function contradict() {
           {{ item.evidence_id }} · {{ item.name }}
         </ElButton>
       </div>
-      <div class="row">
-        <ElSelect
-          v-model="testimonyId"
-          placeholder="选择该角色的证词"
-          no-data-text="还没有记录该角色的证词"
-          style="width: 260px"
-        >
-          <ElOption
+      <div v-else class="picker">
+        <fieldset>
+          <legend>{{ active.name }}的证词</legend>
+          <p v-if="!testimony.length" class="hint">还没有记录该角色的证词。</p>
+          <label
             v-for="info in testimony"
             :key="info.information_ref.id"
-            :label="`${info.information_ref.id} · ${info.content}`"
-            :value="info.information_ref.id"
-          />
-        </ElSelect>
-        <ElSelect
-          v-model="contradictionEvidenceId"
-          placeholder="选择与之矛盾的证据"
-          style="width: 260px"
-        >
-          <ElOption
+            class="pick"
+            :data-testid="`cite-testimony-${info.information_ref.id}`"
+          >
+            <input v-model="testimonyId" type="radio" :value="info.information_ref.id" />
+            <span
+              ><strong>{{ info.information_ref.id }}</strong> {{ info.content }}</span
+            >
+          </label>
+        </fieldset>
+        <fieldset>
+          <legend>与之矛盾的证物</legend>
+          <p v-if="!game.view?.evidence.length" class="hint">还没有证物。</p>
+          <label
             v-for="item in game.view?.evidence"
             :key="item.evidence_id"
-            :label="`${item.evidence_id} · ${item.name}`"
-            :value="item.evidence_id"
-          />
-        </ElSelect>
+            class="pick"
+            :data-testid="`cite-evidence-${item.evidence_id}`"
+          >
+            <input v-model="contradictionEvidenceId" type="radio" :value="item.evidence_id" />
+            <span
+              ><strong>{{ item.evidence_id }}</strong> {{ item.name }}</span
+            >
+          </label>
+        </fieldset>
         <ElButton
+          data-testid="submit-contradiction"
           type="warning"
+          class="strike"
           :disabled="game.busy || !testimonyId || !contradictionEvidenceId"
           @click="contradict"
         >
-          指出矛盾
+          拍出矛盾
         </ElButton>
       </div>
       <p class="hint">
@@ -419,6 +448,60 @@ function contradict() {
 .origin-badge[data-origin='LLM'] {
   color: var(--tm-amber);
   border-color: var(--tm-amber);
+}
+.moves,
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Flex gap spaces the buttons; Element Plus' sibling margin would double it. */
+.moves .el-button + .el-button,
+.tray .el-button + .el-button {
+  margin-left: 0;
+}
+.picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.picker fieldset {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--tm-border);
+  border-radius: 4px;
+}
+.picker legend {
+  padding: 0 4px;
+  color: var(--tm-text-muted);
+  font-size: 0.85rem;
+}
+.pick {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.pick:has(input:checked) {
+  border-color: var(--tm-amber);
+}
+.pick input {
+  accent-color: var(--tm-amber);
+}
+.strike {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+@media (max-width: 767px) {
+  .picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .typing {
   cursor: pointer;

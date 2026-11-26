@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { ElOption, ElPopconfirm, ElSelect } from 'element-plus'
+import { ElPopconfirm } from 'element-plus'
 import GameView from '../src/views/GameView.vue'
 import { useGameStore } from '../src/stores/game'
 import type { KnownInformation, NpcView, SessionView } from '../src/api/types'
@@ -176,14 +176,16 @@ describe('interrogation', () => {
       },
     })
     const wrapper = await mountView()
-    expect(button(wrapper, '指出矛盾').attributes('disabled')).toBeDefined()
-    const [cited, against] = wrapper.findAllComponents(ElSelect)
-    const citable = cited.findAllComponents(ElOption).map((option) => option.props('value'))
-    expect(citable).toEqual(['K03'])
-    cited.vm.$emit('update:modelValue', 'K03')
-    against.vm.$emit('update:modelValue', 'E03')
-    await flushPromises()
-    await button(wrapper, '指出矛盾').trigger('click')
+    await wrapper.get('[data-testid="move-contradict"]').trigger('click')
+    const strike = () => wrapper.get('[data-testid="submit-contradiction"]')
+    expect(strike().attributes('disabled')).toBeDefined()
+    const citable = wrapper
+      .findAll('[data-testid^="cite-testimony-"]')
+      .map((card) => card.attributes('data-testid'))
+    expect(citable).toEqual(['cite-testimony-K03'])
+    await wrapper.get('[data-testid="cite-testimony-K03"] input').setValue()
+    await wrapper.get('[data-testid="cite-evidence-E03"] input').setValue()
+    await strike().trigger('click')
     await flushPromises()
     expect(requests).toEqual([{ body: { knowledge_id: 'K03', evidence_id: 'E03' }, version: '5' }])
     expect(wrapper.find('[role="status"] .el-alert--success').text()).toContain('矛盾成立')
