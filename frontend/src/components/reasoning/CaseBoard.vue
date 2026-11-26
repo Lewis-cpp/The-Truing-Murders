@@ -159,6 +159,10 @@ onUnmounted(() => {
   width: 100%;
   height: 260px;
 }
+/* Space the tag from the words around it; inline text gives it none. */
+.entries .el-tag {
+  margin: 0 6px;
+}
 .desc {
   color: var(--tm-text-muted, #5f6672);
 }

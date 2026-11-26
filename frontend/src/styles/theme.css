@@ -60,6 +60,11 @@ html.dark {
 .el-button--primary:not(.is-plain),
 .el-button--warning:not(.is-plain) {
   --el-button-text-color: var(--tm-ink);
+  /* The dark theme darkens amber on hover (4.3:1 with ink); lighten it instead. */
+  --el-button-hover-bg-color: color-mix(in srgb, var(--el-button-bg-color) 85%, white);
+  --el-button-hover-border-color: var(--el-button-hover-bg-color);
+  --el-button-active-bg-color: color-mix(in srgb, var(--el-button-bg-color) 75%, white);
+  --el-button-active-border-color: var(--el-button-active-bg-color);
 }
 
 .el-button--danger:not(.is-plain) {

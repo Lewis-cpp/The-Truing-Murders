@@ -23,6 +23,8 @@ export function graphOption(graph: RelationshipGraph): EChartsOption {
     })),
     // Dark stage: paper-colored labels, muted links (theme.css --tm-paper / --tm-text-muted).
     label: { show: true, color: '#ece8df' },
+    // Amber nodes instead of the ECharts default blue (--tm-amber).
+    itemStyle: { color: '#d49a45' },
     roam: true,
   }
   return { series: [series] } as EChartsOption
