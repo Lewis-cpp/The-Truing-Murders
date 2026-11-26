@@ -219,6 +219,8 @@ LLM_MODEL=（供应商与模型名）
 LLM_API_KEY=（密钥，只存于 .env）
 ```
 
+- 服务商不支持结构化输出（`json_schema`，如 DeepSeek）时设 `LLM_RESPONSE_FORMAT=json_object`；
+  两种模式下回复都必须恰好是 `{"text": ...}`，否则按无效输出回退。
 - `LLM_ENABLED=true` 但 `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` 缺任一项，后端启动直接失败，不静默降级。
 - 硬预算（整局不变）：单局调用 `LLM_SESSION_CALL_LIMIT=60`、单局 token `LLM_SESSION_TOKEN_LIMIT=200000`；
   单轮时限 `LLM_TIMEOUT_SECONDS=30`，输出上限 400 token。额度用尽后只返回固定回复，重试返回 429。

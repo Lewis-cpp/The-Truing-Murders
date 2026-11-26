@@ -115,11 +115,33 @@ class LLMGateway:
     def __init__(self, settings, transport: httpx2.BaseTransport | None = None):
         self._model = settings.llm_model
         self._api_key = settings.llm_api_key.get_secret_value()
+        self._response_format = (
+            {
+                "type": "json_schema",
+                "json_schema": {"name": "npc_reply", "strict": True, "schema": NPC_REPLY_SCHEMA},
+            }
+            if settings.llm_response_format == "json_schema"
+            else {"type": "json_object"}
+        )
         if transport is None:
             transport = httpx2.HTTPTransport(retries=0)
         self._client = httpx2.Client(
             base_url=settings.llm_base_url, transport=transport, follow_redirects=False
         )
+
+    def _messages(self, messages) -> list:
+        if self._response_format["type"] == "json_schema":
+            return list(messages)
+        # JSON mode (DeepSeek) answers with blank content when earlier replies in the
+        # history are plain text; show them in the same {"text": ...} shape it must emit.
+        # shortcut: the wrapper adds ~12 characters per earlier reply that the context
+        # budget does not count; move the wrapping into memory.py if budgets get tight.
+        return [
+            {**message, "content": json.dumps({"text": message["content"]}, ensure_ascii=False)}
+            if message["role"] == "assistant"
+            else message
+            for message in messages
+        ]
 
     def generate(self, call: LLMCall) -> GatewayResult:
         started = time.monotonic()
@@ -139,16 +161,9 @@ class LLMGateway:
                 "/chat/completions",
                 json={
                     "model": self._model,
-                    "messages": list(call.messages),
+                    "messages": self._messages(call.messages),
                     "max_tokens": call.max_output_tokens,
-                    "response_format": {
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": "npc_reply",
-                            "strict": True,
-                            "schema": NPC_REPLY_SCHEMA,
-                        },
-                    },
+                    "response_format": self._response_format,
                 },
                 headers={"Authorization": f"Bearer {self._api_key}"},
                 timeout=timeout,
