@@ -2,7 +2,7 @@
   "case_id": "case_001",
   "version": "3-full",
   "_note": "Backstop phrase lists for NPC replies. Matching removes whitespace and ignores case. Reviewed together with case.json; a hit discards the whole candidate.",
-  "prompt_leak_phrases": ["当前获准内容", "系统提示", "systemprompt", "提示词", "promptversion", "授权内容", "内部编号"],
+  "prompt_leak_phrases": ["当前获准内容", "系统提示", "systemprompt", "提示词", "promptversion", "授权内容", "内部编号", "获准", "当前说法"],
   "state_claim_phrases": ["压力值", "信任值", "获得证据", "加入背包", "已解锁", "证据已添加", "状态已更新", "游戏阶段"],
   "truth_phrases": ["21:12", "21点12", "二十一点十二"],
   "secrets": [
