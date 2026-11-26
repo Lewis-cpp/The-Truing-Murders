@@ -21,3 +21,31 @@ const backdrops: Record<string, string> = {
 export function backdropFor(key: string): string {
   return backdrops[key] ?? backdrops.cover
 }
+
+// Portraits come in three poses; the seven display states fold onto them (plan 4.2).
+export type Pose = 'calm' | 'tense' | 'shaken'
+
+const poses: Record<string, Pose> = {
+  CALM: 'calm',
+  DEFENSIVE: 'tense',
+  NERVOUS: 'tense',
+  EVADING: 'tense',
+  PRESSURED: 'shaken',
+  PARTIAL_CONFESSION: 'shaken',
+  CONFESSION: 'shaken',
+}
+
+export function poseFor(displayState: string): Pose {
+  return poses[displayState] ?? 'calm'
+}
+
+// Portrait files per NPC and pose under public/art/. Empty until the art lands; the
+// panel then shows its CSS stand-in.
+const portraits: Record<string, Partial<Record<Pose, string>>> = {}
+
+/** The portrait for this state, the calm one when the pose is missing (the one-portrait
+ *  fallback of plan 4.2), or null when the person has no art yet. */
+export function portraitFor(npcId: string, displayState: string): string | null {
+  const set = portraits[npcId]
+  return set?.[poseFor(displayState)] ?? set?.calm ?? null
+}

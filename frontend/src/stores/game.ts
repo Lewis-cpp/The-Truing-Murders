@@ -67,6 +67,8 @@ export const useGameStore = defineStore('game', () => {
   const citeRequests = ref<string[]>([])
   // The round the page is polling for, if any; the timer itself stays non-reactive.
   const pollingId = ref<string | null>(null)
+  // The round the last write created or retried; only its reply is played as new.
+  const freshRoundId = ref<string | null>(null)
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let expiredPolls = 0
 
@@ -205,6 +207,7 @@ export const useGameStore = defineStore('game', () => {
     try {
       const result = await send<DataWithSummary>(write)
       pending.value = null
+      freshRoundId.value = result.conversation?.conversation_id ?? null
       onSuccess?.(result.data, result)
       try {
         await refresh()
@@ -261,6 +264,7 @@ export const useGameStore = defineStore('game', () => {
     conversations,
     citeRequests,
     pollingId,
+    freshRoundId,
     stopPolling,
     // Read-only: polls an expired round again, for a settlement after the page stopped waiting.
     checkRound: startPolling,

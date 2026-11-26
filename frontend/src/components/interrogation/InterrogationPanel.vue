@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElAlert, ElButton, ElCard, ElInput, ElOption, ElSelect } from 'element-plus'
+import { useTypewriter } from '../../composables/useTypewriter'
 import { useGameStore } from '../../stores/game'
 
 const game = useGameStore()
@@ -16,6 +17,10 @@ const testimony = computed(() =>
   ),
 )
 const PENDING_ROUNDS = ['PREPARING', 'GENERATING']
+const typewriter = useTypewriter(
+  () => game.conversations,
+  () => game.freshRoundId,
+)
 // Why a round fell back to the fixed reply; shown next to it, never as an error of the player.
 const FALLBACK_REASONS: Record<string, string> = {
   MODEL_TIMEOUT: '模型超时',
@@ -80,6 +85,13 @@ function contradict() {
             :class="message.speaker === 'PLAYER' ? 'player' : 'npc-line'"
           >
             <template v-if="message.speaker === 'PLAYER'">你：{{ message.content }}</template>
+            <template v-else-if="message.message_id === typewriter.typingId.value">
+              <!-- Screen readers get the whole line once; the typing is for the eye only. -->
+              <span class="sr-only">{{ active.name }}：{{ message.content }}</span>
+              <span aria-hidden="true" class="typing" @click="typewriter.skip()">
+                {{ active.name }}：{{ typewriter.text(message) }}
+              </span>
+            </template>
             <template v-else>{{ active.name }}：{{ message.content }}</template>
           </p>
           <p v-if="isExpired(round)" data-testid="reply-expired" class="pending">
@@ -235,6 +247,9 @@ function contradict() {
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
+}
+.typing {
+  cursor: pointer;
 }
 .hint {
   color: var(--tm-text-muted, #5f6672);
