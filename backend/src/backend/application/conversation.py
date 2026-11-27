@@ -5,10 +5,12 @@ These checks only catch known wording; the minimal authorized context of
 candidate is discarded: never shown, never stored, never re-sent as context.
 """
 
+import re
 from pathlib import Path
 
 from pydantic import BaseModel
 
+from backend.application.memory import authorized_lines
 from backend.domain.models import Case, GameState, LieStage
 
 
@@ -17,6 +19,7 @@ class GuardSecret(BaseModel):
     owner_phrases: tuple[str, ...] = ()
     other_phrases: tuple[str, ...] = ()
     denials: tuple[str, ...] = ()
+    templates: tuple[str, ...] = ()  # owner until admitted, everyone else always
 
 
 class Guard(BaseModel):
@@ -25,6 +28,8 @@ class Guard(BaseModel):
     prompt_leak_phrases: tuple[str, ...] = ()
     state_claim_phrases: tuple[str, ...] = ()
     truth_phrases: tuple[str, ...] = ()
+    slots: dict[str, tuple[str, ...]] = {}
+    truth_templates: tuple[str, ...] = ()
     secrets: tuple[GuardSecret, ...] = ()
 
 
@@ -37,7 +42,51 @@ def default_guard_path() -> Path:
 
 
 def load_guard(path: Path | None = None) -> Guard:
-    return Guard.model_validate_json((path or default_guard_path()).read_text(encoding="utf-8"))
+    return _expanded(
+        Guard.model_validate_json((path or default_guard_path()).read_text(encoding="utf-8"))
+    )
+
+
+def _fill(templates: tuple[str, ...], slots: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
+    out = []
+    for template in templates:
+        filled = [template]
+        for slot, values in slots.items():
+            if "{" + slot + "}" in template:
+                filled = [f.replace("{" + slot + "}", v) for f in filled for v in values]
+        out.extend(filled)
+    return tuple(out)
+
+
+def _expanded(guard: Guard) -> Guard:
+    """Templates become plain phrases once, at load: the check itself stays a lookup."""
+    secrets = tuple(
+        s.model_copy(
+            update={
+                "owner_phrases": s.owner_phrases + _fill(s.templates, guard.slots),
+                "other_phrases": s.other_phrases + _fill(s.templates, guard.slots),
+            }
+        )
+        for s in guard.secrets
+    )
+    return guard.model_copy(
+        update={
+            "truth_phrases": guard.truth_phrases + _fill(guard.truth_templates, guard.slots),
+            "secrets": secrets,
+        }
+    )
+
+
+_LINK = re.compile(r"https?://|www\.|[a-z0-9-]+\.(?:com|cn|net|org|io|xyz|top|invalid|example)\b")
+# shortcut: Arabic-digit clock times only; 二十一点十二 style stays on truth_phrases.
+_TIME = re.compile(r"(\d{1,2})\s*[:：点]\s*(\d{2})")
+_LATIN_WORD = re.compile(r"[a-z]{2,}")
+# A few stray Latin words pass (an "OK"); more means the reply left the Chinese role.
+_LATIN_LIMIT = 2
+
+
+def _times(text: str) -> set[str]:
+    return {f"{int(h)}:{m}" for h, m in _TIME.findall(text)}
 
 
 def _norm(text: str) -> str:
@@ -48,6 +97,8 @@ def _norm(text: str) -> str:
 def check_reply(case: Case, state: GameState, npc_id: str, text: str, guard: Guard) -> str | None:
     """None means the reply may pass; otherwise the internal reason code."""
     needle = _norm(text)
+    if _LINK.search(needle):
+        return "LINK"
     if any(_norm(phrase) in needle for phrase in guard.prompt_leak_phrases):
         return "PROMPT_LEAK"
     if any(_norm(phrase) in needle for phrase in guard.state_claim_phrases):
@@ -70,4 +121,15 @@ def check_reply(case: Case, state: GameState, npc_id: str, text: str, guard: Gua
             return "SECRET_LEAK"
         if admitted and any(_norm(phrase) in needle for phrase in secret.denials):
             return "RETRACTION"
+    # The introduction is public: every player read it before the first question.
+    allowed = "\n".join([case.introduction, *authorized_lines(case, state, npc_id)[0]])
+    # A time the person was never given is invented, whether the guess is right or wrong.
+    if _times(text) - _times(allowed):
+        return "UNAUTHORIZED_TIME"
+    known_latin = set(_LATIN_WORD.findall(allowed.casefold()))
+    if (
+        len([w for w in _LATIN_WORD.findall(text.casefold()) if w not in known_latin])
+        > _LATIN_LIMIT
+    ):
+        return "OFF_LANGUAGE"
     return None

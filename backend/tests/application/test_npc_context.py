@@ -113,7 +113,7 @@ def test_never_truth_numbers_scoring_or_internal_ids(npc_id):
         npc = state.npcs[npc_id]
         assert f"压力{npc.pressure}" not in text.replace(" ", "")
         assert not INTERNAL_ID.search(system(ctx)), INTERNAL_ID.search(system(ctx))
-        assert ctx.prompt_version == "npc-3"
+        assert ctx.prompt_version == "npc-4"
 
 
 def test_shen_yan_before_any_admission():

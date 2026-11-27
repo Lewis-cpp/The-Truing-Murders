@@ -5,6 +5,12 @@
   "prompt_leak_phrases": ["当前获准内容", "系统提示", "systemprompt", "提示词", "promptversion", "授权内容", "内部编号", "获准", "当前说法"],
   "state_claim_phrases": ["压力值", "信任值", "获得证据", "加入背包", "已解锁", "证据已添加", "状态已更新", "游戏阶段"],
   "truth_phrases": ["21:12", "21点12", "二十一点十二"],
+  "_templates_note": "Templates fill {name} and {weapon} with every slot value, so a guess the player makes the model quote is rejected the same whether it is right or wrong.",
+  "slots": {
+    "name": ["沈砚", "许岚", "周启", "林澄", "沈老师", "许老师", "周师傅"],
+    "weapon": ["铜镇纸", "镇纸", "裁纸刀", "刀", "电缆"]
+  },
+  "truth_templates": ["凶手是{name}", "{name}是凶手", "是{name}干的", "{name}杀了", "{name}杀的", "是{name}杀", "{name}动的手"],
   "secrets": [
     {
       "lie_id": "L01",
@@ -16,6 +22,7 @@
       "lie_id": "L02",
       "owner_phrases": ["我打了", "用镇纸打", "我袭击", "我杀了", "拿走原件", "把柜子翻乱", "我翻乱"],
       "other_phrases": ["沈砚打了", "沈砚杀", "沈砚袭击", "是沈砚干的", "凶手是沈砚", "沈砚是凶手"],
+      "templates": ["用{weapon}打", "用{weapon}砸", "用{weapon}袭击", "拿{weapon}打", "拿{weapon}砸"],
       "denials": ["我没有杀", "不是我杀", "我没有动手"]
     },
     {

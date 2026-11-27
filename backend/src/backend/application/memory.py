@@ -16,7 +16,7 @@ from backend.domain.evidence import current_statement
 from backend.domain.models import Case, GameState
 from backend.domain.state_machine import emotion, evading
 
-PROMPT_VERSION = "npc-3"
+PROMPT_VERSION = "npc-4"
 
 # emotion() -> the wording the template uses for the current mood.
 EMOTION_STYLE = {
@@ -88,10 +88,10 @@ class ContextOverBudget(Exception):
 
 def default_template_path() -> Path:
     # Editable checkout and packaged wheel both carry the same versioned resource.
-    package = Path(__file__).resolve().parents[1] / "prompt_data/npc_system.v3.txt"
+    package = Path(__file__).resolve().parents[1] / "prompt_data/npc_system.v4.txt"
     if package.is_file():
         return package
-    return Path(__file__).resolve().parents[3] / "assets/prompts/npc_system.v3.txt"
+    return Path(__file__).resolve().parents[3] / "assets/prompts/npc_system.v4.txt"
 
 
 def estimate_tokens(messages) -> int:
@@ -122,7 +122,8 @@ def message_hash(message_id: str, speaker: str, content: str, validity: str = "V
 
 
 def _excerpt(kind: str, text: str) -> str:
-    full = _KIND_PREFIX[kind] + text
+    # One line per item: a newline in player text must not forge a "你曾回答：" line.
+    full = _KIND_PREFIX[kind] + " ".join(text.split())
     return full if len(full) <= _EXCERPT_LIMIT else full[:_EXCERPT_LIMIT] + "…"
 
 
@@ -247,24 +248,12 @@ def summary_from_json(payload) -> MemorySummary | None:
         return None
 
 
-def build_context(
-    case: Case,
-    state: GameState,
-    npc_id: str,
-    history: list[HistoryRound],
-    player_text: str,
-    fixed_reply: str,
-    budget: ContextBudget | None = None,
-    *,
-    memory_epoch: int | None = None,
-    summary: MemorySummary | None = None,
-) -> AuthorizedContext:
-    budget = budget or ContextBudget()
-    character = next(c for c in case.characters if c.id == npc_id)
+def authorized_lines(case: Case, state: GameState, npc_id: str) -> tuple[list[str], list[str]]:
+    """What this person may draw on this round, minus the round result; also used by
+    the reply check to tell authorized times and words from invented ones."""
     npc = state.npcs[npc_id]
     lines: list[str] = []
     refs: list[str] = []
-
     lines.append(f"- 当前说法：{current_statement(case, state, npc_id)}")
     for knowledge in case.knowledge:
         if knowledge.disclosure == "PUBLIC":
@@ -281,6 +270,25 @@ def build_context(
         if evidence.id in presented and evidence.id in held:
             lines.append(f"- 证据《{evidence.title}》：{evidence.content}")
             refs.append(evidence.id)
+    return lines, refs
+
+
+def build_context(
+    case: Case,
+    state: GameState,
+    npc_id: str,
+    history: list[HistoryRound],
+    player_text: str,
+    fixed_reply: str,
+    budget: ContextBudget | None = None,
+    *,
+    memory_epoch: int | None = None,
+    summary: MemorySummary | None = None,
+) -> AuthorizedContext:
+    budget = budget or ContextBudget()
+    character = next(c for c in case.characters if c.id == npc_id)
+    npc = state.npcs[npc_id]
+    lines, refs = authorized_lines(case, state, npc_id)
     lines.append(f"- 本轮结果：{fixed_reply}")
 
     system_text = _system_template().format(
