@@ -425,3 +425,25 @@ def test_disabled_generation_is_exactly_the_fixed_mode(client):
         "GENERATION_DISABLED",
     )
     assert dispatcher.tasks == []
+
+
+def test_an_evading_person_is_never_sent_to_the_model(llm_client):
+    gateway = FakeGateway(ok("陆衡是负责人，我负责B17组。"))
+    dispatcher = install(llm_client, gateway)
+    player = Player(llm_client)
+    player.start()
+    for action in ("A01", "A02", "A03"):
+        player.investigate(action)
+    player.talk()
+    player.ask_topic("Q01")
+    player.contradict("K03", "E01")
+    started = player.present("E02").json()  # the move that starts the evasion
+    chat = player.chat("别生气，陆衡平时是负责人吗？").json()
+    for round_ in (started["conversation"], chat["conversation"]):
+        assert (round_["generation_status"], round_["fallback_reason"]) == (
+            "FALLBACK",
+            "GENERATION_DISABLED",
+        )
+        assert round_["fixed_reply"] == started["data"]["fixed_reply"]
+    assert dispatcher.run_all() == 0
+    assert gateway.calls == []

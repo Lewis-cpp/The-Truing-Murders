@@ -36,7 +36,7 @@ from backend.domain.models import (
     StepEvidenceLink,
 )
 from backend.domain.rules import open_scenes
-from backend.domain.state_machine import guard, transition
+from backend.domain.state_machine import evading, guard, transition
 from backend.infrastructure.database.models import ActionRequest, CaseTemplate, Visitor
 from backend.infrastructure.database.repositories.case_repository import CaseRepository
 from backend.infrastructure.database.repositories.session_repository import (
@@ -882,7 +882,8 @@ class GameService:
                 lambda *_: {"npc_id": npc_id, "fixed_reply": reply},
                 conversation=conversation,
                 conversation_data=lambda view, _data: {"conversation_id": view["conversation_id"]},
-                generation_npc=npc_id,
+                # An evading person only repeats the evade line; the model is not asked.
+                generation_npc=None if evading(case, saved.state.npcs[npc_id]) else npc_id,
             )
 
         return self._submit_task(self._execute(visitor_id, session_id, command, "CHAT", handler))
@@ -1088,7 +1089,7 @@ class GameService:
                 presented_evidence_id=evidence_id,
                 input_json={"npc_id": npc_id, "evidence_id": evidence_id},
                 conversation=conversation,
-                generation_npc=npc_id,
+                generation_npc=None if evading(case, after.npcs[npc_id]) else npc_id,
             )
 
         return self._submit_task(
