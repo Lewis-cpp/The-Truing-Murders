@@ -18,6 +18,14 @@ body {
   padding: 16px 16px 64px;
 }
 
+/* Exploration fills exactly one screen so the survey card lands above the fold. */
+.game:has(> .stage-scene) {
+  min-height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
 .tm-panel {
   background: var(--tm-surface);
   border: 1px solid var(--tm-border);
@@ -79,6 +87,10 @@ body {
 /* Exploration keeps the room visible: the survey card stays narrow on the left. */
 .stage-scene {
   max-width: 640px;
+  /* Intro on top, survey card docked bottom-left of whatever height the HUD leaves. */
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .game .el-card,

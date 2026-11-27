@@ -57,6 +57,34 @@ describe('single stage', () => {
     wrapper.unmount()
   })
 
+  it('marks done actions and ties a lock reason to its button', async () => {
+    const view = twoRooms()
+    view.scenes[0].actions[0].completed = true
+    view.scenes[1].actions[0] = {
+      ...view.scenes[1].actions[0],
+      enabled: false,
+      disabled_reason: '需要先取得钥匙。',
+    }
+    stubFetch({
+      'POST /api/v1/visitors': () => json(201, { current_session_id: view.session.session_id }),
+      'GET /api/v1/cases': () => json(200, { items: [caseSummary] }),
+      'GET /api/v1/sessions/current': () =>
+        json(200, { current_session_id: view.session.session_id, session: view }),
+    })
+    const wrapper = mount(GameView, { attachTo: document.body })
+    await flushPromises()
+
+    const room = wrapper.get('[data-testid="scene-S01"]')
+    const total = view.scenes[0].actions.length
+    expect(room.text()).toContain(`1/${total}`)
+    expect(room.text()).toContain('已调查')
+
+    const locked = wrapper.get('[data-testid="action-A05"]')
+    expect(locked.attributes('disabled')).toBeDefined()
+    expect(wrapper.get(`#${locked.attributes('aria-describedby')}`).text()).toBe('需要先取得钥匙。')
+    wrapper.unmount()
+  })
+
   it('opens the dossier, closes it with Esc and returns focus to the trigger', async () => {
     const wrapper = await mountView()
     const dossier = wrapper.get('#dossier')
