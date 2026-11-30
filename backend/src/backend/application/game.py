@@ -126,8 +126,11 @@ class Game:
 
     def talk(self, npc_id: str) -> str:
         guard(self._state, "talk")
-        character = self._case.character(npc_id)
-        if character is None or not character.interrogatable:
+        try:
+            interrogatable = self._case.character(npc_id).interrogatable
+        except KeyError:
+            interrogatable = False
+        if not interrogatable:
             raise GameError("该角色不在本版本可审讯范围内。", "NPC_NOT_FOUND")
         self._commit(transition(self._state, "talk", npc_id))
         return current_statement(self._case, self._state, npc_id)

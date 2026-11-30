@@ -786,9 +786,10 @@ class GameService:
 
     @staticmethod
     def _check_npc(case: Case, npc_id: str) -> None:
-        character = case.character(npc_id)
-        if character is None:
-            raise ApiProblem("NPC_NOT_FOUND", "找不到该角色。")
+        try:
+            character = case.character(npc_id)
+        except KeyError:
+            raise ApiProblem("NPC_NOT_FOUND", "找不到该角色。") from None
         if not character.interrogatable:
             raise ApiProblem("NPC_UNAVAILABLE", "该角色本版本不可审讯。")
 

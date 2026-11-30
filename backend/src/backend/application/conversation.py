@@ -137,8 +137,9 @@ def check_reply(case: Case, state: GameState, npc_id: str, text: str, guard: Gua
         return "TRUTH_LEAK"
     npc = state.npcs[npc_id]
     for secret in guard.secrets:
-        lie = case.lie(secret.lie_id)
-        if lie is None:
+        try:
+            lie = case.lie(secret.lie_id)
+        except KeyError:  # the guard file names a layer this case version does not have
             continue
         # Only the owner, once admitted, may say it; to everyone else every phrase is shut,
         # so asking each person to quote a phrase shows nobody who owns the secret.
