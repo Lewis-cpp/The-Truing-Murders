@@ -20,6 +20,7 @@ import {
   type Box3,
 } from '../src/world3d/floorplan'
 import { MAX_ASSIST, assistMargin, pickTarget, rayBox } from '../src/world3d/interactionTargeting'
+import { MODEL_SLOTS } from '../src/world3d/assetRegistry'
 import {
   MAX_LOOK_DELTA,
   createLookFilter,
@@ -118,6 +119,12 @@ describe('floorplan', () => {
     expect(end.z).toBeGreaterThan(HALL.minZ)
   })
 
+  it('blocks walking through the S02 desk and gives props realistic slot heights', () => {
+    const end = walk({ x: -7.6, z: 4.8 }, 0, -2)
+    expect(end.z).toBeGreaterThan(3.9)
+    expect(MODEL_SLOTS.prop_A04.targetHeight).toBeGreaterThan(MODEL_SLOTS.prop_A02.targetHeight)
+  })
+
   it('makes the rain louder by the window and muffled in sealed rooms', () => {
     expect(rainProximity(-10.5, 0)).toBeGreaterThan(rainProximity(0, 0))
     expect(rainProximity(9, 8)).toBeLessThan(rainProximity(-5, -5))
@@ -158,6 +165,14 @@ describe('interaction targeting', () => {
   it('never picks through a wall', () => {
     const wall = { min: { x: -2, y: 0, z: -1.1 }, max: { x: 2, y: 3, z: -0.9 } }
     expect(pickTarget(eye, north, [{ id: 'behind', box: box(0, 1.6, -2) }], [wall])).toBeNull()
+  })
+
+  it('prefers a clearly closer prop over a higher-priority person behind it', () => {
+    const targets = [
+      { id: 'prop:A02', box: box(0, 1.6, -1.2, 0.3), priority: 1 },
+      { id: 'npc:NPC01', box: box(0, 1.6, -2.6, 0.6), priority: 2 },
+    ]
+    expect(pickTarget(eye, north, targets, [])?.id).toBe('prop:A02')
   })
 })
 

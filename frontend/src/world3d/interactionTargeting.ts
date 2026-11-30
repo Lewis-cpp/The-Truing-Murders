@@ -19,6 +19,7 @@ export interface Pick {
 }
 
 export const MAX_ASSIST = 0.18
+export const DEPTH_TIE_METERS = 0.25
 
 /** Small things get more help than big ones; the margin never exceeds MAX_ASSIST. */
 export function assistMargin(box: Box3): number {
@@ -97,7 +98,12 @@ export function pickTarget(
     if (blocked) continue
     picks.push({ id: target.id, distance: enter, offset, priority: target.priority ?? 0 })
   }
-  picks.sort((a, b) => a.offset - b.offset || b.priority - a.priority || a.distance - b.distance)
+  picks.sort((a, b) => {
+    if (a.offset !== b.offset) return a.offset - b.offset
+    // A clearly closer hit wins over a higher-priority target behind it (Anchor's depth tie).
+    if (Math.abs(a.distance - b.distance) > DEPTH_TIE_METERS) return a.distance - b.distance
+    return b.priority - a.priority || a.distance - b.distance
+  })
   const best = picks[0]
   return best ? { id: best.id, distance: best.distance, offset: best.offset } : null
 }

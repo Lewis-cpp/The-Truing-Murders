@@ -96,7 +96,16 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 const openScenes = computed(() => (game.view?.scenes ?? []).map((s) => s.scene_id).join(','))
-const presentNpcs = computed(() => (game.view?.npcs ?? []).map((n) => n.npc_id).join(','))
+const npcStatesKey = computed(() =>
+  (game.view?.npcs ?? []).map((n) => `${n.npc_id}:${n.display_state}`).join(','),
+)
+const actionStatesKey = computed(() =>
+  (game.view?.scenes ?? [])
+    .flatMap((s) =>
+      s.actions.map((a) => `${a.action_id}:${Number(a.enabled)}:${Number(a.completed)}`),
+    )
+    .join(','),
+)
 
 function syncDoors() {
   stage.openDoors = engine
@@ -108,7 +117,10 @@ function syncWorld() {
   if (!engine) return
   const fresh = engine.sync(
     openScenes.value.split(',').filter(Boolean),
-    presentNpcs.value.split(','),
+    (game.view?.npcs ?? []).map((n) => ({ npcId: n.npc_id, displayState: n.display_state })),
+    (game.view?.scenes ?? []).flatMap((s) =>
+      s.actions.map((a) => ({ actionId: a.action_id, enabled: a.enabled, completed: a.completed })),
+    ),
   )
   for (const id of fresh) stage.say(`${sceneName(id)}门禁已解锁`)
   syncDoors()
@@ -131,9 +143,9 @@ onMounted(async () => {
         onInteract: interact,
         onPose: (x, z, yaw) => (stage.player = { x, z, yaw }),
         onLockChange: (locked) => (stage.pointerLocked = locked),
-        onLowFps: () => {
+        onLowFps: (silent) => {
           stage.explore.quality = 'performance'
-          stage.say('画面较卡，已自动切换到性能流畅档（可在设置中改回）')
+          if (!silent) stage.say('画面较卡，已自动切换到性能流畅档（可在设置中改回）')
         },
         onLockedDoor: (id) => stage.say(`🔒 ${sceneName(id)}门禁已锁 · 需在现场获取前置线索`),
       },
@@ -173,7 +185,7 @@ function applyOverlays() {
 }
 
 watch(() => stage.overlays, applyOverlays, { deep: true })
-watch([openScenes, presentNpcs], syncWorld)
+watch([openScenes, npcStatesKey, actionStatesKey], syncWorld)
 watch(
   () => game.view?.session.session_id,
   (next, prev) => {

@@ -19,9 +19,12 @@ import {
   type NpcAnchor,
   type Rect,
 } from './floorplan'
+import { portraitFor } from '../assets/stageManifest'
 import {
+  floorShadowTexture,
   labelMaterial,
   ledMaterial,
+  portraitCutoutTexture,
   rainGlassTexture,
   screenMaterial,
   surfaceMaterial,
@@ -39,17 +42,28 @@ export interface DoorRig {
   box: Box3
 }
 
+export interface PropRig {
+  holder: THREE.Group
+  placeholder: THREE.Group
+  beacon: THREE.Mesh
+  beaconMat: THREE.MeshStandardMaterial
+}
+
 export interface NpcRig {
   anchor: NpcAnchor
   group: THREE.Group
-  torso: THREE.Object3D
+  placeholder: THREE.Group
+  portraitMesh: THREE.Mesh
+  portraitMat: THREE.MeshStandardMaterial
+  portraitUrl: string | null
   yaw: number
   box: Box3
+  setPortrait(url: string | null, dimmed: boolean): void
 }
 
 export interface BuiltWorld {
   root: THREE.Group
-  props: Map<string, THREE.Group>
+  props: Map<string, PropRig>
   doors: Map<string, DoorRig>
   npcs: Map<string, NpcRig>
   occluders: Box3[]
@@ -465,16 +479,37 @@ function monitor(
 
 // ---------------------------------------------------------------- props
 
-function propGroup(root: THREE.Group, props: Map<string, THREE.Group>, actionId: string) {
-  const g = new THREE.Group()
-  g.name = `prop_${actionId}`
-  g.userData.interactableId = `prop:${actionId}`
-  root.add(g)
-  props.set(actionId, g)
-  return g
+function propGroup(root: THREE.Group, props: Map<string, PropRig>, actionId: string) {
+  const holder = new THREE.Group()
+  holder.name = `prop_${actionId}`
+  holder.userData.interactableId = `prop:${actionId}`
+  const placeholder = new THREE.Group()
+  placeholder.name = `prop_${actionId}_mesh`
+  holder.add(placeholder)
+
+  // Subtle uninvestigated clue glint: rewards scanning the room, hides once completed.
+  const spec = PROPS.find((p) => p.actionId === actionId)
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: 0xffd58a,
+    emissive: 0xd49a45,
+    emissiveIntensity: 1.55,
+    roughness: 0.25,
+    transparent: true,
+    opacity: 0.78,
+  })
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), beaconMat)
+  if (spec) {
+    beacon.position.set(spec.at.x, spec.at.y + Math.min(0.32, spec.size.y / 2 + 0.08), spec.at.z)
+  }
+  beacon.visible = false
+  holder.add(beacon)
+
+  root.add(holder)
+  props.set(actionId, { holder, placeholder, beacon, beaconMat })
+  return placeholder
 }
 
-function buildS01(root: THREE.Group, props: Map<string, THREE.Group>) {
+function buildS01(root: THREE.Group, props: Map<string, PropRig>) {
   // Desk, lamp and chair face the spawn point.
   desk(root, -5.6, -7.25, 1.8, 0.85)
   box(root, surfaceMaterial('wood'), 0.5, 0.6, 0.75, -6.2, 0.1, -7.25)
@@ -571,7 +606,7 @@ function buildS01(root: THREE.Group, props: Map<string, THREE.Group>) {
   shelfUnit(root, -8.6, -8.9, 2.4, 0.5, 2.2, true, 5, 0.7)
 }
 
-function buildS02(root: THREE.Group, props: Map<string, THREE.Group>) {
+function buildS02(root: THREE.Group, props: Map<string, PropRig>) {
   box(root, surfaceMaterial('wood'), 2.6, 1.0, 0.6, -5.4, 0, 5.45)
   box(root, surfaceMaterial('wood'), 2.7, 0.05, 0.7, -5.4, 1.0, 5.4)
   const a05 = propGroup(root, props, 'A05')
@@ -609,7 +644,7 @@ function buildS02(root: THREE.Group, props: Map<string, THREE.Group>) {
   chair(root, -7.6, 4.3, Math.PI)
 }
 
-function buildS03(root: THREE.Group, props: Map<string, THREE.Group>) {
+function buildS03(root: THREE.Group, props: Map<string, PropRig>) {
   const rackBody = surfaceMaterial('rack')
   let seed = 1
   for (const x of [1.6, 3.3]) {
@@ -673,7 +708,7 @@ function buildS03(root: THREE.Group, props: Map<string, THREE.Group>) {
   pen.rotation.z = Math.PI / 2
 }
 
-function buildS04(root: THREE.Group, props: Map<string, THREE.Group>) {
+function buildS04(root: THREE.Group, props: Map<string, PropRig>) {
   const steel = surfaceMaterial('metal')
   box(root, steel, 3.4, 2.2, 0.66, 5.0, 0, 9.25, 1)
   for (let i = 1; i < 4; i++)
@@ -840,239 +875,104 @@ function buildDoor(root: THREE.Group, spec: DoorSpec, label: string): DoorRig {
   }
 }
 
-function capsule(
-  parent: THREE.Object3D,
-  m: THREE.Material,
-  r: number,
-  len: number,
-  x: number,
-  y: number,
-  z: number,
-) {
-  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 14), m)
-  mesh.position.set(x, y, z)
-  mesh.castShadow = true
-  parent.add(mesh)
-  return mesh
-}
-
-/** A body of revolution from (radius, height) pairs, flattened front-to-back; a gap of
- *  `open` radians centred on the front (+z) leaves an open jacket or vest. */
-function lathe(
-  parent: THREE.Object3D,
-  m: THREE.Material,
-  profile: [number, number][],
-  y: number,
-  depth = 0.66,
-  open = 0,
-) {
-  const points = profile.map(([r, h]) => new THREE.Vector2(r, h))
-  const geo = new THREE.LatheGeometry(points, 28, open / 2, Math.PI * 2 - open)
-  const mesh = new THREE.Mesh(geo, m)
-  mesh.position.y = y
-  mesh.scale.z = depth
-  mesh.castShadow = true
-  mesh.receiveShadow = true
-  parent.add(mesh)
-  return mesh
-}
-
-function sphere(
-  parent: THREE.Object3D,
-  m: THREE.Material,
-  r: number,
-  x: number,
-  y: number,
-  z: number,
-  scale: [number, number, number] = [1, 1, 1],
-) {
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), m)
-  mesh.position.set(x, y, z)
-  mesh.scale.set(...scale)
-  mesh.castShadow = true
-  parent.add(mesh)
-  return mesh
-}
-
-// Torso from the hips (0) to the base of the neck: waist, chest, sloping shoulders.
-const TORSO: [number, number][] = [
-  [0.001, 0],
-  [0.15, 0.0],
-  [0.138, 0.12],
-  [0.162, 0.3],
-  [0.172, 0.43],
-  [0.15, 0.5],
-  [0.085, 0.555],
-  [0.045, 0.57],
-]
-// A coat or jacket hem below the waist, open at the bottom.
-const HEM: [number, number][] = [
-  [0.152, 0.04],
-  [0.162, -0.06],
-  [0.178, -0.16],
-]
-
-/** A volumetric figure built in layers: legs and shoes, a shaped torso with a hem, shoulders,
- *  jointed arms with hands, neck, a head with jaw, nose, eyes, brows, ears and hair, and each
- *  person's clothing cue. Front is +z; the torso breathes, the group turns to the player. */
+/** A 2.5D HD painted portrait cut cleanly out of its dark backdrop, grounded by a soft
+ *  floor contact shadow and rim ring, and live-synced with the suspect's display_state.
+ *  Wrapped inside `placeholder` so dropping in `npc_NPC0x.glb` replaces the whole figure. */
 function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
-  const [coat, accent, trousers] = anchor.palette
   const group = new THREE.Group()
   group.position.set(anchor.x, 0, anchor.z)
   group.rotation.y = anchor.yaw
   group.userData.interactableId = `npc:${anchor.npcId}`
-  const skin = mat(0xc29c84, 0.62)
-  const cloth = mat(coat, 0.95)
-  const shirt = mat(accent, 0.85)
-  const legs = mat(trousers, 0.95)
-  const dark = mat(0x0d0d0f, 0.4)
-  const hairMat = mat(0x16120f, 0.85)
-  const hem = new THREE.MeshStandardMaterial({
-    color: coat,
-    roughness: 0.95,
+
+  const placeholder = new THREE.Group()
+  placeholder.name = `npc_${anchor.npcId}_portrait`
+  group.add(placeholder)
+
+  // Soft floor contact shadow grounding the full-height 2.5D figure on the terrazzo.
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.48, 24),
+    new THREE.MeshBasicMaterial({
+      map: floorShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+    }),
+  )
+  shadow.rotation.x = -Math.PI / 2
+  shadow.position.y = 0.008
+  placeholder.add(shadow)
+
+  const initialUrl = portraitFor(anchor.npcId, 'CALM')
+  const initialMap = initialUrl ? portraitCutoutTexture(initialUrl) : null
+  // Full-height grounded plane (width 0.75m, height 1.92m matching 512x1311 extended cutout):
+  // shoes rest on y = 0.00m inside the contact shadow, waist ~0.92m, eyes ~1.63m (level with camera).
+  const portraitMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: initialMap,
+    emissive: 0xffffff,
+    emissiveMap: initialMap,
+    emissiveIntensity: 0.44,
+    roughness: 0.85,
+    metalness: 0,
+    transparent: true,
+    alphaTest: 0.02,
     side: THREE.DoubleSide,
   })
-  const tailored = anchor.extra === 'glasses' || anchor.extra === 'notebook'
+  const portraitMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.92), portraitMat)
+  portraitMesh.position.y = 0.96
+  portraitMesh.renderOrder = 2
+  placeholder.add(portraitMesh)
 
-  for (const sx of [-1, 1]) {
-    capsule(group, legs, 0.07, 0.34, sx * 0.09, 0.71, 0)
-    capsule(group, legs, 0.056, 0.36, sx * 0.09, 0.29, 0.005)
-    box(group, mat(0x121214, 0.45, 0.1), 0.095, 0.075, 0.25, sx * 0.09, 0, 0.045)
-  }
-
-  const torso = new THREE.Object3D()
-  torso.position.y = 0.9
-  group.add(torso)
-  // Shirt underneath; open garments leave a V of it showing at the front.
-  if (tailored) lathe(torso, shirt, TORSO, 0)
-  const outer = anchor.extra === 'notebook' ? mat(0x24262c, 0.9) : cloth
-  lathe(
-    torso,
-    outer,
-    TORSO.map(([r, h]) => [r + (tailored ? 0.006 : 0), h]),
-    0,
-    0.66,
-    tailored ? 0.55 : 0,
-  )
-  if (anchor.extra !== 'notebook') {
-    const flare = anchor.extra === 'folder' ? HEM.slice(0, 2) : HEM
-    lathe(torso, hem, flare, 0, 0.68, anchor.extra === 'glasses' ? 0.5 : 0)
-  }
-  if (anchor.extra === 'glasses') {
-    // Lapels along the open front, and a dark tie.
-    for (const sx of [-1, 1]) {
-      const lapel = box(torso, cloth, 0.045, 0.2, 0.012, sx * 0.05, 0.3, 0.108)
-      lapel.rotation.z = sx * 0.35
-    }
-    box(torso, mat(0x2a2030, 0.6), 0.03, 0.22, 0.01, 0, 0.25, 0.104)
-  }
-  if (anchor.extra === 'jacket') {
-    box(torso, mat(0x9aa3ad, 0.3, 0.8), 0.008, 0.44, 0.008, 0, 0.06, 0.112)
-    lathe(
-      torso,
-      cloth,
-      [
-        [0.075, 0.5],
-        [0.082, 0.58],
-        [0.07, 0.6],
-      ],
-      0,
-      0.9,
-    )
-  }
-  // Shirt collar.
-  for (const sx of [-1, 1]) {
-    const tip = box(torso, shirt, 0.05, 0.03, 0.012, sx * 0.03, 0.53, 0.06)
-    tip.rotation.z = sx * -0.5
-  }
-  for (const sx of [-1, 1]) sphere(torso, outer, 0.066, sx * 0.175, 0.485, 0, [1, 0.85, 0.9])
-
-  const holding = anchor.extra === 'folder' || anchor.extra === 'notebook'
-  for (const sx of [-1, 1]) {
-    const upper = capsule(torso, outer, 0.048, 0.24, sx * 0.205, 0.33, 0)
-    upper.rotation.z = sx * 0.07
-    const elbow = new THREE.Object3D()
-    elbow.position.set(sx * 0.215, 0.19, 0)
-    torso.add(elbow)
-    // People holding something bring the forearm up in front of the chest.
-    elbow.rotation.x = holding ? -1.25 : -0.12
-    if (holding) elbow.rotation.z = sx * -0.35
-    capsule(elbow, outer, 0.042, 0.22, 0, -0.14, 0)
-    sphere(elbow, skin, 0.038, 0, -0.3, 0.005, [0.8, 1.15, 0.6])
-  }
-
-  cyl(torso, skin, 0.043, 0.09, 0, 0.55, 0, 12)
-  const head = new THREE.Object3D()
-  head.position.set(0, 0.735, 0.01)
-  torso.add(head)
-  sphere(head, skin, 0.1, 0, 0, 0, [0.88, 1.06, 0.98])
-  sphere(head, skin, 0.074, 0, -0.052, 0.014, [0.95, 0.88, 0.95])
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.04, 8), skin)
-  nose.rotation.x = Math.PI / 2
-  nose.position.set(0, -0.012, 0.1)
-  head.add(nose)
-  for (const sx of [-1, 1]) {
-    sphere(head, dark, 0.011, sx * 0.034, 0.016, 0.084)
-    box(head, hairMat, 0.032, 0.007, 0.01, sx * 0.035, 0.034, 0.086)
-    sphere(head, skin, 0.022, sx * 0.087, 0, -0.005, [0.45, 1, 0.8])
-  }
-  const cap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.106, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
-    hairMat,
-  )
-  cap.position.set(0, 0.012, -0.01)
-  cap.scale.set(0.93, 1.05, 1.02)
-  head.add(cap)
-  if (anchor.extra === 'folder') {
-    // Longer hair down the back of the neck.
-    sphere(head, hairMat, 0.095, 0, -0.04, -0.035, [0.95, 1.25, 0.8])
-    box(torso, mat(0x6a4a2a, 0.7), 0.24, 0.32, 0.02, 0, 0.12, 0.17)
-  }
-  if (anchor.extra === 'notebook') box(torso, mat(0x2d2a26, 0.7), 0.13, 0.18, 0.02, 0.06, 0.16, 0.2)
-  if (anchor.extra === 'glasses') {
-    const metal = mat(0xc9ccd0, 0.2, 1)
-    for (const sx of [-1, 1]) {
-      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0035, 6, 18), metal)
-      lens.position.set(sx * 0.034, 0.014, 0.094)
-      head.add(lens)
-    }
-    box(head, metal, 0.02, 0.003, 0.003, 0, 0.014, 0.096)
-  }
   root.add(group)
-  return {
+  const rig: NpcRig = {
     anchor,
     group,
-    torso,
+    placeholder,
+    portraitMesh,
+    portraitMat,
+    portraitUrl: initialUrl,
     yaw: anchor.yaw,
     box: {
-      min: { x: anchor.x - 0.3, y: 0, z: anchor.z - 0.3 },
-      max: { x: anchor.x + 0.3, y: 1.78, z: anchor.z + 0.3 },
+      min: { x: anchor.x - 0.36, y: 0, z: anchor.z - 0.36 },
+      max: { x: anchor.x + 0.36, y: 1.82, z: anchor.z + 0.36 },
+    },
+    setPortrait(url, dimmed) {
+      if (url && url !== rig.portraitUrl) {
+        const nextMap = portraitCutoutTexture(url)
+        portraitMat.map = nextMap
+        portraitMat.emissiveMap = nextMap
+        portraitMat.needsUpdate = true
+        rig.portraitUrl = url
+      }
+      portraitMat.color.setHex(dimmed ? 0x8590a2 : 0xffffff)
+      portraitMat.emissiveIntensity = dimmed ? 0.24 : 0.44
     },
   }
+  return rig
 }
 
 // ---------------------------------------------------------------- lights
 
 function buildLights(root: THREE.Group) {
-  root.add(new THREE.HemisphereLight(0x3a4658, 0x0c0d10, 0.55))
+  // Lifted ambient hemisphere so walls, shelves and doors read clearly without losing noir mood.
+  root.add(new THREE.HemisphereLight(0x546884, 0x1a1f28, 0.95))
   const emergency = [
-    spot(root, 0xffad5a, 26, [-5.4, CEILING - 0.12, 0], [-5.4, 0, 0.2], 1.05, 12, true),
-    spot(root, 0xffad5a, 22, [5.4, CEILING - 0.12, 0], [5.4, 0, 0.2], 1.05, 12),
+    spot(root, 0xffad5a, 18, [-5.4, CEILING - 0.12, 0], [-5.4, 0, 0.2], 1.15, 13, true),
+    spot(root, 0xffad5a, 16, [5.4, CEILING - 0.12, 0], [5.4, 0, 0.2], 1.15, 13),
   ]
-  // S01: the desk lamp throws the room's shadows; moonlight leaks through the grille.
-  spot(root, 0xffb36b, 16, [-6.2, 1.18, -7.45], [-5.4, 0.7, -7.0], 1.1, 7, true)
-  point(root, 0x6d8fbf, 2.2, [-1.4, 1.8, -5.6], 5)
-  point(root, 0x9aa8c0, 1.4, [-5.4, 2.8, -5.2], 7)
-  // S02: a reading lamp over the counter and the copier's standby glow.
-  point(root, 0xffc27a, 4, [-4.6, 1.6, 5.3], 6)
-  const copier = point(root, 0x4dff9a, 1.6, [-8.9, 1.2, 8.4], 3)
-  point(root, 0x8fa0b5, 1.2, [-5.4, 2.8, 6.8], 7)
-  // S03: cold machine-room light and one warm work lamp at the far desk.
-  point(root, 0x4f86ff, 4, [2.5, 2.7, -6.5], 7)
-  point(root, 0x4f86ff, 3, [7.2, 2.7, -5.8], 7)
-  point(root, 0xffc27a, 3, [9.3, 1.3, -8.9], 4)
-  // S04: the slow red alarm and the duty desk's work light.
-  const alarm = point(root, 0xff2a20, 5, [9.3, 3.0, 2.8], 10)
+  // S01: balanced desk lamp (soft shadow without blowing out paper) + moonlit grille & room fill.
+  spot(root, 0xffb870, 7.2, [-6.2, 1.24, -7.45], [-5.4, 0.72, -7.0], 1.18, 7.5, true)
+  point(root, 0x6d8fbf, 2.8, [-1.4, 1.8, -5.6], 6.5)
+  point(root, 0x9aa8c0, 2.6, [-5.4, 2.85, -5.2], 9)
+  // S02: reading lamp over the counter, copier standby glow and soft fill.
+  point(root, 0xffc27a, 4.2, [-4.6, 1.65, 5.3], 6.5)
+  const copier = point(root, 0x4dff9a, 1.8, [-8.9, 1.2, 8.4], 4)
+  point(root, 0x8fa0b5, 2.6, [-5.4, 2.85, 6.6], 9)
+  // S03: cool server room light and one warm work lamp at the far desk.
+  point(root, 0x5c94ff, 4.4, [2.5, 2.7, -6.5], 8.5)
+  point(root, 0x5c94ff, 3.6, [7.2, 2.7, -5.8], 8.5)
+  point(root, 0xffc27a, 3.4, [9.3, 1.35, -8.9], 5)
+  // S04: pulsing red alarm, duty desk lamp and industrial room fill.
+  const alarm = point(root, 0xff2a20, 4.8, [9.3, 3.0, 2.8], 10)
   const dome = new THREE.MeshStandardMaterial({
     color: 0x400606,
     emissive: 0xff2a20,
@@ -1086,18 +986,19 @@ function buildLights(root: THREE.Group) {
   domeMesh.rotation.x = Math.PI
   domeMesh.position.set(9.5, CEILING, 2.6)
   root.add(domeMesh)
-  point(root, 0xffb15c, 3.4, [1.8, 1.3, 6.7], 5)
-  // Cold window light on the lounge.
-  point(root, 0x7f9fd0, 3, [-10.2, 2.2, 0], 6)
-  // A soft warm top light over each person, so faces read in the dark corridor.
-  // Placed a little in front of the face (front = (sin yaw, cos yaw)).
+  point(root, 0xffb15c, 3.8, [1.8, 1.35, 6.7], 6)
+  point(root, 0x8f99a8, 2.2, [5.4, 2.85, 6.2], 8.5)
+  // Cold window light on the lounge and gentle fill along the corridor.
+  point(root, 0x7f9fd0, 3.6, [-10.2, 2.2, 0], 7.5)
+  point(root, 0x7c8ea8, 2.2, [0, 2.8, 0], 9)
+  // Subtle warm top-rim accents above each suspect so they blend naturally into the corridor.
   for (const n of NPCS)
     point(
       root,
       0xffd2a6,
-      3.2,
-      [n.x + Math.sin(n.yaw) * 0.45, 2.6, n.z + Math.cos(n.yaw) * 0.45],
-      3.6,
+      1.4,
+      [n.x + Math.sin(n.yaw) * 0.45, 2.7, n.z + Math.cos(n.yaw) * 0.45],
+      3.8,
     )
   return { emergency, alarm: { light: alarm, dome }, copier }
 }
@@ -1109,7 +1010,7 @@ export function buildWorld(roomLabels: Record<string, string>): BuiltWorld {
   books = []
   const root = new THREE.Group()
   const occluders: Box3[] = []
-  const props = new Map<string, THREE.Group>()
+  const props = new Map<string, PropRig>()
   buildShell(root, occluders)
   const window = buildWindow(root)
   buildHall(root)

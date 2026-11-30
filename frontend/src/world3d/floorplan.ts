@@ -296,6 +296,7 @@ export const FURNITURE: Furniture[] = [
   { id: 'copier_s02', sceneId: 'S02', rect: rectAt(-9.25, 8.9, 0.9, 0.72), height: 1.2 },
   { id: 'shelf_s02_a', sceneId: 'S02', rect: rectAt(-1.25, 6.2, 0.7, 5.0), height: 2.2 },
   { id: 'shelf_s02_b', sceneId: 'S02', rect: rectAt(-5.8, 9.15, 4.2, 0.7), height: 2.2 },
+  { id: 'desk_s02', sceneId: 'S02', rect: rectAt(-7.6, 3.6, 1.4, 0.8), height: 0.76 },
   { id: 'racks_s03_a', sceneId: 'S03', rect: rectAt(1.6, -6.5, 0.9, 5.0), height: 2.1 },
   { id: 'racks_s03_b', sceneId: 'S03', rect: rectAt(3.3, -6.5, 0.9, 5.0), height: 2.1 },
   { id: 'mainrack_s03', sceneId: 'S03', rect: rectAt(5.4, -9.15, 1.6, 0.8), height: 2.2 },

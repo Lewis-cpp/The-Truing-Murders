@@ -2,6 +2,7 @@
 // frame loop. It knows nothing about the game rules; the Vue host tells it which rooms are
 // open and who is present, and hears back what the player aims at, walks into and uses.
 import * as THREE from 'three'
+import { portraitFor } from '../assets/stageManifest'
 import { useAudio } from '../composables/useAudio'
 import { FirstPersonController, angleDelta, isTypingTarget } from './controller'
 import {
@@ -37,7 +38,18 @@ export interface EngineCallbacks {
   /** The player walked up to a door that is still locked (or pushed against it). */
   onLockedDoor(sceneId: string): void
   /** Cinematic quality has run below a playable frame rate for a few seconds. */
-  onLowFps(): void
+  onLowFps(silent?: boolean): void
+}
+
+export interface NpcSyncState {
+  npcId: string
+  displayState: string
+}
+
+export interface ActionSyncState {
+  actionId: string
+  enabled: boolean
+  completed: boolean
 }
 
 export interface EngineOptions {
@@ -88,6 +100,12 @@ export class InstituteEngine {
   private statics = staticColliders()
   private targets: Target[]
   private disposers: (() => void)[] = []
+  private disposed = false
+  private readonly tmpOrigin = new THREE.Vector3()
+  private readonly tmpDir = new THREE.Vector3()
+  private readonly tmpRight = new THREE.Vector3()
+  private readonly tmpAim = new THREE.Vector3()
+  private readonly tmpOffset = new THREE.Vector3(0, -0.18, 0)
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -100,12 +118,12 @@ export class InstituteEngine {
       powerPreference: 'high-performance',
     })
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.08
+    this.renderer.toneMappingExposure = 1.12
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     // r187 folded PCFSoftShadowMap into PCFShadowMap; softness comes from shadow.radius.
     this.renderer.shadowMap.type = THREE.PCFShadowMap
-    this.scene.background = new THREE.Color(0x06080b)
-    this.scene.fog = new THREE.FogExp2(0x0a0e14, 0.045)
+    this.scene.background = new THREE.Color(0x070a0f)
+    this.scene.fog = new THREE.FogExp2(0x0b1018, 0.026)
 
     this.world = buildWorld(options.roomLabels)
     this.scene.add(this.world.root)
@@ -115,7 +133,7 @@ export class InstituteEngine {
     this.controller.reducedMotion = options.reducedMotion
     this.controller.teleport(SPAWN.x, SPAWN.z, SPAWN.yaw)
 
-    this.torch = new THREE.SpotLight(0xe8eef5, 12, 16, 0.5, 0.6, 1.5)
+    this.torch = new THREE.SpotLight(0xeef3f8, 6.8, 16, 0.56, 0.72, 1.5)
     this.torch.castShadow = true
     this.torch.shadow.mapSize.set(1024, 1024)
     this.torch.shadow.bias = -0.0008
@@ -144,20 +162,38 @@ export class InstituteEngine {
         maxDistance: 3,
       })),
     ]
-    for (const [id, group] of this.world.props)
-      void fillSlot(`prop_${id}`, group, group.children[0] ?? group, `prop:${id}`)
+    for (const [id, rig] of this.world.props) {
+      const p = PROPS.find((item) => item.actionId === id)
+      const anchor = p ? { x: p.at.x, y: p.at.y - p.size.y / 2, z: p.at.z } : undefined
+      void fillSlot(
+        `prop_${id}`,
+        rig.holder,
+        rig.placeholder,
+        `prop:${id}`,
+        anchor,
+        () => this.disposed,
+      )
+    }
     for (const [id, rig] of this.world.npcs)
-      void fillSlot(`npc_${id}`, rig.group, rig.torso, `npc:${id}`)
+      void fillSlot(
+        `npc_${id}`,
+        rig.group,
+        rig.placeholder,
+        `npc:${id}`,
+        undefined,
+        () => this.disposed,
+      )
 
     this.world.doors.get('S01')!.open = this.world.doors.get('S01')!.target = 1
-    // No GPU (a software rasteriser): start light instead of waiting for the frame rate to drop.
+    // No GPU (a software rasteriser): start light without clobbering saved GPU preferences.
     const gl = this.renderer.getContext()
     const info = gl.getExtension('WEBGL_debug_renderer_info')
     const gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
     if (/swiftshader|llvmpipe|software/i.test(gpu)) {
       this.halfRes = this.lowFpsReported = true
+      const alreadyPerf = this.options.quality === 'performance'
       this.options.quality = 'performance'
-      queueMicrotask(() => this.callbacks.onLowFps())
+      if (!alreadyPerf) queueMicrotask(() => this.callbacks.onLowFps(true))
     }
     this.post = this.applyQuality(this.options.quality)
     this.timer.connect(document)
@@ -168,12 +204,12 @@ export class InstituteEngine {
 
   // ------------------------------------------------------------ host API
 
-  /** Opens doors for rooms the game opened; returns rooms that just unlocked. */
-  sync(openScenes: string[], presentNpcs: string[]): string[] {
+  /** Syncs open doors, suspect portraits and uninvestigated clue cues; returns newly unlocked rooms. */
+  sync(openScenes: string[], npcs: NpcSyncState[], actions: ActionSyncState[] = []): string[] {
     const fresh = openScenes.filter((id) => !this.openScenes.has(id))
     const first = this.openScenes.size === 0
     this.openScenes = new Set(openScenes)
-    this.present = new Set(presentNpcs)
+    this.present = new Set(npcs.map((n) => n.npcId))
     for (const [sceneId, door] of this.world.doors) {
       door.unlocked = this.openScenes.has(sceneId)
       door.led.emissive.setHex(door.unlocked ? 0x2bff6a : 0xff2a1a)
@@ -181,7 +217,19 @@ export class InstituteEngine {
       if (door.spec.id === ALWAYS_OPEN) door.target = 1
       else if (!door.unlocked) door.target = 0
     }
-    for (const [id, rig] of this.world.npcs) rig.group.visible = this.present.has(id)
+    const npcStateMap = new Map(npcs.map((n) => [n.npcId, n.displayState]))
+    for (const [id, rig] of this.world.npcs) {
+      const state = npcStateMap.get(id)
+      rig.group.visible = state !== undefined
+      if (state !== undefined) {
+        rig.setPortrait(portraitFor(id, state), state === 'EVADING')
+      }
+    }
+    const actionMap = new Map(actions.map((a) => [a.actionId, a]))
+    for (const [id, prop] of this.world.props) {
+      const state = actionMap.get(id)
+      prop.beacon.visible = Boolean(state && state.enabled && !state.completed)
+    }
     if (!first && fresh.length) playCue('unlock')
     return first ? [] : fresh
   }
@@ -225,6 +273,8 @@ export class InstituteEngine {
   setQuality(quality: Quality) {
     if (quality === this.options.quality) return
     this.options.quality = quality
+    // Switching back to cinematic restores full pixel ratio instead of staying stuck at halfRes.
+    if (quality === 'cinematic') this.halfRes = false
     this.post.dispose()
     this.post = this.applyQuality(quality)
     this.resize()
@@ -251,6 +301,7 @@ export class InstituteEngine {
     if (!room || !this.openScenes.has(sceneId)) return
     const door = this.world.doors.get(sceneId)
     if (door) door.open = door.target = 1
+    this.controller.clearFocus()
     this.controller.teleport(room.entry.x, room.entry.z, room.entry.yaw)
   }
 
@@ -313,6 +364,7 @@ export class InstituteEngine {
   }
 
   dispose() {
+    this.disposed = true
     cancelAnimationFrame(this.frame)
     this.timer.dispose()
     for (const off of this.disposers) off()
@@ -372,17 +424,23 @@ export class InstituteEngine {
     this.on(document, 'mousemove', (e: MouseEvent) => {
       if (this.locked && this.inputEnabled) this.controller.look(e.movementX, e.movementY)
     })
+    const updateMouse = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      if (!this.mouse) this.mouse = new THREE.Vector2()
+      this.mouse.set(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      )
+    }
     this.on(canvas, 'pointerdown', (e: PointerEvent) => {
       if (e.button !== 0 || this.locked || this.mode !== 'explore' || !this.inputEnabled) return
+      updateMouse(e)
       this.drag = { x: e.clientX, y: e.clientY, moved: 0 }
       this.controller.resetLook()
     })
     this.on(canvas, 'pointermove', (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      this.mouse = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1,
-      )
+      updateMouse(e)
       if (!this.drag) return
       const dx = e.clientX - this.drag.x
       const dy = e.clientY - this.drag.y
@@ -394,6 +452,13 @@ export class InstituteEngine {
       const drag = this.drag
       this.drag = null
       if (!drag || drag.moved > 6 || e.target !== canvas) return
+      // Re-pick at tap position so touch taps (without prior hover) still hit props/people.
+      updateMouse(e)
+      const hit = this.computeTarget()
+      if (hit !== this.target) {
+        this.target = hit
+        this.callbacks.onTarget(hit)
+      }
       // A click, not a drag: use what is under the cursor, or step into look mode.
       if (this.target) this.callbacks.onInteract(this.target)
       else this.requestLock()
@@ -502,6 +567,40 @@ export class InstituteEngine {
     this.camera.lookAt(-5.6, 0.95, -7.2)
   }
 
+  private computeTarget(): string | null {
+    const c = this.controller
+    if (!this.inputEnabled || c.focused) return null
+    if (this.locked || !this.mouse) {
+      this.raycaster.set(
+        this.camera.getWorldPosition(this.tmpOrigin),
+        this.camera.getWorldDirection(this.tmpDir),
+      )
+    } else this.raycaster.setFromCamera(this.mouse, this.camera)
+    const { origin, direction } = this.raycaster.ray
+    this.syncDoorTargets()
+    const live = this.targets.filter((tg) => {
+      if (tg.id.startsWith('npc:')) return this.present.has(tg.id.slice(4))
+      if (tg.id.startsWith('door:'))
+        return this.world.doors.get(tg.id.slice(5))?.spec.id !== ALWAYS_OPEN
+      return true
+    })
+    const pick = pickTarget(origin, direction, live, this.occluders())
+    let id = pick?.id ?? null
+    if (!id) {
+      let best = NPC_NEAR
+      for (const rig of this.world.npcs.values()) {
+        const d = Math.hypot(rig.anchor.x - c.x, rig.anchor.z - c.z)
+        // Only people in the same part of the floor: never through a wall.
+        const sameRegion = regionAt(rig.anchor.x, rig.anchor.z) === this.region
+        if (this.present.has(rig.anchor.npcId) && sameRegion && d < best) {
+          best = d
+          id = `npc:${rig.anchor.npcId}`
+        }
+      }
+    }
+    return id
+  }
+
   private explore(dt: number) {
     const c = this.controller
     c.update(dt, this.colliders())
@@ -535,35 +634,7 @@ export class InstituteEngine {
     }
 
     // Aim from the crosshair, or from the cursor while it is free over the canvas.
-    if (this.locked || !this.mouse) {
-      this.raycaster.set(
-        this.camera.getWorldPosition(new THREE.Vector3()),
-        this.camera.getWorldDirection(new THREE.Vector3()),
-      )
-    } else this.raycaster.setFromCamera(this.mouse, this.camera)
-    const { origin, direction } = this.raycaster.ray
-    this.syncDoorTargets()
-    const live = this.targets.filter((tg) => {
-      if (tg.id.startsWith('npc:')) return this.present.has(tg.id.slice(4))
-      if (tg.id.startsWith('door:'))
-        return this.world.doors.get(tg.id.slice(5))?.spec.id !== ALWAYS_OPEN
-      return true
-    })
-    const pick =
-      this.inputEnabled && !c.focused ? pickTarget(origin, direction, live, this.occluders()) : null
-    let id = pick?.id ?? null
-    if (!id && this.inputEnabled && !c.focused) {
-      let best = NPC_NEAR
-      for (const rig of this.world.npcs.values()) {
-        const d = Math.hypot(rig.anchor.x - c.x, rig.anchor.z - c.z)
-        // Only people in the same part of the floor: never through a wall.
-        const sameRegion = regionAt(rig.anchor.x, rig.anchor.z) === this.region
-        if (this.present.has(rig.anchor.npcId) && sameRegion && d < best) {
-          best = d
-          id = `npc:${rig.anchor.npcId}`
-        }
-      }
-    }
+    const id = this.computeTarget()
     if (id !== this.target) {
       this.target = id
       this.callbacks.onTarget(id)
@@ -571,14 +642,11 @@ export class InstituteEngine {
 
     // The torch trails the view a little, like a hand-held light.
     const cam = this.camera
-    const fwd = cam.getWorldDirection(new THREE.Vector3())
-    const right = new THREE.Vector3().crossVectors(fwd, cam.up).normalize()
-    this.torch.position
-      .copy(cam.position)
-      .addScaledVector(right, 0.22)
-      .add(new THREE.Vector3(0, -0.18, 0))
-    const aim = cam.position.clone().addScaledVector(fwd, 6)
-    this.torchAim.lerp(aim, this.options.reducedMotion ? 1 : 1 - Math.exp(-dt * 14))
+    const fwd = cam.getWorldDirection(this.tmpDir)
+    const right = this.tmpRight.crossVectors(fwd, cam.up).normalize()
+    this.torch.position.copy(cam.position).addScaledVector(right, 0.22).add(this.tmpOffset)
+    this.tmpAim.copy(cam.position).addScaledVector(fwd, 6)
+    this.torchAim.lerp(this.tmpAim, this.options.reducedMotion ? 1 : 1 - Math.exp(-dt * 14))
     this.torch.target.position.copy(this.torchAim)
   }
 
@@ -591,16 +659,28 @@ export class InstituteEngine {
     for (const rig of this.world.npcs.values()) {
       const dx = c.x - rig.anchor.x
       const dz = c.z - rig.anchor.z
-      const near = this.mode === 'explore' && Math.hypot(dx, dz) < 4.5
-      const want = near ? Math.atan2(dx, dz) : rig.anchor.yaw
-      rig.yaw += angleDelta(rig.yaw, want) * (calm ? 1 : 1 - Math.exp(-dt * 2.2))
+      // Y-axis cylindrical facing: 2.5D portraits always face the player cleanly; .glb models turn within 4.5m.
+      const facing = rig.placeholder.visible
+        ? this.mode === 'explore'
+        : this.mode === 'explore' && Math.hypot(dx, dz) < 4.5
+      const want = facing ? Math.atan2(dx, dz) : rig.anchor.yaw
+      const speed = rig.placeholder.visible ? 8 : 2.2
+      rig.yaw += angleDelta(rig.yaw, want) * (calm ? 1 : 1 - Math.exp(-dt * speed))
       rig.group.rotation.y = rig.yaw
-      rig.torso.scale.y = calm ? 1 : 1 + Math.sin(t * 1.7 + rig.anchor.x) * 0.012
+      rig.portraitMesh.position.y = calm ? 0.96 : 0.96 + Math.sin(t * 1.6 + rig.anchor.x) * 0.006
     }
     if (calm) return
+    // Gentle warm pulse on uninvestigated prop clue cues so they catch the eye subtly.
+    for (const [id, prop] of this.world.props) {
+      if (!prop.beacon.visible) continue
+      const phase = t * 2.2 + Number(id.slice(1)) * 0.7
+      const glow = 0.5 + 0.5 * Math.sin(phase)
+      prop.beaconMat.emissiveIntensity = 1.2 + glow * 0.9
+      prop.beacon.scale.setScalar(0.85 + glow * 0.25)
+    }
     for (const [i, light] of this.world.emergency.entries()) {
       const dip = Math.sin(t * 13 + i * 5) > 0.985 ? 0.45 : 1
-      light.intensity = (i ? 22 : 26) * dip * (0.94 + 0.06 * Math.sin(t * 3.1 + i))
+      light.intensity = (i ? 16 : 18) * dip * (0.94 + 0.06 * Math.sin(t * 3.1 + i))
     }
     const pulse = 0.5 + 0.5 * Math.sin(t * 1.8)
     this.world.alarm.light.intensity = 1 + pulse * 6
