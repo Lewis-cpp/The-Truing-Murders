@@ -7,6 +7,7 @@ exception messages, and model output carries no write path into game state.
 """
 
 import json
+import logging
 import math
 import time
 from dataclasses import dataclass
@@ -14,6 +15,8 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import httpx2
+
+logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_REPLY_CHARS = 1200
@@ -77,15 +80,18 @@ def _strict_json(text: bytes | str):
     )
 
 
+def _token_count(value) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
 def _trustworthy_usage(raw) -> Usage | None:
     if not isinstance(raw, dict):
         return None
-    counts = (raw.get("prompt_tokens"), raw.get("completion_tokens"))
-    if not all(
-        isinstance(value, int) and not isinstance(value, bool) and value >= 0 for value in counts
-    ):
+    input_tokens = _token_count(raw.get("prompt_tokens"))
+    output_tokens = _token_count(raw.get("completion_tokens"))
+    if input_tokens is None or output_tokens is None:
         return None
-    return Usage(input_tokens=counts[0], output_tokens=counts[1])
+    return Usage(input_tokens=input_tokens, output_tokens=output_tokens)
 
 
 def _parse_retry_after(value: str | None) -> float | None:
@@ -183,23 +189,34 @@ class LLMGateway:
             return self._result(started, error_code="TIMEOUT", sent=True)
         except httpx2.HTTPError:
             return self._result(started, error_code="UNAVAILABLE", sent=sent)
-        except Exception:
-            # generate must never raise; an unexpected local failure is treated
-            # like an unavailable provider.
+        except Exception as error:  # noqa: BLE001 - generate must never raise
+            # An unexpected local failure is treated like an unavailable provider. Only the
+            # type is logged: messages may echo request details.
+            logger.warning("LLM call failed unexpectedly: %s", type(error).__name__)
             return self._result(started, error_code="UNAVAILABLE", sent=sent)
 
-    def _result(self, started: float, **fields) -> GatewayResult:
-        values = {
-            "text": None,
-            "error_code": None,
-            "sent": False,
-            "usage": None,
-            "retry_after": None,
-            "provider_request_id": None,
-            "model": None,
-        }
-        values.update(fields)
-        return GatewayResult(latency_ms=max(0, int((time.monotonic() - started) * 1000)), **values)
+    def _result(
+        self,
+        started: float,
+        *,
+        sent: bool = False,
+        text: str | None = None,
+        error_code: str | None = None,
+        usage: Usage | None = None,
+        retry_after: float | None = None,
+        provider_request_id: str | None = None,
+        model: str | None = None,
+    ) -> GatewayResult:
+        return GatewayResult(
+            text=text,
+            error_code=error_code,
+            sent=sent,
+            usage=usage,
+            retry_after=retry_after,
+            provider_request_id=provider_request_id,
+            model=model,
+            latency_ms=max(0, int((time.monotonic() - started) * 1000)),
+        )
 
     def _read_body(self, response: httpx2.Response, deadline: float) -> tuple[bytes, bool]:
         """Read up to the size cap; returns (body, oversized). Honors the deadline."""

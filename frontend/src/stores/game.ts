@@ -9,6 +9,7 @@ import {
   UncertainError,
   type PendingWrite,
 } from '../api/client'
+import { isPendingRound } from '../api/types'
 import type {
   AccusationContent,
   ActionResult,
@@ -42,8 +43,6 @@ const OUTDATED = [
   'CURRENT_SESSION_CONFLICT',
   'CURRENT_SESSION_EXISTS',
 ]
-// Rounds waiting for the model; the page polls each one until it settles.
-const PENDING_ROUNDS = ['PREPARING', 'GENERATING']
 const POLL_INTERVAL_MS = 1500
 // Polls kept after the deadline: a late model call settles shortly after it, a lost task never.
 const EXPIRED_POLL_LIMIT = 4
@@ -80,6 +79,11 @@ export const useGameStore = defineStore('game', () => {
     return view.value?.session.state_version
   }
 
+  /** A write against the current save, carrying the version the page last saw. */
+  function command(method: PendingWrite['method'], path: string, body?: unknown): PendingWrite {
+    return newWrite(method, `${base()}${path}`, body, version())
+  }
+
   function stopPolling() {
     if (pollTimer !== null) {
       clearInterval(pollTimer)
@@ -106,7 +110,7 @@ export const useGameStore = defineStore('game', () => {
       if (index >= 0) conversations.value.splice(index, 1, round)
       else conversations.value.push(round)
       // A final state ends the polling; the server writes it, the page only reads it.
-      if (!PENDING_ROUNDS.includes(round.generation_status)) stopPolling()
+      if (!isPendingRound(round)) stopPolling()
       else if (round.deadline_exceeded && ++expiredPolls >= EXPIRED_POLL_LIMIT) stopPolling()
     } catch {
       // A failed poll keeps the placeholder; the next tick tries again.
@@ -137,7 +141,7 @@ export const useGameStore = defineStore('game', () => {
       (left, right) => left.conversation_seq - right.conversation_seq,
     )
     const waiting = conversations.value.find(
-      (round) => PENDING_ROUNDS.includes(round.generation_status) && !round.deadline_exceeded,
+      (round) => isPendingRound(round) && !round.deadline_exceeded,
     )
     if (waiting) startPolling(waiting.conversation_id)
     // A round of another person (the page switched) stops; a just-retried one keeps polling.
@@ -238,18 +242,6 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
-  function emptyDraft(): AccusationContent {
-    return {
-      suspect_character_id: null,
-      weapon_option_id: null,
-      motive_option_id: null,
-      ordered_process_step_ids: [],
-      cited_evidence_ids: [],
-      step_evidence_links: [],
-      explanation: '',
-    }
-  }
-
   return {
     loading,
     busy,
@@ -268,7 +260,6 @@ export const useGameStore = defineStore('game', () => {
     stopPolling,
     // Read-only: polls an expired round again, for a settlement after the page stopped waiting.
     checkRound: startPolling,
-    emptyDraft,
     init,
     retry: () => pending.value && run(pending.value, summarize),
     start: (game: CaseSummary) => {
@@ -295,67 +286,47 @@ export const useGameStore = defineStore('game', () => {
         ),
       ),
     investigate: (sceneId: string, actionId: string) =>
-      run(
-        newWrite(
-          'POST',
-          `${base()}/scenes/${sceneId}/investigations`,
-          { action_id: actionId },
-          version(),
-        ),
-        summarize,
-      ),
-    talk: (npcId: string) =>
-      run(newWrite('PUT', `${base()}/interrogation`, { npc_id: npcId }, version())),
-    endTalk: () => run(newWrite('DELETE', `${base()}/interrogation`, undefined, version())),
+      run(command('POST', `/scenes/${sceneId}/investigations`, { action_id: actionId }), summarize),
+    talk: (npcId: string) => run(command('PUT', '/interrogation', { npc_id: npcId })),
+    endTalk: () => run(command('DELETE', '/interrogation')),
     chat: (npcId: string, message: string) =>
-      run(
-        newWrite('POST', `${base()}/npcs/${npcId}/conversations`, { message }, version()),
-        summarize,
-      ),
+      run(command('POST', `/npcs/${npcId}/conversations`, { message }), summarize),
     retryReply: (conversationId: string) =>
       run(
-        newWrite('POST', `${base()}/conversations/${conversationId}/reply-retries`, {}, version()),
+        command('POST', `/conversations/${conversationId}/reply-retries`, {}),
         // The accepted retry answers with the round back in PREPARING; poll it again.
         (_data, result) => {
           const round = result.conversation
-          if (round && PENDING_ROUNDS.includes(round.generation_status)) {
+          if (round && isPendingRound(round)) {
             startPolling(round.conversation_id)
           }
         },
       ),
     askTopic: (npcId: string, topicId: string) =>
-      run(
-        newWrite('POST', `${base()}/npcs/${npcId}/questions`, { topic_id: topicId }, version()),
-        summarize,
-      ),
+      run(command('POST', `/npcs/${npcId}/questions`, { topic_id: topicId }), summarize),
     present: (npcId: string, evidenceId: string, comment?: string) =>
       run(
-        newWrite(
-          'POST',
-          `${base()}/npcs/${npcId}/evidence-presentations`,
-          { evidence_id: evidenceId, ...(comment ? { comment } : {}) },
-          version(),
-        ),
+        command('POST', `/npcs/${npcId}/evidence-presentations`, {
+          evidence_id: evidenceId,
+          ...(comment ? { comment } : {}),
+        }),
         summarize,
       ),
     contradict: (npcId: string, knowledgeId: string, evidenceId: string) =>
       run(
-        newWrite(
-          'POST',
-          `${base()}/npcs/${npcId}/contradictions`,
-          { knowledge_id: knowledgeId, evidence_id: evidenceId },
-          version(),
-        ),
+        command('POST', `/npcs/${npcId}/contradictions`, {
+          knowledge_id: knowledgeId,
+          evidence_id: evidenceId,
+        }),
         summarize,
       ),
     saveDraft: (content: AccusationContent) =>
-      run(newWrite('PUT', `${base()}/accusation-draft`, { content }, version()), summarize),
-    openAccusation: () => run(newWrite('PUT', `${base()}/accusation-preparation`, {}, version())),
-    cancelAccusation: () =>
-      run(newWrite('DELETE', `${base()}/accusation-preparation`, undefined, version())),
+      run(command('PUT', '/accusation-draft', { content }), summarize),
+    openAccusation: () => run(command('PUT', '/accusation-preparation', {})),
+    cancelAccusation: () => run(command('DELETE', '/accusation-preparation')),
     submit: (content: AccusationContent) =>
-      run(newWrite('POST', `${base()}/accusation`, { content, confirm: true }, version())),
-    finish: () => run(newWrite('PUT', `${base()}/review-completion`, {}, version())),
+      run(command('POST', '/accusation', { content, confirm: true })),
+    finish: () => run(command('PUT', '/review-completion', {})),
     citeEvidence: (evidenceId: string) => {
       citeRequests.value.push(evidenceId)
     },

@@ -4,6 +4,7 @@ import { ElAlert, ElButton, ElInput, ElTag } from 'element-plus'
 import { poseFor, portraitFor, stateLabel } from '../../assets/stageManifest'
 import { useTypewriter } from '../../composables/useTypewriter'
 import { useGameStore } from '../../stores/game'
+import { isPendingRound } from '../../api/types'
 
 const game = useGameStore()
 const question = ref('')
@@ -18,7 +19,6 @@ const testimony = computed(() =>
     (info) => info.source.kind === 'NPC' && info.source.id === active.value?.npc_id,
   ),
 )
-const PENDING_ROUNDS = ['PREPARING', 'GENERATING']
 const typewriter = useTypewriter(
   () => game.conversations,
   () => game.freshRoundId,
@@ -35,7 +35,7 @@ const FALLBACK_REASONS: Record<string, string> = {
 }
 
 function isPending(round: { generation_status: string }): boolean {
-  return PENDING_ROUNDS.includes(round.generation_status)
+  return isPendingRound(round)
 }
 
 const portrait = computed(() =>
@@ -481,10 +481,10 @@ function contradict() {
   padding-top: 6px;
 }
 .player {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
 }
 .pending {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
   font-style: italic;
 }
 .statement {
@@ -571,7 +571,7 @@ function contradict() {
   cursor: pointer;
 }
 .hint {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
   font-size: 12px;
   margin: 0;
 }

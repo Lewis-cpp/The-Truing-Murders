@@ -164,7 +164,7 @@ onUnmounted(() => {
   margin: 0 6px;
 }
 .desc {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
 }
 .conflict {
   color: var(--el-color-danger);

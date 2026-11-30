@@ -38,6 +38,10 @@ class Dependency(Definition):
     all_of: tuple[Text, ...]
     any_of: tuple[Text, ...]
 
+    @property
+    def ids(self) -> frozenset[str]:
+        return frozenset(self.all_of) | frozenset(self.any_of)
+
     def satisfied(self, held: frozenset[str]) -> bool:
         return set(self.all_of) <= held and (not self.any_of or bool(set(self.any_of) & held))
 
@@ -116,6 +120,11 @@ class Lie(Definition):
     statements: Statements
     admitted_knowledge_id: Text
     effects: tuple[PresentEffect, ...]
+
+    @property
+    def materials(self) -> frozenset[str]:
+        """The evidence this layer is broken or admitted with."""
+        return self.counterevidence.ids | self.admission_presented.ids
 
 
 class LieChain(Definition):
@@ -248,6 +257,28 @@ class Case(Definition):
     process_steps: tuple[Choice, ...]
     truth: Truth
     scoring: Scoring
+
+    # Lookups by id; a validated case references only ids it defines, so a miss is a
+    # KeyError. Callers holding an untrusted id catch it.
+
+    def character(self, character_id: str) -> Character:
+        for character in self.characters:
+            if character.id == character_id:
+                return character
+        raise KeyError(character_id)
+
+    def name_of(self, character_id: str | None) -> str:
+        """The character's name, or the id itself when it names nobody in the case."""
+        return next((c.name for c in self.characters if c.id == character_id), character_id or "")
+
+    def lie(self, lie_id: str) -> Lie:
+        for lie in self.lies:
+            if lie.id == lie_id:
+                return lie
+        raise KeyError(lie_id)
+
+    def chains_of(self, npc_id: str) -> tuple[LieChain, ...]:
+        return tuple(chain for chain in self.lie_chains if chain.npc_id == npc_id)
 
 
 class StepEvidenceLink(Definition):

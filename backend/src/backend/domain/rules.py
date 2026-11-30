@@ -1,6 +1,10 @@
+import hashlib
+import json
 from dataclasses import replace
 
 from backend.domain.evidence import (
+    current_layer,
+    current_statement,
     knowledge_speaker,
     require_held,
     validate_accusation,
@@ -30,44 +34,32 @@ FIXED_EXPLANATIONS = {
     "部分正确": "推理部分成立：请对照逐项结果查看缺失的依据。",
     "错误": "推理不成立：凶手判断或关键依据与事实不符。",
 }
+# Stable public and stored codes of the verdict categories above.
+CATEGORY_CODES = {"正确": "CORRECT", "部分正确": "PARTIALLY_CORRECT", "错误": "INCORRECT"}
 
 
 def _clamp(value: int) -> int:
     return max(0, min(100, value))
 
 
-def lie_by_id(case: Case, lie_id: str) -> Lie:
-    return next(lie for lie in case.lies if lie.id == lie_id)
-
-
-def chains_of(case: Case, npc_id: str) -> tuple[LieChain, ...]:
-    return tuple(chain for chain in case.lie_chains if chain.npc_id == npc_id)
-
-
 def _relevant_layers(case: Case, npc_id: str, stages) -> list[Lie]:
     """Admitted layers plus the current (first unadmitted) layer of every chain."""
     layers = []
-    for chain in chains_of(case, npc_id):
+    for chain in case.chains_of(npc_id):
         for lie_id in chain.lie_ids:
             if stages[lie_id] == LieStage.ADMITTED:
-                layers.append(lie_by_id(case, lie_id))
-        current = next((lid for lid in chain.lie_ids if stages[lid] != LieStage.ADMITTED), None)
+                layers.append(case.lie(lie_id))
+        current = current_layer(chain, stages)
         if current is not None:
-            layers.append(lie_by_id(case, current))
+            layers.append(case.lie(current))
     return layers
 
 
 def relevant_evidence(case: Case, state: GameState, npc_id: str) -> frozenset[str]:
     """Materials of the NPC's relevant layers; anything else is an irrelevant move."""
-    refs: list[str] = []
+    refs: set[str] = set()
     for lie in _relevant_layers(case, npc_id, state.npcs[npc_id].lies):
-        refs += (
-            *lie.counterevidence.all_of,
-            *lie.counterevidence.any_of,
-            *lie.admission_presented.all_of,
-            *lie.admission_presented.any_of,
-        )
-        refs += [effect.evidence_id for effect in lie.effects]
+        refs |= lie.materials | {effect.evidence_id for effect in lie.effects}
     return frozenset(refs)
 
 
@@ -82,6 +74,20 @@ def citable_testimony(case: Case, state: GameState, npc_id: str) -> frozenset[st
     )
 
 
+def authorization_fingerprint(case: Case, state: GameState, npc_id: str) -> str:
+    """sha256 of this person's authorization boundary: the current statement (computed
+    as if not evading), their own disclosed knowledge ids and the evidence shown to
+    them and still held. Pressure, trust, mood and evasion deliberately do not count."""
+    npc = state.npcs[npc_id]
+    payload = {
+        "statement": current_statement(case, state, npc_id, ignore_evasion=True),
+        "knowledge_ids": sorted(citable_testimony(case, state, npc_id)),
+        "evidence_ids": sorted(npc.presented & state.evidence_ids),
+    }
+    text = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def new_game(case: Case) -> GameState:
     npcs: dict[str, NPCState] = {}
     for character in case.characters:
@@ -89,10 +95,13 @@ def new_game(case: Case) -> GameState:
             continue
         lies = {
             lie_id: LieStage.UNBROKEN
-            for chain in chains_of(case, character.id)
+            for chain in case.chains_of(character.id)
             for lie_id in chain.lie_ids
         }
-        npcs[character.id] = NPCState(character.initial_pressure, character.initial_trust, lies)
+        pressure, trust = character.initial_pressure, character.initial_trust
+        # validate_case requires both levels for every interrogatable character.
+        assert pressure is not None and trust is not None
+        npcs[character.id] = NPCState(pressure, trust, lies)
     return GameState(npcs=npcs)
 
 
@@ -102,7 +111,7 @@ def open_scenes(case: Case, state: GameState) -> tuple[str, ...]:
 
 
 def _check_deep_unlock(case: Case, state: GameState) -> GameState:
-    has_branch = bool(case.deep_unlock.all_of or case.deep_unlock.any_of)
+    has_branch = bool(case.deep_unlock.ids)
     triggered = (has_branch and case.deep_unlock.satisfied(state.evidence_ids)) or any(
         stage != LieStage.UNBROKEN for npc in state.npcs.values() for stage in npc.lies.values()
     )
@@ -177,9 +186,9 @@ def present(case: Case, state: GameState, npc_id: str, evidence_id: str) -> Game
         e.id for e in case.evidence if e.id in npc.presented and e.credibility == "VERIFIED"
     )
     new_lies = dict(npc.lies)
-    for chain in chains_of(case, npc_id):
+    for chain in case.chains_of(npc_id):
         for index, lie_id in enumerate(chain.lie_ids):
-            lie = lie_by_id(case, lie_id)
+            lie = case.lie(lie_id)
             if stages_s0[lie_id] != LieStage.UNBROKEN or not _prerequisite_met(
                 chain, index, stages_s0
             ):
@@ -187,9 +196,9 @@ def present(case: Case, state: GameState, npc_id: str, evidence_id: str) -> Game
             if lie.counterevidence.satisfied(verified):
                 new_lies[lie_id] = LieStage.BROKEN
     disclosed = state.disclosed_knowledge
-    for chain in chains_of(case, npc_id):
+    for chain in case.chains_of(npc_id):
         for index, lie_id in enumerate(chain.lie_ids):
-            lie = lie_by_id(case, lie_id)
+            lie = case.lie(lie_id)
             if new_lies[lie_id] != LieStage.BROKEN or not _prerequisite_met(
                 chain, index, stages_s0
             ):
@@ -326,11 +335,13 @@ def present_outcome(
 
 
 def contradiction_outcome(case: Case, before: GameState, after: GameState, matched: bool) -> str:
-    npc = before.npcs.get(before.active_npc_id) if before.active_npc_id else None
-    if npc is not None and evading(case, npc):
+    npc_id = before.active_npc_id
+    assert npc_id is not None, "contradict() only accepts the active interrogation"
+    npc = before.npcs[npc_id]
+    if evading(case, npc):
         return "NPC_EVADING"
     if not matched:
-        return _setback(case, npc, after.npcs[after.active_npc_id])
+        return _setback(case, npc, after.npcs[npc_id])
     if after.consumed_effects == before.consumed_effects:
         return "CONTRADICTION_ALREADY_POINTED"
     return "CONTRADICTION_CONFIRMED"

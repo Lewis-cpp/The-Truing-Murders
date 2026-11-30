@@ -6,15 +6,19 @@ candidate is discarded: never shown, never stored, never re-sent as context.
 """
 
 import re
+from functools import cache
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from backend.application.memory import authorized_lines
 from backend.domain.models import Case, GameState, LieStage
+from backend.resources import resource_path
 
 
 class GuardSecret(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     lie_id: str
     owner_phrases: tuple[str, ...] = ()
     other_phrases: tuple[str, ...] = ()
@@ -23,6 +27,9 @@ class GuardSecret(BaseModel):
 
 
 class Guard(BaseModel):
+    # One cached instance is shared by every check, so it must not change.
+    model_config = ConfigDict(frozen=True)
+
     case_id: str
     version: str
     prompt_leak_phrases: tuple[str, ...] = ()
@@ -34,13 +41,10 @@ class Guard(BaseModel):
 
 
 def default_guard_path() -> Path:
-    # Editable checkout and packaged wheel both carry the same versioned resource.
-    package = Path(__file__).resolve().parents[1] / "case_data/case_001/v1/guard.json"
-    if package.is_file():
-        return package
-    return Path(__file__).resolve().parents[3] / "assets/cases/case_001/v1/guard.json"
+    return resource_path("cases/case_001/v1/guard.json")
 
 
+@cache  # versioned, read-only resource: parse and expand it once per path
 def load_guard(path: Path | None = None) -> Guard:
     return _expanded(
         Guard.model_validate_json((path or default_guard_path()).read_text(encoding="utf-8"))
@@ -140,8 +144,9 @@ def check_reply(case: Case, state: GameState, npc_id: str, text: str, guard: Gua
         return "TRUTH_LEAK"
     npc = state.npcs[npc_id]
     for secret in guard.secrets:
-        lie = next((item for item in case.lies if item.id == secret.lie_id), None)
-        if lie is None:
+        try:
+            lie = case.lie(secret.lie_id)
+        except KeyError:  # the guard file names a layer this case version does not have
             continue
         # Only the owner, once admitted, may say it; to everyone else every phrase is shut,
         # so asking each person to quote a phrase shows nobody who owns the secret.

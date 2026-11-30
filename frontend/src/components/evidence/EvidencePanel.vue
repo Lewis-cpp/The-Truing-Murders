@@ -105,7 +105,7 @@ function close() {
   margin-top: 12px;
 }
 .source {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
   font-size: 12px;
 }
 </style>

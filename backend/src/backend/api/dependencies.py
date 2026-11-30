@@ -54,6 +54,6 @@ def command_factory(
     return build
 
 
-Visitor = Annotated[UUID, Depends(visitor_id)]
-Game = Annotated[GameService, Depends(service)]
+VisitorId = Annotated[UUID, Depends(visitor_id)]
+Service = Annotated[GameService, Depends(service)]
 Origin = Depends(require_origin)

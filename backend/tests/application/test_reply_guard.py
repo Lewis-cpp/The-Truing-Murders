@@ -1,6 +1,7 @@
 """v0.4 acceptance: the backstop check on model replies (spec section 5)."""
 
 import pytest
+from support.states import investigated
 
 from backend.application.case import load_case
 from backend.application.conversation import check_reply, load_guard
@@ -11,13 +12,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.agent]
 
 CASE = load_case()
 GUARD = load_guard()
-
-
-def investigated():
-    state = rules.new_game(CASE)
-    for index in range(1, 13):
-        state = rules.investigate(CASE, state, f"A{index:02d}")
-    return state
 
 
 def admitted(npc_id, evidence):

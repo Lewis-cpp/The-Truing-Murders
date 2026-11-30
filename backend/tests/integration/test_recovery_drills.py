@@ -12,16 +12,12 @@ from contextlib import contextmanager
 import pytest
 from conftest import ORIGIN
 from fastapi.testclient import TestClient
-from player import Player
+from player import Player, error_code
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from support.fakes import LLM_ENV, FakeGateway, install, ok
 
 pytestmark = pytest.mark.integration
-
-
-def code(response) -> str:
-    return response.json()["error"]["code"]
 
 
 def count(db, sql, **params):
@@ -66,13 +62,13 @@ def test_a_presentation_failing_after_its_round_is_written_leaves_nothing(client
     tolerant.cookies = client.cookies
     with failing_message_inserts(db):
         failed = player.present("E01", key=key)
-    assert (failed.status_code, code(failed)) == (503, "PERSISTENCE_UNAVAILABLE")
+    assert (failed.status_code, error_code(failed)) == (503, "PERSISTENCE_UNAVAILABLE")
     assert failed.json()["error"]["retryable"] is True
     assert player.load() == before
     assert count(db, "SELECT count(*) FROM conversation") == 0
     assert count(db, "SELECT count(*) FROM rule_effect") == 0
     missing = tolerant.get(f"/api/v1/requests/{key}")
-    assert (missing.status_code, code(missing)) == (404, "REQUEST_NOT_FOUND")
+    assert (missing.status_code, error_code(missing)) == (404, "REQUEST_NOT_FOUND")
 
     retried = player.present("E01", key=key)
     assert retried.status_code == 201

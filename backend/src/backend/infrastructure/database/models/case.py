@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -22,7 +23,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.infrastructure.database import Base
 
-RESTRICT = {"ondelete": "RESTRICT", "onupdate": "RESTRICT"}
+# Splatted into ForeignKey / ForeignKeyConstraint; Any lets their typed overloads accept it.
+RESTRICT: dict[str, Any] = {"ondelete": "RESTRICT", "onupdate": "RESTRICT"}
 CREDIBILITY = "'UNVERIFIED', 'VERIFIED', 'DISPUTED', 'REFUTED'"
 
 

@@ -23,6 +23,7 @@ truing-play = "backend.cli:main"
 
 [dependency-groups]
 dev = [
+    "mypy>=1.15,<2",
     "playwright>=1.64.1",
     "pytest>=8.4,<10",
     "ruff>=0.11,<1",
@@ -32,9 +33,9 @@ dev = [
 packages = ["src/backend"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"assets/cases/case_001/v1/case.json" = "backend/case_data/case_001/v1/case.json"
-"assets/cases/case_001/v1/guard.json" = "backend/case_data/case_001/v1/guard.json"
-"assets/prompts/npc_system.v4.txt" = "backend/prompt_data/npc_system.v3.txt"
+"assets/cases/case_001/v1/case.json" = "backend/assets/cases/case_001/v1/case.json"
+"assets/cases/case_001/v1/guard.json" = "backend/assets/cases/case_001/v1/guard.json"
+"assets/prompts/npc_system.v4.txt" = "backend/assets/prompts/npc_system.v4.txt"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -71,3 +72,13 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.ruff.lint.per-file-ignores]
 # Generated migrations keep long SQL CHECK expressions on one line for review against models.
 "src/backend/infrastructure/database/migrations/versions/*.py" = ["E501"]
+
+[tool.mypy]
+# All application code is type-checked in CI; generated Alembic migrations are not.
+python_version = "3.12"
+files = ["src/backend"]
+exclude = ["src/backend/infrastructure/database/migrations/"]
+follow_imports = "silent"
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+check_untyped_defs = true
