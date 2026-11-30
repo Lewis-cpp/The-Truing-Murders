@@ -28,7 +28,7 @@ def _unique(values, label: str) -> set[str]:
 
 
 def _require_dependency(dep, evidence_ids: set[str], label: str) -> None:
-    if not (set(dep.all_of) | set(dep.any_of)) <= evidence_ids:
+    if not dep.ids <= evidence_ids:
         raise ValueError(f"{label}引用了不存在的证据。")
 
 
@@ -133,7 +133,7 @@ def validate_case(case: Case) -> None:
     admitted_refs: dict[str, str] = {}
     effects_by_npc: dict[str, set[str]] = {}
     for lie in case.lies:
-        if not (lie.counterevidence.all_of or lie.counterevidence.any_of):
+        if not lie.counterevidence.ids:
             raise ValueError("谎言层必须具有反证硬门槛。")
         if lie.admission_pressure_min is None and lie.admission_trust_min is None:
             raise ValueError("谎言层必须显式启用至少一条心理门槛。")
@@ -145,14 +145,8 @@ def validate_case(case: Case) -> None:
         if lie.admitted_knowledge_id in admitted_refs:
             raise ValueError("每条 ADMITTED 知识必须被恰好一层引用。")
         admitted_refs[lie.admitted_knowledge_id] = lie.id
-        layer_refs = (
-            set(lie.counterevidence.all_of)
-            | set(lie.counterevidence.any_of)
-            | set(lie.admission_presented.all_of)
-            | set(lie.admission_presented.any_of)
-        )
         effect_ids = _unique((effect.evidence_id for effect in lie.effects), "层内效果证据")
-        if not set(effect_ids) <= layer_refs:
+        if not set(effect_ids) <= lie.materials:
             raise ValueError("效果证据必须是本层反证或承认材料之一。")
         seen = effects_by_npc.setdefault(lie.npc_id, set())
         if seen & set(effect_ids):
@@ -181,14 +175,7 @@ def validate_case(case: Case) -> None:
             evidence_ids=frozenset(evidence_ids),
         )
         for lie_id in chain.lie_ids:
-            lie = case.lie(lie_id)
-            materials = (
-                set(lie.counterevidence.all_of)
-                | set(lie.counterevidence.any_of)
-                | set(lie.admission_presented.all_of)
-                | set(lie.admission_presented.any_of)
-            )
-            for evidence_id in sorted(materials):
+            for evidence_id in sorted(case.lie(lie_id).materials):
                 state = present(case, state, chain.npc_id, evidence_id)
         if not all(
             state.npcs[chain.npc_id].lies[lie_id] == LieStage.ADMITTED for lie_id in chain.lie_ids

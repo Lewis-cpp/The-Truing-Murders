@@ -38,6 +38,10 @@ class Dependency(Definition):
     all_of: tuple[Text, ...]
     any_of: tuple[Text, ...]
 
+    @property
+    def ids(self) -> frozenset[str]:
+        return frozenset(self.all_of) | frozenset(self.any_of)
+
     def satisfied(self, held: frozenset[str]) -> bool:
         return set(self.all_of) <= held and (not self.any_of or bool(set(self.any_of) & held))
 
@@ -116,6 +120,11 @@ class Lie(Definition):
     statements: Statements
     admitted_knowledge_id: Text
     effects: tuple[PresentEffect, ...]
+
+    @property
+    def materials(self) -> frozenset[str]:
+        """The evidence this layer is broken or admitted with."""
+        return self.counterevidence.ids | self.admission_presented.ids
 
 
 class LieChain(Definition):

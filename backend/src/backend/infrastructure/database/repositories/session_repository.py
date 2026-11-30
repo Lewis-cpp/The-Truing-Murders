@@ -231,7 +231,7 @@ class SessionRepository:
                     irrelevant_streak=0,
                     lies_json={
                         lie_id: self._lie_progress(LieStage.UNBROKEN, [], None, None)
-                        for chain in (c for c in case.lie_chains if c.npc_id == character.id)
+                        for chain in case.chains_of(character.id)
                         for lie_id in chain.lie_ids
                     },
                     updated_at=now,
@@ -359,6 +359,7 @@ class SessionRepository:
         self._db.flush()
         self._add_effects(row, sorted(after.consumed_effects - before.consumed_effects), event)
 
+        verified = {e.id for e in case.evidence if e.credibility == "VERIFIED"}
         for character in case.characters:
             if not character.interrogatable:
                 continue
@@ -367,21 +368,13 @@ class SessionRepository:
                 continue
             npc_row = self._db.get_one(NpcState, (row.session_id, character.id))
             lies_json = dict(npc_row.lies_json)
-            for chain in (c for c in case.lie_chains if c.npc_id == character.id):
+            for chain in case.chains_of(character.id):
                 for lie_id in chain.lie_ids:
                     old = lies_json.get(lie_id) or self._lie_progress(
                         LieStage.UNBROKEN, [], None, None
                     )
                     stage = after_npc.lies[lie_id]
-                    lie = case.lie(lie_id)
-                    refs = (
-                        set(lie.counterevidence.all_of)
-                        | set(lie.counterevidence.any_of)
-                        | set(lie.admission_presented.all_of)
-                        | set(lie.admission_presented.any_of)
-                    )
-                    verified = {e.id for e in case.evidence if e.credibility == "VERIFIED"}
-                    matched = sorted(after_npc.presented & refs & verified)
+                    matched = sorted(after_npc.presented & case.lie(lie_id).materials & verified)
                     lies_json[lie_id] = self._lie_progress(
                         stage,
                         matched,

@@ -57,15 +57,9 @@ def _relevant_layers(case: Case, npc_id: str, stages) -> list[Lie]:
 
 def relevant_evidence(case: Case, state: GameState, npc_id: str) -> frozenset[str]:
     """Materials of the NPC's relevant layers; anything else is an irrelevant move."""
-    refs: list[str] = []
+    refs: set[str] = set()
     for lie in _relevant_layers(case, npc_id, state.npcs[npc_id].lies):
-        refs += (
-            *lie.counterevidence.all_of,
-            *lie.counterevidence.any_of,
-            *lie.admission_presented.all_of,
-            *lie.admission_presented.any_of,
-        )
-        refs += [effect.evidence_id for effect in lie.effects]
+        refs |= lie.materials | {effect.evidence_id for effect in lie.effects}
     return frozenset(refs)
 
 
@@ -114,7 +108,7 @@ def open_scenes(case: Case, state: GameState) -> tuple[str, ...]:
 
 
 def _check_deep_unlock(case: Case, state: GameState) -> GameState:
-    has_branch = bool(case.deep_unlock.all_of or case.deep_unlock.any_of)
+    has_branch = bool(case.deep_unlock.ids)
     triggered = (has_branch and case.deep_unlock.satisfied(state.evidence_ids)) or any(
         stage != LieStage.UNBROKEN for npc in state.npcs.values() for stage in npc.lies.values()
     )
