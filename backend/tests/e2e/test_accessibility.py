@@ -18,6 +18,7 @@ def no_horizontal_scroll(page) -> bool:
 
 def start_and_open_scene(page):
     page.get_by_test_id("start-game").click()
+    page.get_by_test_id("prologue-skip").click()
     page.get_by_test_id("action-A01").click()
     page.get_by_test_id("evidence-E01").wait_for(state="attached")
 
@@ -49,6 +50,9 @@ def test_core_path_with_the_keyboard_only(page):
         raise AssertionError(f"could not reach {test_id} with Tab")
 
     tab_to("start-game")
+    page.keyboard.press("Enter")
+    page.get_by_test_id("prologue-skip").wait_for()
+    tab_to("prologue-skip")
     page.keyboard.press("Enter")
     page.get_by_test_id("action-A01").wait_for()
     for action, evidence in (("A01", "E01"), ("A02", "E02")):

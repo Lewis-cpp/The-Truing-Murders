@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElAlert, ElButton, ElInput, ElTag } from 'element-plus'
 import { poseFor, portraitFor, stateLabel } from '../../assets/stageManifest'
 import { useTypewriter } from '../../composables/useTypewriter'
@@ -41,6 +41,29 @@ function isPending(round: { generation_status: string }): boolean {
 const portrait = computed(() =>
   active.value ? portraitFor(active.value.npc_id, active.value.display_state) : null,
 )
+const portraitFailed = ref(false)
+watch(portrait, () => {
+  portraitFailed.value = false
+})
+const jolted = ref(false)
+let joltTimer: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => active.value?.display_state,
+  (next, prev) => {
+    if (!prev || !next || next === prev) return
+    if (poseFor(next) === 'shaken' || next === 'EVADING') {
+      jolted.value = true
+      if (joltTimer) clearTimeout(joltTimer)
+      joltTimer = setTimeout(() => {
+        jolted.value = false
+        joltTimer = null
+      }, 320)
+    }
+  },
+)
+onBeforeUnmount(() => {
+  if (joltTimer) clearTimeout(joltTimer)
+})
 const broken = computed(() =>
   ['PARTIAL_CONFESSION', 'CONFESSION'].includes(active.value?.display_state ?? ''),
 )
@@ -88,8 +111,14 @@ function contradict() {
       :data-state="active.display_state"
       :aria-label="`审讯对象 ${active.name}`"
     >
-      <div class="portrait" :class="{ thinking }" aria-hidden="true">
-        <img v-if="portrait" :src="portrait" alt="" />
+      <div class="portrait" :class="{ thinking, jolted }" aria-hidden="true">
+        <img
+          v-if="portrait && !portraitFailed"
+          :src="portrait"
+          alt=""
+          decoding="async"
+          @error="portraitFailed = true"
+        />
         <span v-else class="stand-in">{{ active.name.slice(0, 1) }}</span>
       </div>
       <div class="nameplate tm-panel">
@@ -312,8 +341,15 @@ function contradict() {
   max-height: 60vh;
   display: grid;
   place-items: center;
-  /* Fades into the room; no rectangle around the portrait (plan 4.2). */
-  mask-image: radial-gradient(ellipse 70% 75% at 50% 40%, #000 55%, transparent 100%);
+  /* Feathers the bottom into the nameplate and softens side edges (no oval frame). */
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-composite: intersect;
   background: radial-gradient(
     ellipse 60% 50% at 50% 30%,
     color-mix(in srgb, var(--tm-pose) 35%, transparent),
@@ -325,7 +361,31 @@ function contradict() {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: top;
+  object-position: 50% 12%;
+  transition:
+    filter var(--tm-motion-duration),
+    opacity var(--tm-motion-duration);
+}
+.person[data-pose='tense'] .portrait img {
+  filter: contrast(1.06) saturate(0.9);
+}
+.person[data-pose='shaken'] .portrait img {
+  filter: contrast(1.12) brightness(0.92) saturate(0.86);
+}
+.portrait.jolted {
+  animation: portrait-jolt calc(var(--tm-motion-duration) * 1.2) ease-out;
+}
+@keyframes portrait-jolt {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  60% {
+    transform: translateX(4px);
+  }
 }
 .stand-in {
   font-family: 'Songti SC', 'Noto Serif SC', serif;
@@ -400,8 +460,12 @@ function contradict() {
   .portrait {
     aspect-ratio: 1;
     border-radius: 50%;
+    -webkit-mask-image: none;
     mask-image: none;
     border: 1px solid var(--tm-pose);
+  }
+  .portrait img {
+    object-position: 50% 18%;
   }
   .stand-in {
     font-size: 1.5rem;
@@ -510,5 +574,11 @@ function contradict() {
   color: var(--tm-text-muted, #5f6672);
   font-size: 12px;
   margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portrait.thinking,
+  .portrait.jolted {
+    animation: none !important;
+  }
 }
 </style>

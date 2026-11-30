@@ -20,8 +20,18 @@ describe('portrait poses', () => {
     expect(poseFor('SOMETHING_NEW')).toBe('calm')
   })
 
-  it('has no portrait before the art lands', () => {
-    expect(portraitFor('NPC01', 'CALM')).toBeNull()
+  it('returns calm, tense, and shaken portraits for all four NPCs, and null for unknown NPCs', () => {
+    for (const id of ['NPC01', 'NPC02', 'NPC03', 'NPC04']) {
+      const slug = id.toLowerCase()
+      expect(portraitFor(id, 'CALM')).toBe(`/art/${slug}_calm.webp`)
+      for (const state of ['DEFENSIVE', 'NERVOUS', 'EVADING']) {
+        expect(portraitFor(id, state)).toBe(`/art/${slug}_tense.webp`)
+      }
+      for (const state of ['PRESSURED', 'PARTIAL_CONFESSION', 'CONFESSION']) {
+        expect(portraitFor(id, state)).toBe(`/art/${slug}_shaken.webp`)
+      }
+    }
+    expect(portraitFor('NPC99', 'CALM')).toBeNull()
   })
 })
 

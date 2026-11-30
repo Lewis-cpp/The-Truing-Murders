@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElAlert, ElButton, ElCard, ElInput } from 'element-plus'
+import { portraitFor } from '../../assets/stageManifest'
 import { useGameStore } from '../../stores/game'
 import type { AccusationContent } from '../../api/types'
 
@@ -23,6 +24,10 @@ const form = reactive<AccusationContent>(
       },
 )
 const confirmed = ref(false)
+const avatarFailed = reactive<Record<string, boolean>>({})
+function suspectAvatar(id: string): string | null {
+  return avatarFailed[id] ? null : portraitFor(id, 'CALM')
+}
 // Incompleteness is a server-side business rule (ACCUSATION_INCOMPLETE); the checkbox is
 // the only client gate so the player can always ask the server to judge a draft.
 const label = (id: string) => options.value.process_steps.find((s) => s.id === id)?.label ?? id
@@ -112,7 +117,8 @@ function submit() {
         <label
           v-for="o in options.suspects"
           :key="o.id"
-          class="choice"
+          class="choice suspect"
+          :class="{ selected: form.suspect_character_id === o.id }"
           :data-testid="`option-${o.id}`"
         >
           <input
@@ -121,6 +127,16 @@ function submit() {
             :checked="form.suspect_character_id === o.id"
             @change="form.suspect_character_id = o.id"
           />
+          <span class="suspect-avatar" aria-hidden="true">
+            <img
+              v-if="suspectAvatar(o.id)"
+              :src="suspectAvatar(o.id)!"
+              alt=""
+              decoding="async"
+              @error="avatarFailed[o.id] = true"
+            />
+            <span v-else>{{ o.label.slice(0, 1) }}</span>
+          </span>
           {{ o.label }}
         </label>
       </fieldset>
@@ -266,6 +282,33 @@ function submit() {
   gap: 6px;
   align-items: center;
   font-weight: normal;
+}
+.choice.suspect {
+  padding: 6px 10px;
+  border: 1px solid var(--tm-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color var(--tm-motion-duration);
+}
+.choice.suspect.selected {
+  border-color: var(--tm-amber);
+}
+.suspect-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--tm-border);
+  background: var(--tm-ink);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.suspect-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
 }
 .steps {
   margin: 8px 0 0;

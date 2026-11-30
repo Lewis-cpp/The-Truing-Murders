@@ -3,10 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import GameView from '../src/views/GameView.vue'
+import { backdropSpecFor, endingArtFor } from '../src/assets/stageManifest'
 import { useGameStore } from '../src/stores/game'
-import { caseSummary, json, npc, sessionView, stubFetch } from './fixtures'
+import { useStageStore } from '../src/stores/stage'
+import { caseSummary, evidence, json, npc, sessionView, stubFetch } from './fixtures'
 
-beforeEach(() => setActivePinia(createPinia()))
+beforeEach(() => {
+  localStorage.clear()
+  setActivePinia(createPinia())
+})
 afterEach(() => vi.unstubAllGlobals())
 
 function twoRooms() {
@@ -118,6 +123,112 @@ describe('single stage', () => {
     expect(wrapper.get('#dossier').isVisible()).toBe(false)
     expect(wrapper.find('[data-testid="interrogation-panel"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="scene-list"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('layers stage art over gradient fallbacks and falls back cleanly on image error', async () => {
+    expect(backdropSpecFor('cover').image).toBe('/art/cover_rainy_institute.webp')
+    expect(backdropSpecFor('S01').image).toBe('/art/scene_s01_archive.webp')
+    expect(backdropSpecFor('S02').image).toBe('/art/scene_s02_reference.webp')
+    expect(backdropSpecFor('S03').image).toBe('/art/scene_s03_datacenter.webp')
+    expect(backdropSpecFor('S04').image).toBe('/art/scene_s04_power.webp')
+    expect(backdropSpecFor('interrogation').image).toBe('/art/scene_interrogation.webp')
+    expect(backdropSpecFor('UNKNOWN').image).toBe('/art/cover_rainy_institute.webp')
+    expect(backdropSpecFor('S02').fallback).toContain('gradient')
+
+    expect(endingArtFor('CORRECT')).toBe('/art/ending_correct.webp')
+    expect(endingArtFor('PARTIALLY_CORRECT')).toBe('/art/ending_partial.webp')
+    expect(endingArtFor('INCORRECT')).toBe('/art/ending_incorrect.webp')
+    expect(endingArtFor('UNKNOWN')).toBeNull()
+
+    const wrapper = await mountView()
+    expect(wrapper.find('.backdrop canvas.fx-canvas').exists()).toBe(true)
+    expect(wrapper.get('.backdrop img.art').attributes('src')).toBe('/art/scene_s01_archive.webp')
+
+    await wrapper.get('[data-testid="scene-tab-S02"]').trigger('click')
+    expect(wrapper.get('.backdrop img.art').attributes('src')).toBe('/art/scene_s02_reference.webp')
+
+    const game = useGameStore()
+    game.view!.session.phase = 'INTERROGATION'
+    game.view!.session.active_npc_id = 'NPC01'
+    game.view!.npcs[0].is_active = true
+    await flushPromises()
+
+    const backdropImg = wrapper.get('.backdrop img.art')
+    expect(backdropImg.attributes('src')).toBe('/art/scene_interrogation.webp')
+    const portraitImg = wrapper.get('.portrait img')
+    expect(portraitImg.attributes('src')).toBe('/art/npc01_calm.webp')
+
+    await backdropImg.trigger('error')
+    await portraitImg.trigger('error')
+    expect(wrapper.find('.backdrop img.art').exists()).toBe(false)
+    expect(wrapper.find('.portrait img').exists()).toBe(false)
+    expect(wrapper.get('.portrait .stand-in').text()).toBe('甲')
+    wrapper.unmount()
+  })
+
+  it('plays the 1-act prologue once per new session, opens settings, and announces dramatic callouts', async () => {
+    const fresh = sessionView({ state_version: 1 })
+    fresh.intro_text = '雨夜停电。请查明真相。'
+    let currentSession: ReturnType<typeof sessionView> | null = null
+    stubFetch({
+      'POST /api/v1/visitors': () => json(201, { current_session_id: null }),
+      'GET /api/v1/cases': () => json(200, { items: [caseSummary] }),
+      'GET /api/v1/sessions/current': () =>
+        json(200, {
+          current_session_id: currentSession?.session.session_id ?? null,
+          session: currentSession,
+        }),
+      'POST /api/v1/sessions': () => {
+        currentSession = fresh
+        return json(201, {
+          request_id: 'r1',
+          session_id: fresh.session.session_id,
+          business_status: 'COMMITTED',
+          state_changed: true,
+          state_version_before: 0,
+          result_state_version: 1,
+          phase_after: 'INVESTIGATION',
+          saved_at: '2026-10-12T00:00:00Z',
+          data: fresh,
+          conversation: null,
+        })
+      },
+    })
+    const wrapper = mount(GameView, { attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="start-game"]').trigger('click')
+    await flushPromises()
+
+    const prologue = wrapper.get('[data-testid="prologue-overlay"]')
+    expect(prologue.text()).toContain('雨夜停电')
+    await wrapper.get('[data-testid="prologue-skip"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="prologue-overlay"]').exists()).toBe(false)
+
+    // Seen state persists per session id so it will not reopen automatically.
+    const stage = useStageStore()
+    stage.openPrologueIfUnseen(fresh.session.session_id)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="prologue-overlay"]').exists()).toBe(false)
+
+    // Settings modal opens from HUD, toggles mute/ambient, and closes on Esc.
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="settings-modal"]').isVisible()).toBe(true)
+    await wrapper.get('[data-testid="settings-mute"]').setValue(true)
+    await wrapper.get('[data-testid="settings-ambient"]').setValue(false)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="settings-modal"]').exists()).toBe(false)
+
+    // Dramatic callout renders when a new evidence item enters the bag.
+    const game = useGameStore()
+    game.view = { ...game.view!, evidence: [evidence()] }
+    await flushPromises()
+    expect(wrapper.get('.callouts').text()).toContain('新证物入卷')
+    expect(wrapper.get('.callouts').text()).toContain('E03')
     wrapper.unmount()
   })
 })

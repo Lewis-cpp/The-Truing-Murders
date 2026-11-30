@@ -95,6 +95,7 @@ function confirmRestart() {
       >
         进入指控
       </ElButton>
+      <ElButton data-testid="open-settings" @click="stage.settingsOpen = true">音画设置</ElButton>
       <template v-if="caseInfo">
         <ElButton
           v-if="!restartArmed"

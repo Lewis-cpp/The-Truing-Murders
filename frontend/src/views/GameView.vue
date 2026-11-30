@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, watch } from 'vue'
 import { ElAlert, ElButton, ElSkeleton } from 'element-plus'
+import { useAudio } from '../composables/useAudio'
 import { useGameStore } from '../stores/game'
 import { useStageStore } from '../stores/stage'
 import StartPanel from '../components/game/StartPanel.vue'
@@ -11,9 +12,17 @@ import AccusationForm from '../components/reasoning/AccusationForm.vue'
 import StageBackdrop from '../components/stage/StageBackdrop.vue'
 import StageHud from '../components/stage/StageHud.vue'
 import DossierDrawer from '../components/stage/DossierDrawer.vue'
+import DramaticFeedback from '../components/stage/DramaticFeedback.vue'
+import PrologueOverlay from '../components/stage/PrologueOverlay.vue'
+import SettingsModal from '../components/stage/SettingsModal.vue'
 
 const game = useGameStore()
 const stage = useStageStore()
+const audio = useAudio()
+
+function unlockAudio() {
+  audio.unlock()
+}
 
 // Starting an interrogation from the roster hands the whole stage to it.
 watch(
@@ -23,9 +32,35 @@ watch(
   },
 )
 
-onMounted(game.init)
+// Open the 1-act prologue only when starting or restarting into a fresh game (not when
+// init() restores an existing session on page reload).
+watch(
+  () => game.view?.session.session_id,
+  (nextId, prevId) => {
+    const session = game.view?.session
+    if (
+      !game.loading &&
+      nextId &&
+      nextId !== prevId &&
+      session?.phase === 'INVESTIGATION' &&
+      session.state_version === 1
+    ) {
+      stage.openPrologueIfUnseen(nextId)
+    }
+  },
+)
+
+onMounted(() => {
+  void game.init()
+  window.addEventListener('pointerdown', unlockAudio, { once: true, passive: true })
+  window.addEventListener('keydown', unlockAudio, { once: true, passive: true })
+})
 // Leaving the page stops the polling; a reload rebuilds it from the pending rounds.
-onUnmounted(() => game.stopPolling())
+onUnmounted(() => {
+  game.stopPolling()
+  window.removeEventListener('pointerdown', unlockAudio)
+  window.removeEventListener('keydown', unlockAudio)
+})
 </script>
 
 <template>
@@ -58,14 +93,7 @@ onUnmounted(() => game.stopPolling())
         show-icon
       />
     </div>
-    <div class="feedback" role="status" aria-live="polite">
-      <ElAlert
-        v-if="game.notice"
-        :type="game.notice.kind"
-        :title="game.notice.text"
-        :closable="false"
-      />
-    </div>
+    <DramaticFeedback />
 
     <ElSkeleton v-if="game.loading" :rows="6" animated />
     <StartPanel v-else-if="!game.view && !game.error" />
@@ -83,5 +111,7 @@ onUnmounted(() => game.stopPolling())
       </div>
       <DossierDrawer />
     </template>
+    <PrologueOverlay />
+    <SettingsModal />
   </main>
 </template>

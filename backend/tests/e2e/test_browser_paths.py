@@ -16,6 +16,7 @@ CORRECT_LINKS = [
 
 def start(page):
     page.get_by_test_id("start-game").click()
+    page.get_by_test_id("prologue-skip").click()
     page.get_by_test_id("action-A01").wait_for()
 
 

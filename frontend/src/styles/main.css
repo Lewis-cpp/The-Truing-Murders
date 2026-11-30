@@ -18,8 +18,9 @@ body {
   padding: 16px 16px 64px;
 }
 
-/* Exploration fills exactly one screen so the survey card lands above the fold. */
-.game:has(> .stage-scene) {
+/* Exploration and lobby fill one screen so docked cards land above the fold. */
+.game:has(> .stage-scene),
+.game:has(> .stage-lobby) {
   min-height: 100vh;
   box-sizing: border-box;
   display: flex;
