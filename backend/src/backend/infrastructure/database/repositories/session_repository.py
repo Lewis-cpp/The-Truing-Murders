@@ -24,7 +24,7 @@ from backend.domain.models import (
     StepEvidenceLink,
     Verdict,
 )
-from backend.domain.rules import FIXED_EXPLANATIONS, RULE_EXECUTION_VERSION
+from backend.domain.rules import CATEGORY_CODES, FIXED_EXPLANATIONS, RULE_EXECUTION_VERSION
 from backend.infrastructure.database.models import Accusation as AccusationRow
 from backend.infrastructure.database.models import (
     ActionRequest,
@@ -42,17 +42,7 @@ from backend.infrastructure.database.models import (
 )
 
 SNAPSHOT_SCHEMA_VERSION = 2
-CATEGORY_CODES = {"正确": "CORRECT", "部分正确": "PARTIALLY_CORRECT", "错误": "INCORRECT"}
 CATEGORY_LABELS = {code: label for label, code in CATEGORY_CODES.items()}
-EMPTY_DRAFT = {
-    "suspect_character_id": None,
-    "weapon_option_id": None,
-    "motive_option_id": None,
-    "ordered_process_step_ids": [],
-    "cited_evidence_ids": [],
-    "step_evidence_links": [],
-    "explanation": "",
-}
 
 
 class SaveIntegrityError(RuntimeError):

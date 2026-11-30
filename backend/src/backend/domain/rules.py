@@ -30,6 +30,8 @@ FIXED_EXPLANATIONS = {
     "部分正确": "推理部分成立：请对照逐项结果查看缺失的依据。",
     "错误": "推理不成立：凶手判断或关键依据与事实不符。",
 }
+# Stable public and stored codes of the verdict categories above.
+CATEGORY_CODES = {"正确": "CORRECT", "部分正确": "PARTIALLY_CORRECT", "错误": "INCORRECT"}
 
 
 def _clamp(value: int) -> int:

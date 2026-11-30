@@ -29,8 +29,6 @@ HELP = """命令（编号可在 look / bag / topics / accuse 中查看）：
   status / help     查看阶段 / 帮助
   quit              退出；本局无存档，进度丢失"""
 
-TOTAL_EVIDENCE = 12
-
 
 def _ids(value: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in value.replace("，", ",").split(",") if part.strip())
@@ -177,7 +175,7 @@ def run(
             elif command == "status":
                 write(
                     f"阶段：{game.state.phase.value}；"
-                    f"证据：{len(game.state.evidence_ids)}/{TOTAL_EVIDENCE}。"
+                    f"证据：{len(game.state.evidence_ids)}/{len(game.case.evidence)}。"
                 )
                 if game.state.phase == Phase.INTERROGATION:
                     npc_id = game.state.active_npc_id

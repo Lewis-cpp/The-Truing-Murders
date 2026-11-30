@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+from backend.application.case import validate_case
 from backend.domain import rules
 from backend.domain.evidence import (
     current_statement,
@@ -17,13 +18,11 @@ from backend.domain.models import (
     GameState,
     Phase,
 )
-from backend.domain.state_machine import evading, guard, transition
+from backend.domain.state_machine import display_state, evading, guard, transition
 
 
 class Game:
     def __init__(self, case: Case):
-        from backend.application.case import validate_case
-
         validate_case(case)
         self._case = case
         self._state = rules.new_game(case)
@@ -47,8 +46,6 @@ class Game:
         case = self._case
         open_ids = set(rules.open_scenes(case, state))
         npc_id = state.active_npc_id
-        from backend.domain.state_machine import display_state
-
         view = {
             "title": case.title,
             "introduction": case.introduction,
