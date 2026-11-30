@@ -500,7 +500,7 @@ def conversation_view(
                 "created_at": iso(message.created_at),
                 "updated_at": iso(message.updated_at),
             }
-            for message in repository.conversation_messages(conversation.conversation_id)
+            for message in repository.conversation_messages(conversation)
         ],
         "fallback_reason": conversation.fallback_reason,
         "can_retry_reply": can_retry,

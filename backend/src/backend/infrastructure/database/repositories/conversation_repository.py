@@ -359,7 +359,9 @@ class ConversationRepository:
             # for this round only and the next round rebuilds from the row again.
             return
 
-    def conversation_attempts(self, conversation_id: uuid.UUID) -> list[LlmAttempt]:
+    def conversation_attempts(self, conversation: Conversation) -> list[LlmAttempt]:
+        """Takes the row, not an id: callers reach it through a session-scoped lookup."""
+        conversation_id = conversation.conversation_id
         return list(
             self._db.scalars(
                 select(LlmAttempt)
@@ -380,7 +382,8 @@ class ConversationRepository:
             is not None
         )
 
-    def conversation_messages(self, conversation_id: uuid.UUID) -> list[ConversationMessage]:
+    def conversation_messages(self, conversation: Conversation) -> list[ConversationMessage]:
+        conversation_id = conversation.conversation_id
         return list(
             self._db.scalars(
                 select(ConversationMessage)

@@ -525,7 +525,7 @@ def retry_allowed(
     attempts left, the supplier's cooldown over, and the game still where the round began."""
     if conversation.generation_status != "FALLBACK":
         return False
-    attempts = repository.conversation_attempts(conversation.conversation_id)
+    attempts = repository.conversation_attempts(conversation)
     if len(attempts) >= MAX_ATTEMPTS:
         return False
     latest = attempts[-1] if attempts else None
