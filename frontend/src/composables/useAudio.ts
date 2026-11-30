@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { audioFiles, type SfxKind } from '../assets/stageManifest'
+import { readStored, writeStored } from './storage'
 
 const STORAGE_KEY = 'tm-audio-settings'
 
@@ -17,28 +18,27 @@ function canPlayAudio(): boolean {
   )
 }
 
+const DEFAULT_SETTINGS: AudioSettings = { muted: false, volume: 0.55, ambientEnabled: true }
+
 function loadSettings(): AudioSettings {
+  const raw = readStored(STORAGE_KEY)
+  if (!raw) return DEFAULT_SETTINGS
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { muted: false, volume: 0.55, ambientEnabled: true }
     const parsed = JSON.parse(raw) as Partial<AudioSettings>
     return {
       muted: Boolean(parsed.muted),
       volume:
         typeof parsed.volume === 'number' && parsed.volume >= 0 && parsed.volume <= 1
           ? parsed.volume
-          : 0.55,
-      ambientEnabled: parsed.ambientEnabled ?? true,
+          : DEFAULT_SETTINGS.volume,
+      ambientEnabled: parsed.ambientEnabled ?? DEFAULT_SETTINGS.ambientEnabled,
     }
   } catch {
-    return { muted: false, volume: 0.55, ambientEnabled: true }
+    return DEFAULT_SETTINGS
   }
 }
 
-const initial =
-  typeof window !== 'undefined'
-    ? loadSettings()
-    : { muted: false, volume: 0.55, ambientEnabled: true }
+const initial = loadSettings()
 const muted = ref(initial.muted)
 const volume = ref(initial.volume)
 const ambientEnabled = ref(initial.ambientEnabled)
@@ -46,18 +46,14 @@ const unlocked = ref(false)
 let ambientEl: HTMLAudioElement | null = null
 
 function saveSettings() {
-  try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        muted: muted.value,
-        volume: volume.value,
-        ambientEnabled: ambientEnabled.value,
-      }),
-    )
-  } catch {
-    // Ignore storage errors in restricted contexts.
-  }
+  writeStored(
+    STORAGE_KEY,
+    JSON.stringify({
+      muted: muted.value,
+      volume: volume.value,
+      ambientEnabled: ambientEnabled.value,
+    }),
+  )
 }
 
 function ensureAmbient(): HTMLAudioElement | null {

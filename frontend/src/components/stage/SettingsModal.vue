@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgb(15 19 25 / 72%);
+  background: color-mix(in srgb, var(--tm-ink) 72%, transparent);
 }
 .settings-modal {
   box-sizing: border-box;

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { readStored, writeStored } from '../composables/storage'
 import { useGameStore } from './game'
 
 export type DossierTab = 'evidence' | 'suspects' | 'board'
@@ -10,19 +11,11 @@ function seenKey(sessionId: string): string {
 }
 
 function isPrologueSeen(sessionId: string): boolean {
-  try {
-    return window.localStorage.getItem(seenKey(sessionId)) === '1'
-  } catch {
-    return false
-  }
+  return readStored(seenKey(sessionId)) === '1'
 }
 
 function markPrologueSeen(sessionId: string) {
-  try {
-    window.localStorage.setItem(seenKey(sessionId), '1')
-  } catch {
-    // Ignore storage errors in restricted contexts.
-  }
+  writeStored(seenKey(sessionId), '1')
 }
 
 /** Presentation state only: which room is on stage, which dossier tab is open, and

@@ -156,8 +156,8 @@ onBeforeUnmount(() => {
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgb(15 19 25 / 72%) 0%,
-    rgb(15 19 25 / 42%) 36%,
+    color-mix(in srgb, var(--tm-ink) 72%, transparent) 0%,
+    color-mix(in srgb, var(--tm-ink) 42%, transparent) 36%,
     transparent 68%
   );
 }
@@ -201,8 +201,16 @@ onBeforeUnmount(() => {
   inset: -4% -6%;
   transform-origin: 64% 26%;
   background:
-    radial-gradient(ellipse 30% 68% at 64% 28%, rgb(236 232 223 / 12%), transparent 72%),
-    radial-gradient(ellipse 18% 40% at 64% 30%, rgb(212 154 69 / 6%), transparent 68%);
+    radial-gradient(
+      ellipse 30% 68% at 64% 28%,
+      color-mix(in srgb, var(--tm-paper) 12%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 18% 40% at 64% 30%,
+      color-mix(in srgb, var(--tm-amber) 6%, transparent),
+      transparent 68%
+    );
   animation: spotlight-sway 7s ease-in-out infinite alternate;
 }
 @keyframes spotlight-sway {
@@ -220,8 +228,8 @@ onBeforeUnmount(() => {
   inset: 0;
   background: radial-gradient(
     ellipse 34% 40% at 64% 55%,
-    rgb(212 154 69 / 14%),
-    rgb(212 154 69 / 4%) 48%,
+    color-mix(in srgb, var(--tm-amber) 14%, transparent),
+    color-mix(in srgb, var(--tm-amber) 4%, transparent) 48%,
     transparent 72%
   );
   animation: lamp-flicker 8s ease-in-out infinite;
@@ -259,7 +267,11 @@ onBeforeUnmount(() => {
 .counter-glow {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 22% 24% at 60% 59%, rgb(212 154 69 / 14%), transparent 72%);
+  background: radial-gradient(
+    ellipse 22% 24% at 60% 59%,
+    color-mix(in srgb, var(--tm-amber) 14%, transparent),
+    transparent 72%
+  );
   animation: light-breathe 6s ease-in-out infinite alternate;
 }
 .rack-glow {
@@ -271,19 +283,31 @@ onBeforeUnmount(() => {
 .data-lamp {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 22% 26% at 90% 60%, rgb(212 154 69 / 22%), transparent 72%);
+  background: radial-gradient(
+    ellipse 22% 26% at 90% 60%,
+    color-mix(in srgb, var(--tm-amber) 22%, transparent),
+    transparent 72%
+  );
   animation: lamp-flicker 9s ease-in-out infinite;
 }
 .alarm-led {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 14% 18% at 64% 36%, rgb(201 74 56 / 34%), transparent 70%);
+  background: radial-gradient(
+    ellipse 14% 18% at 64% 36%,
+    color-mix(in srgb, var(--tm-crimson) 34%, transparent),
+    transparent 70%
+  );
   animation: led-pulse 1.9s ease-in-out infinite alternate;
 }
 .duty-lamp {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 28% 34% at 75% 57%, rgb(212 154 69 / 26%), transparent 72%);
+  background: radial-gradient(
+    ellipse 28% 34% at 75% 57%,
+    color-mix(in srgb, var(--tm-amber) 26%, transparent),
+    transparent 72%
+  );
   animation: lamp-flicker 8.5s ease-in-out infinite;
 }
 @keyframes light-breathe {

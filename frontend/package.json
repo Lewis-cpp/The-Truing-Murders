@@ -11,7 +11,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "eslint src tests vite.config.ts",
+    "lint": "eslint src tests *.ts",
     "format": "prettier --write src tests *.json *.ts *.js",
     "format:check": "prettier --check src tests *.json *.ts *.js",
     "test": "vitest run"

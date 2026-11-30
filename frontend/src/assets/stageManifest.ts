@@ -17,7 +17,7 @@ const backdropSpecs: Record<string, BackdropSpec> = {
   // Rainy institute at night, one amber emergency light high up.
   cover: {
     fallback:
-      'radial-gradient(ellipse 40% 30% at 70% 12%, rgb(212 154 69 / 28%), transparent 70%), linear-gradient(180deg, #1a2230 0%, #0f1319 75%)',
+      'radial-gradient(ellipse 40% 30% at 70% 12%, color-mix(in srgb, var(--tm-amber) 28%, transparent), transparent 70%), linear-gradient(180deg, #1a2230 0%, var(--tm-ink) 75%)',
     image: `${ART_BASE}cover_rainy_institute.webp`,
     position: '50% 35%',
     atmosphere: 'rain',
@@ -26,7 +26,7 @@ const backdropSpecs: Record<string, BackdropSpec> = {
   // S01 archive room: warm brown walls, a desk lamp.
   S01: {
     fallback:
-      'radial-gradient(ellipse 45% 55% at 80% 40%, rgb(212 154 69 / 45%), transparent 70%), linear-gradient(160deg, #2b2118 0%, #120f0c 85%)',
+      'radial-gradient(ellipse 45% 55% at 80% 40%, color-mix(in srgb, var(--tm-amber) 45%, transparent), transparent 70%), linear-gradient(160deg, #2b2118 0%, #120f0c 85%)',
     image: `${ART_BASE}scene_s01_archive.webp`,
     position: '66% 52%',
     atmosphere: 'warm-lamp',
@@ -53,7 +53,7 @@ const backdropSpecs: Record<string, BackdropSpec> = {
   // S04 power room: dark red, alarm glow over the panel and an amber work light.
   S04: {
     fallback:
-      'radial-gradient(ellipse 40% 45% at 78% 30%, rgb(201 74 56 / 45%), transparent 70%), radial-gradient(ellipse 35% 35% at 88% 80%, rgb(212 154 69 / 30%), transparent 70%), linear-gradient(180deg, #2a1716 0%, #110b0b 85%)',
+      'radial-gradient(ellipse 40% 45% at 78% 30%, color-mix(in srgb, var(--tm-crimson) 45%, transparent), transparent 70%), radial-gradient(ellipse 35% 35% at 88% 80%, color-mix(in srgb, var(--tm-amber) 30%, transparent), transparent 70%), linear-gradient(180deg, #2a1716 0%, #110b0b 85%)',
     image: `${ART_BASE}scene_s04_power.webp`,
     position: '68% 52%',
     atmosphere: 'alarm',
@@ -62,7 +62,7 @@ const backdropSpecs: Record<string, BackdropSpec> = {
   // Interrogation and accusation: a single top light over the table.
   interrogation: {
     fallback:
-      'radial-gradient(ellipse 30% 55% at 50% 0%, rgb(236 232 223 / 22%), transparent 75%), linear-gradient(180deg, #141a24 0%, #0b0e13 90%)',
+      'radial-gradient(ellipse 30% 55% at 50% 0%, color-mix(in srgb, var(--tm-paper) 22%, transparent), transparent 75%), linear-gradient(180deg, #141a24 0%, #0b0e13 90%)',
     image: `${ART_BASE}scene_interrogation.webp`,
     position: '50% 35%',
     atmosphere: 'spotlight',

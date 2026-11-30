@@ -154,7 +154,7 @@ const truthSteps = computed(
   margin: 0;
 }
 .explanation {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
 }
 .missing {
   color: var(--el-color-warning);
@@ -165,6 +165,6 @@ const truthSteps = computed(
   padding-left: 20px;
 }
 .linked {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
 }
 </style>

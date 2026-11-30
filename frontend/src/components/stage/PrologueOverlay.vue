@@ -153,7 +153,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: end center;
   padding: 24px 16px 48px;
-  background: rgb(15 19 25 / 76%);
+  background: color-mix(in srgb, var(--tm-ink) 76%, transparent);
 }
 .prologue-box {
   box-sizing: border-box;
