@@ -647,39 +647,9 @@ class GameService:
             conversation_view = None
             task = None
             if decision.conversation is not None:
-                runtime = self._generation()
-                mode = runtime.mode_for(decision.generation_npc) if runtime else "DISABLED"
-                fallback_reason = "GENERATION_DISABLED"
-                pending_deadline = None
-                if mode == "READY":
-                    budget = SessionBudget.of(row)
-                    if budget.admits(usage_of(db, row.session_id)):
-                        pending_deadline = now + timedelta(seconds=budget.timeout_seconds)
-                    else:
-                        fallback_reason = "GENERATION_BUDGET_EXHAUSTED"
-                conversation_input = decision.conversation(case, request, after, data)
-                conversation = repository.add_conversation(
-                    row,
-                    case,
-                    conversation_input,
-                    fallback_reason=fallback_reason,
-                    pending_deadline=pending_deadline,
+                conversation_view, data, task = self._open_round(
+                    db, repository, row, case, request, after, data, decision, now
                 )
-                conversation_view = views.conversation_view(
-                    repository, conversation, request, after.state, True
-                )
-                request.status = "COMMITTED"
-                if decision.conversation_data is not None:
-                    data = decision.conversation_data(conversation_view, data)
-                if pending_deadline is not None:
-                    task = partial(
-                        run_generation_task,
-                        self._sessions,
-                        self._catalog,
-                        uuid.UUID(conversation_view["conversation_id"]),
-                        runtime,
-                        request.action_id,
-                    )
             result = self._action_result(command, request, before, after, data)
             result["conversation"] = conversation_view
             if conversation_view is not None:
@@ -688,6 +658,53 @@ class GameService:
             else:
                 location = decision.location or f"/api/v1/requests/{command.request_id}"
             return self._finish(request, result, after, location, task)
+
+    def _open_round(
+        self,
+        db: Session,
+        repository: SessionRepository,
+        row,
+        case: Case,
+        request: ActionRequest,
+        after: SavedGame,
+        data: dict,
+        decision: Decision,
+        now: datetime,
+    ):
+        """Store the interaction round with its fixed reply. When the NPC may use the model
+        and the frozen budget allows it, the round starts PREPARING and a generation task is
+        returned for dispatch after commit; otherwise it is final with a fallback reason."""
+        runtime = self._generation()
+        fallback_reason = "GENERATION_DISABLED"
+        pending_deadline = None
+        if runtime is not None and runtime.mode_for(decision.generation_npc) == "READY":
+            budget = SessionBudget.of(row)
+            if budget.admits(usage_of(db, row.session_id)):
+                pending_deadline = now + timedelta(seconds=budget.timeout_seconds)
+            else:
+                fallback_reason = "GENERATION_BUDGET_EXHAUSTED"
+        conversation = repository.add_conversation(
+            row,
+            case,
+            decision.conversation(case, request, after, data),
+            fallback_reason=fallback_reason,
+            pending_deadline=pending_deadline,
+        )
+        view = views.conversation_view(repository, conversation, request, after.state, True)
+        request.status = "COMMITTED"
+        if decision.conversation_data is not None:
+            data = decision.conversation_data(view, data)
+        task = None
+        if pending_deadline is not None:
+            task = partial(
+                run_generation_task,
+                self._sessions,
+                self._catalog,
+                conversation.conversation_id,
+                runtime,
+                request.action_id,
+            )
+        return view, data, task
 
     @staticmethod
     def _outcome(before: GameState, after: GameState) -> dict:
