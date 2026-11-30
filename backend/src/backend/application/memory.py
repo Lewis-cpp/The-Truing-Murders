@@ -15,6 +15,7 @@ from backend.domain import rules
 from backend.domain.evidence import current_statement
 from backend.domain.models import Case, GameState
 from backend.domain.state_machine import emotion, evading
+from backend.resources import resource_path
 
 PROMPT_VERSION = "npc-4"
 
@@ -87,11 +88,7 @@ class ContextOverBudget(Exception):
 
 
 def default_template_path() -> Path:
-    # Editable checkout and packaged wheel both carry the same versioned resource.
-    package = Path(__file__).resolve().parents[1] / "prompt_data/npc_system.v4.txt"
-    if package.is_file():
-        return package
-    return Path(__file__).resolve().parents[3] / "assets/prompts/npc_system.v4.txt"
+    return resource_path("prompts/npc_system.v4.txt")
 
 
 def estimate_tokens(messages) -> int:

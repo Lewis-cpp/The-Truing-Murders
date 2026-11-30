@@ -86,7 +86,7 @@ submit
 ```bash
 uv run --offline ruff format --check src tests
 uv run --offline ruff check src tests
-uv run --offline pytest -q tests/domain tests/application tests/test_cli.py
+uv run --offline pytest -q tests/domain tests/application tests/test_cli.py tests/test_architecture.py
 ```
 
 全案的人工评分与路径预期在 `backend/tests/data/expected/full_case_verdicts.json` 和

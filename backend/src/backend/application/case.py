@@ -13,14 +13,11 @@ from backend.domain.models import (
     Phase,
 )
 from backend.domain.rules import chains_of, lie_by_id, present
+from backend.resources import resource_path
 
 
 def default_case_path() -> Path:
-    # Editable checkout and packaged wheel both carry the same versioned resource.
-    package = Path(__file__).resolve().parents[1] / "case_data/case_001/v1/case.json"
-    if package.is_file():
-        return package
-    return Path(__file__).resolve().parents[3] / "assets/cases/case_001/v1/case.json"
+    return resource_path("cases/case_001/v1/case.json")
 
 
 def _unique(values, label: str) -> set[str]:

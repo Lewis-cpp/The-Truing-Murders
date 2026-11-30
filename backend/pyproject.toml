@@ -32,9 +32,9 @@ dev = [
 packages = ["src/backend"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"assets/cases/case_001/v1/case.json" = "backend/case_data/case_001/v1/case.json"
-"assets/cases/case_001/v1/guard.json" = "backend/case_data/case_001/v1/guard.json"
-"assets/prompts/npc_system.v4.txt" = "backend/prompt_data/npc_system.v3.txt"
+"assets/cases/case_001/v1/case.json" = "backend/assets/cases/case_001/v1/case.json"
+"assets/cases/case_001/v1/guard.json" = "backend/assets/cases/case_001/v1/guard.json"
+"assets/prompts/npc_system.v4.txt" = "backend/assets/prompts/npc_system.v4.txt"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

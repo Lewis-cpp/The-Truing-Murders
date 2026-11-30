@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from backend.application.memory import authorized_lines
 from backend.domain.models import Case, GameState, LieStage
+from backend.resources import resource_path
 
 
 class GuardSecret(BaseModel):
@@ -34,11 +35,7 @@ class Guard(BaseModel):
 
 
 def default_guard_path() -> Path:
-    # Editable checkout and packaged wheel both carry the same versioned resource.
-    package = Path(__file__).resolve().parents[1] / "case_data/case_001/v1/guard.json"
-    if package.is_file():
-        return package
-    return Path(__file__).resolve().parents[3] / "assets/cases/case_001/v1/guard.json"
+    return resource_path("cases/case_001/v1/guard.json")
 
 
 def load_guard(path: Path | None = None) -> Guard:
