@@ -6,7 +6,13 @@ from backend.application.generation import retry_allowed
 from backend.domain.evidence import current_statement, knowledge_speaker
 from backend.domain.models import AccusationDraft, Case, GameState, Phase
 from backend.domain.rules import CATEGORY_CODES, citable_testimony, open_scenes
-from backend.domain.state_machine import admission_progress, display_state, emotion, evading
+from backend.domain.state_machine import (
+    ALLOWED,
+    admission_progress,
+    display_state,
+    emotion,
+    evading,
+)
 from backend.infrastructure.database.models import ActionRequest, CaseTemplate, Conversation
 from backend.infrastructure.database.repositories.conversation_repository import (
     PENDING_STATUSES,
@@ -15,27 +21,25 @@ from backend.infrastructure.database.repositories.conversation_repository import
 from backend.infrastructure.database.repositories.session_repository import SavedGame
 
 INVESTIGATING = {Phase.INVESTIGATION, Phase.DEEP_INVESTIGATION}
+# Each API command, in the order clients see them, with the phases that accept it. The
+# phases come from the domain guard; `back` serves two commands, one per phase it leaves.
+COMMAND_PHASES: dict[str, frozenset[Phase]] = {
+    "INVESTIGATE": frozenset(ALLOWED["inspect"]),
+    "SET_INTERROGATION": frozenset(ALLOWED["talk"]),
+    "END_INTERROGATION": frozenset({Phase.INTERROGATION}),
+    "CHAT": frozenset(ALLOWED["ask"]),
+    "ASK_TOPIC": frozenset(ALLOWED["topic"]),
+    "PRESENT_EVIDENCE": frozenset(ALLOWED["present"]),
+    "POINT_CONTRADICTION": frozenset(ALLOWED["contradict"]),
+    "OPEN_ACCUSATION": frozenset(ALLOWED["accuse"]),
+    "SAVE_ACCUSATION_DRAFT": frozenset(ALLOWED["draft"]),
+    "SUBMIT_ACCUSATION": frozenset(ALLOWED["submit"]),
+    "CANCEL_ACCUSATION": frozenset({Phase.ACCUSATION}),
+    "FINISH_REVIEW": frozenset(ALLOWED["finish"]),
+}
 AVAILABLE_ACTIONS = {
-    Phase.INVESTIGATION: ["INVESTIGATE", "SET_INTERROGATION", "OPEN_ACCUSATION", "RESTART"],
-    Phase.DEEP_INVESTIGATION: ["INVESTIGATE", "SET_INTERROGATION", "OPEN_ACCUSATION", "RESTART"],
-    Phase.INTERROGATION: [
-        "SET_INTERROGATION",
-        "END_INTERROGATION",
-        "CHAT",
-        "ASK_TOPIC",
-        "PRESENT_EVIDENCE",
-        "POINT_CONTRADICTION",
-        "OPEN_ACCUSATION",
-        "RESTART",
-    ],
-    Phase.ACCUSATION: [
-        "SAVE_ACCUSATION_DRAFT",
-        "SUBMIT_ACCUSATION",
-        "CANCEL_ACCUSATION",
-        "RESTART",
-    ],
-    Phase.REVIEW: ["FINISH_REVIEW", "RESTART"],
-    Phase.FINISHED: ["RESTART"],
+    phase: [command for command, phases in COMMAND_PHASES.items() if phase in phases] + ["RESTART"]
+    for phase in Phase
 }
 
 PUBLIC_LABEL = "案件公开信息"
