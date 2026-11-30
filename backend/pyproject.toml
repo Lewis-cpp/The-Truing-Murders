@@ -74,11 +74,10 @@ select = ["E", "F", "I", "UP", "B"]
 "src/backend/infrastructure/database/migrations/versions/*.py" = ["E501"]
 
 [tool.mypy]
-# Everything but the ORM model declarations and migrations is type-checked in CI (the
-# models' CheckConstraint/Index arguments report false positives under plain mypy).
+# All application code is type-checked in CI; generated Alembic migrations are not.
 python_version = "3.12"
 files = ["src/backend"]
-exclude = ["src/backend/infrastructure/database/models/", "src/backend/infrastructure/database/migrations/"]
+exclude = ["src/backend/infrastructure/database/migrations/"]
 follow_imports = "silent"
 plugins = ["pydantic.mypy"]
 warn_unused_ignores = true
