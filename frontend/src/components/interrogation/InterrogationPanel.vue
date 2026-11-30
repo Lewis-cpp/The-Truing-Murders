@@ -417,10 +417,10 @@ function contradict() {
   padding-top: 6px;
 }
 .player {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
 }
 .pending {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
   font-style: italic;
 }
 .statement {
@@ -507,7 +507,7 @@ function contradict() {
   cursor: pointer;
 }
 .hint {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
   font-size: 12px;
   margin: 0;
 }
