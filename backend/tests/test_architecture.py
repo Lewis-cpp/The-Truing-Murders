@@ -8,9 +8,13 @@ import ast
 import tomllib
 from pathlib import Path
 
+from fastapi.routing import APIRoute
+
+from backend.api.dependencies import idempotency_key, require_origin, visitor_id
 from backend.application.errors import STATUS_BY_CODE
 from backend.application.generation import SessionBudget
 from backend.config import Settings
+from backend.main import app
 
 BACKEND = Path(__file__).resolve().parents[1]
 PACKAGE = BACKEND / "src/backend"
@@ -208,3 +212,44 @@ def test_env_templates_document_every_setting():
         assert names - exempt <= documented, (template.name, sorted(names - exempt - documented))
     compose = (BACKEND / "deploy/compose.yaml").read_text(encoding="utf-8")
     assert "path: .env" in compose, "the API container reads every setting from deploy/.env"
+
+
+def _dependency_calls(dependant) -> set:
+    calls = set()
+    for sub in dependant.dependencies:
+        calls.add(sub.call)
+        calls |= _dependency_calls(sub)
+    return calls
+
+
+def _api_routes(entries) -> list[APIRoute]:
+    """Every APIRoute, including those of routers added with include_router (FastAPI keeps
+    them behind a wrapper exposing `original_router`)."""
+    routes = []
+    for entry in entries:
+        if isinstance(entry, APIRoute):
+            routes.append(entry)
+        elif hasattr(entry, "original_router"):
+            routes += _api_routes(entry.original_router.routes)
+    return routes
+
+
+PUBLIC_ROUTES = {"/api/v1/health", "/api/v1/ready", "/api/v1/cases", "/api/v1/visitors"}
+
+
+def test_routes_carry_origin_visitor_and_idempotency_checks():
+    """Writes must come from an allowed browser origin; every save resource belongs to the
+    visitor's credential; every game command is replayable by its Idempotency-Key. These
+    hold by declaration on each route, so a new route that forgets one fails here."""
+    routes = _api_routes(app.routes)
+    assert len(routes) > 20, "included routers were walked"
+    for route in routes:
+        calls = _dependency_calls(route.dependant)
+        writes = bool(route.methods - {"GET", "HEAD"})
+        where = f"{sorted(route.methods)} {route.path}"
+        if writes:
+            assert require_origin in calls, where
+        if route.path not in PUBLIC_ROUTES:
+            assert visitor_id in calls, where
+        if writes and route.path != "/api/v1/visitors":
+            assert idempotency_key in calls, where
