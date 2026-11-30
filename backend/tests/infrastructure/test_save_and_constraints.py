@@ -63,7 +63,7 @@ def test_duplicate_json_keys_are_rejected(tmp_path):
         load_case(path)
 
 
-def test_failure_after_writing_evidence_rolls_back_everything(client, db, monkeypatch):
+def test_failure_after_writing_evidence_rolls_back_everything(client, db, monkeypatch, caplog):
     # Serve the unexpected error as an HTTP 500 instead of re-raising it into the test.
     client = TestClient(
         client.app, base_url=ORIGIN, headers={"Origin": ORIGIN}, raise_server_exceptions=False
@@ -79,6 +79,10 @@ def test_failure_after_writing_evidence_rolls_back_everything(client, db, monkey
     key = uuid.uuid4()
     failed = player.investigate("A01", key=key)
     assert (failed.status_code, failed.json()["error"]["code"]) == (500, "INTERNAL_ERROR")
+    # The trace id the client got is in the logged error, so a report can be matched.
+    trace_id = failed.json()["error"]["trace_id"]
+    assert trace_id and failed.headers["X-Trace-ID"] == trace_id
+    assert any(trace_id in record.getMessage() for record in caplog.records)
     assert count(db, PlayerEvidence) == 0
     assert count(db, ActionRequest) == requests_before
     assert count(db, GameEventLog) == 1  # only the session creation event

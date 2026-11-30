@@ -24,9 +24,21 @@ FIELD_MESSAGES = {
 }
 
 
+def _trace(request: Request) -> str | None:
+    """The X-Trace-ID the client received, so a reported trace finds its log line."""
+    return getattr(request.state, "trace_id", None)
+
+
 def error_response(request: Request, problem: ApiProblem, headers: Mapping[str, str] | None = None):
-    body = {"error": {**problem.to_dict(), "trace_id": getattr(request.state, "trace_id", None)}}
-    return JSONResponse(body, status_code=problem.status, headers=headers)
+    trace_id = _trace(request)
+    body = {"error": {**problem.to_dict(), "trace_id": trace_id}}
+    response = JSONResponse(body, status_code=problem.status, headers=headers)
+    # Unhandled exceptions are answered outside protocol_guard, so the error response
+    # carries the trace and no-store headers itself.
+    if trace_id:
+        response.headers["X-Trace-ID"] = trace_id
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -61,7 +73,9 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(OperationalError)
     @app.exception_handler(InterfaceError)
     async def persistence(request: Request, error: OperationalError):
-        logger.warning("Database unavailable: %s", type(error.orig).__name__)
+        logger.warning(
+            "Database unavailable: %s (trace %s)", type(error.orig).__name__, _trace(request)
+        )
         problem = ApiProblem(
             "PERSISTENCE_UNAVAILABLE",
             "存档服务暂不可用，本次操作未确认保存。请稍后用原操作重试。",
@@ -71,13 +85,16 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(CaseIntegrityError)
     async def case_integrity(request: Request, error: CaseIntegrityError):
+        # A stored definition no longer matches its publication: operators must see it.
+        logger.error("Case integrity: %s (trace %s)", error, _trace(request))
         return error_response(request, ApiProblem("CASE_CONFIGURATION_ERROR", "案件配置不可用。"))
 
     @app.exception_handler(SaveIntegrityError)
     async def save_integrity(request: Request, error: SaveIntegrityError):
+        logger.error("Save integrity: %s (trace %s)", error, _trace(request))
         return error_response(request, ApiProblem("SAVE_INTEGRITY_ERROR", "存档记录不一致。"))
 
     @app.exception_handler(Exception)
     async def unexpected(request: Request, error: Exception):
-        logger.exception("Unhandled error", exc_info=error)
+        logger.exception("Unhandled error (trace %s)", _trace(request), exc_info=error)
         return error_response(request, ApiProblem("INTERNAL_ERROR", "服务器内部错误。"))
