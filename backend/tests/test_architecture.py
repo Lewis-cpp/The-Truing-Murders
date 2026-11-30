@@ -8,6 +8,7 @@ import ast
 import tomllib
 from pathlib import Path
 
+from backend.application.errors import STATUS_BY_CODE
 from backend.application.generation import SessionBudget
 from backend.config import Settings
 
@@ -165,3 +166,24 @@ def test_broad_exception_handlers_log_or_reraise():
             if not handled:
                 violations.append(f"{path.relative_to(BACKEND)}:{node.lineno}")
     assert not violations, violations
+
+
+def test_every_raised_error_code_has_an_http_status():
+    """ApiProblem looks its status up in STATUS_BY_CODE when the response is built, so a
+    code missing there turns a clean rejection into a 500. GameError codes become
+    ApiProblem codes unchanged."""
+    raised = set()
+    for _, path, tree in _modules():
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = ast.unparse(node.func)
+            position = {"ApiProblem": 0, "GameError": 1}.get(name)
+            if position is None or len(node.args) <= position:
+                continue
+            code = node.args[position]
+            if isinstance(code, ast.Constant):
+                raised.add((code.value, f"{path.relative_to(BACKEND)}:{node.lineno}"))
+    assert raised, "the scan found the raise sites"
+    missing = [where for code, where in raised if code not in STATUS_BY_CODE]
+    assert not missing, missing
