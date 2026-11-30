@@ -3,6 +3,54 @@
 基于多智能体与状态机的交互式 AI 探案推理解谜平台。
 程序负责游戏流程、证据规则和结案判定，LLM 负责授权范围内的角色表达。
 
+## 快速拉取与试玩
+
+当前分支为 `preview/v2-stage`（包含 v2.0 单舞台 AVG 界面、立绘与视听演出及架构清理）。
+
+### 1. 拉取分支
+
+```bash
+git clone -b preview/v2-stage --single-branch https://github.com/Lewis-cpp/The-Truing-Murders.git
+cd The-Truing-Murders
+```
+
+### 2. 运行完整网页版
+
+需要 Docker、Python 3.12（`uv`）和 Node.js 24。
+
+终端一（首次初始化并启动数据库与后端）：
+
+```bash
+cd backend
+cp .env.example .env
+uv sync --locked
+docker compose up -d --wait
+uv run alembic upgrade head
+uv run python -m backend.import_case assets/cases/case_001/v1/case.json
+uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir src/backend
+```
+
+终端二（启动前端）：
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+打开浏览器访问 [http://127.0.0.1:5173](http://127.0.0.1:5173) 即可游玩。
+默认是固定回复模式（无需大模型密钥）；如需体验 AI 角色演绎，请按[启用模型](#启用模型)在 `backend/.env` 中设置 `LLM_ENABLED=true` 并填入模型配置。
+
+### 3. 快速试玩离线命令行版
+
+无需 Docker、Node.js 或 `.env`：
+
+```bash
+cd backend
+uv sync --locked
+uv run --offline truing-play
+```
+
 ## 当前状态
 
 v1.0 的规格实现与本地自动化验收已完成，包含全案玩法、关系图与时间线、部署配置、
