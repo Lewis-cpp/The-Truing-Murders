@@ -9,6 +9,7 @@ import {
   UncertainError,
   type PendingWrite,
 } from '../api/client'
+import { isPendingRound } from '../api/types'
 import type {
   AccusationContent,
   ActionResult,
@@ -42,8 +43,6 @@ const OUTDATED = [
   'CURRENT_SESSION_CONFLICT',
   'CURRENT_SESSION_EXISTS',
 ]
-// Rounds waiting for the model; the page polls each one until it settles.
-const PENDING_ROUNDS = ['PREPARING', 'GENERATING']
 const POLL_INTERVAL_MS = 1500
 // Polls kept after the deadline: a late model call settles shortly after it, a lost task never.
 const EXPIRED_POLL_LIMIT = 4
@@ -106,7 +105,7 @@ export const useGameStore = defineStore('game', () => {
       if (index >= 0) conversations.value.splice(index, 1, round)
       else conversations.value.push(round)
       // A final state ends the polling; the server writes it, the page only reads it.
-      if (!PENDING_ROUNDS.includes(round.generation_status)) stopPolling()
+      if (!isPendingRound(round)) stopPolling()
       else if (round.deadline_exceeded && ++expiredPolls >= EXPIRED_POLL_LIMIT) stopPolling()
     } catch {
       // A failed poll keeps the placeholder; the next tick tries again.
@@ -137,7 +136,7 @@ export const useGameStore = defineStore('game', () => {
       (left, right) => left.conversation_seq - right.conversation_seq,
     )
     const waiting = conversations.value.find(
-      (round) => PENDING_ROUNDS.includes(round.generation_status) && !round.deadline_exceeded,
+      (round) => isPendingRound(round) && !round.deadline_exceeded,
     )
     if (waiting) startPolling(waiting.conversation_id)
     // A round of another person (the page switched) stops; a just-retried one keeps polling.
@@ -318,7 +317,7 @@ export const useGameStore = defineStore('game', () => {
         // The accepted retry answers with the round back in PREPARING; poll it again.
         (_data, result) => {
           const round = result.conversation
-          if (round && PENDING_ROUNDS.includes(round.generation_status)) {
+          if (round && isPendingRound(round)) {
             startPolling(round.conversation_id)
           }
         },

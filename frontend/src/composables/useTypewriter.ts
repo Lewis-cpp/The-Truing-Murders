@@ -1,7 +1,6 @@
 import { onScopeDispose, ref, watch } from 'vue'
-import type { ConversationMessageView, ConversationView } from '../api/types'
+import { isPendingRound, type ConversationMessageView, type ConversationView } from '../api/types'
 
-const PENDING_ROUNDS = ['PREPARING', 'GENERATING']
 const CHAR_MS = 40
 
 function instant(): boolean {
@@ -52,7 +51,7 @@ export function useTypewriter(rounds: () => ConversationView[], freshRoundId: ()
       let target: ConversationMessageView | null = null
       for (const round of rounds()) {
         const replies = round.messages.filter((message) => message.speaker !== 'PLAYER')
-        if (PENDING_ROUNDS.includes(round.generation_status)) {
+        if (isPendingRound(round)) {
           seenPending.add(round.conversation_id)
           // A retried round settles again; its new reply plays even under an old id.
           replies.forEach((message) => played.delete(message.message_id))
