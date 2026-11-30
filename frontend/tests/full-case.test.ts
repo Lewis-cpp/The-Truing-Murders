@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import GameView from '../src/views/GameView.vue'
 import type { SessionView } from '../src/api/types'
-import { json, stubFetch } from './fixtures'
+import { emptyDraft as makeEmptyDraft, json, stubFetch } from './fixtures'
 
 beforeEach(() => setActivePinia(createPinia()))
 afterEach(() => vi.unstubAllGlobals())
@@ -26,15 +26,7 @@ const base = {
     }),
 }
 
-const emptyDraft = {
-  suspect_character_id: null,
-  weapon_option_id: null,
-  motive_option_id: null,
-  ordered_process_step_ids: [],
-  cited_evidence_ids: [],
-  step_evidence_links: [],
-  explanation: '',
-}
+const emptyDraft = makeEmptyDraft()
 
 function npc(npcId: string, name: string, extra: Record<string, unknown> = {}) {
   return {

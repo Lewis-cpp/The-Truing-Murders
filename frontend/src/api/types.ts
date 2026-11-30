@@ -193,7 +193,7 @@ export interface SessionView {
   relationships: RelationshipGraph
   timeline: TimelineView
   accusation_options: AccusationOptions
-  accusation_draft: AccusationContent | null
+  accusation_draft: AccusationContent
   pending_conversations: unknown[]
 }
 
