@@ -1,11 +1,18 @@
 """Player-visible projections. Allowlists only: never serialize the case, rules or ORM rows."""
 
+from datetime import UTC, datetime
+
+from backend.application.generation import retry_allowed
 from backend.domain.evidence import current_statement, knowledge_speaker
 from backend.domain.models import AccusationDraft, Case, GameState, Phase
 from backend.domain.rules import CATEGORY_CODES, citable_testimony, open_scenes
 from backend.domain.state_machine import admission_progress, display_state, emotion, evading
-from backend.infrastructure.database.models import CaseTemplate
-from backend.infrastructure.database.repositories.session_repository import SavedGame
+from backend.infrastructure.database.models import ActionRequest, CaseTemplate, Conversation
+from backend.infrastructure.database.repositories.session_repository import (
+    PENDING_STATUSES,
+    SavedGame,
+    SessionRepository,
+)
 
 INVESTIGATING = {Phase.INVESTIGATION, Phase.DEEP_INVESTIGATION}
 AVAILABLE_ACTIONS = {
@@ -432,4 +439,71 @@ def review_view(case: Case, saved: SavedGame) -> dict:
         "evidence_chain": [review_evidence(e) for e in case.evidence if e.id in held],
         "missed_evidence": [review_evidence(e) for e in case.evidence if e.id not in held],
         "fixed_review": saved.fixed_review,
+    }
+
+
+def _deadline_exceeded(conversation: Conversation, now: datetime) -> bool:
+    return bool(
+        conversation.generation_status in PENDING_STATUSES
+        and conversation.generation_deadline_at is not None
+        and conversation.generation_deadline_at <= now
+    )
+
+
+def pending_summaries(repository: SessionRepository, session_id) -> list[dict]:
+    now = datetime.now(UTC)
+    return [
+        {
+            "conversation_id": str(row.conversation_id),
+            "npc_id": row.character_id,
+            "generation_status": row.generation_status,
+            "generation_deadline_at": iso(row.generation_deadline_at),
+            "deadline_exceeded": _deadline_exceeded(row, now),
+        }
+        for row in repository.pending_rounds(session_id)
+    ]
+
+
+def conversation_view(
+    repository: SessionRepository,
+    conversation: Conversation,
+    request: ActionRequest,
+    state: GameState | None = None,
+    is_current: bool = True,
+) -> dict:
+    now = datetime.now(UTC)
+    can_retry = retry_allowed(
+        repository, conversation, state, is_current, now
+    ) and not repository.has_other_pending(conversation.session_id, conversation.conversation_id)
+    return {
+        "conversation_id": str(conversation.conversation_id),
+        "conversation_seq": conversation.conversation_seq,
+        "session_id": str(conversation.session_id),
+        "npc_id": conversation.character_id,
+        "request_id": str(request.request_id),
+        "interaction_type": "EVIDENCE_PRESENTATION"
+        if request.command_type == "PRESENT_EVIDENCE"
+        else "CHAT",
+        "source_state_version": conversation.source_state_version,
+        "generation_status": conversation.generation_status,
+        "generation_deadline_at": iso(conversation.generation_deadline_at),
+        "deadline_exceeded": _deadline_exceeded(conversation, now),
+        "fixed_reply": conversation.fixed_reply,
+        "messages": [
+            {
+                "message_id": str(message.message_id),
+                "sequence_no": message.sequence_no,
+                "speaker": message.speaker,
+                "content": message.content,
+                "origin": message.origin,
+                "validity": message.validity,
+                "created_at": iso(message.created_at),
+                "updated_at": iso(message.updated_at),
+            }
+            for message in repository.conversation_messages(conversation.conversation_id)
+        ],
+        "fallback_reason": conversation.fallback_reason,
+        "can_retry_reply": can_retry,
+        "created_at": iso(conversation.created_at),
+        "completed_at": iso(conversation.completed_at),
     }

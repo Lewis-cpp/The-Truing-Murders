@@ -11,6 +11,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -20,7 +21,7 @@ from backend.application.errors import ApiProblem
 from backend.application.generation import (
     GenerationRuntime,
     SessionBudget,
-    can_retry_reply,
+    retry_allowed,
     run_generation_task,
     usage_of,
 )
@@ -228,7 +229,7 @@ class GameService:
                 template,
                 saved,
                 self._is_current(db, visitor_id, row.session_id),
-                repository.pending_summaries(session_id),
+                views.pending_summaries(repository, session_id),
                 self._generation_available(db, row),
             )
 
@@ -245,7 +246,7 @@ class GameService:
                     template,
                     saved,
                     True,
-                    repository.pending_summaries(current),
+                    views.pending_summaries(repository, current),
                     self._generation_available(db, row),
                 ),
             }
@@ -381,7 +382,8 @@ class GameService:
                     session_id, row.conversation_id
                 )
                 items.append(
-                    repository.conversation_view(
+                    views.conversation_view(
+                        repository,
                         conversation,
                         request,
                         saved.state,
@@ -406,7 +408,8 @@ class GameService:
             return {
                 "session_id": str(session_id),
                 "state_version": saved.state.version,
-                "data": repository.conversation_view(
+                "data": views.conversation_view(
+                    repository,
                     conversation,
                     request,
                     saved.state,
@@ -662,18 +665,19 @@ class GameService:
                     fallback_reason=fallback_reason,
                     pending_deadline=pending_deadline,
                 )
-                conversation_view = repository.conversation_view(
-                    conversation, request, after.state, True
+                conversation_view = views.conversation_view(
+                    repository, conversation, request, after.state, True
                 )
                 request.status = "COMMITTED"
                 if decision.conversation_data is not None:
                     data = decision.conversation_data(conversation_view, data)
                 if pending_deadline is not None:
-                    task = _generation_task(
+                    task = partial(
+                        run_generation_task,
                         self._sessions,
                         self._catalog,
                         uuid.UUID(conversation_view["conversation_id"]),
-                        runtime.gateway,
+                        runtime,
                         request.action_id,
                     )
             result = self._action_result(command, request, before, after, data)
@@ -863,21 +867,7 @@ class GameService:
                     raise ApiProblem("CONVERSATION_NOT_FOUND", "没有找到该对话轮次。")
                 conversation, _ = found
                 repository.expire_pending(session_id, now)
-                attempts = repository.conversation_attempts(conversation_id)
-                latest = attempts[-1] if attempts else None
-                retry_ok = can_retry_reply(
-                    conversation.generation_status,
-                    conversation.fallback_reason,
-                    latest.error_code if latest else None,
-                    (latest.usage_json or {}).get("retry_after_seconds") if latest else None,
-                    latest.finished_at if latest else None,
-                    len(attempts),
-                    saved.state,
-                    True,
-                    conversation.character_id,
-                    conversation.source_state_version,
-                    now,
-                )
+                retry_ok = retry_allowed(repository, conversation, saved.state, True, now)
                 if not retry_ok:
                     raise ApiProblem("REPLY_RETRY_NOT_ALLOWED", "该轮回复当前不能重试。")
                 if repository.has_other_pending(session_id, conversation_id):
@@ -910,8 +900,8 @@ class GameService:
                 result = self._action_result(
                     command, request, saved, after, {"conversation_id": str(conversation_id)}
                 )
-                result["conversation"] = repository.conversation_view(
-                    conversation, request, after.state, True
+                result["conversation"] = views.conversation_view(
+                    repository, conversation, request, after.state, True
                 )
                 result["state_changed"] = False
                 return self._finish(
@@ -919,11 +909,12 @@ class GameService:
                     result,
                     after,
                     f"/api/v1/requests/{command.request_id}",
-                    _generation_task(
+                    partial(
+                        run_generation_task,
                         self._sessions,
                         self._catalog,
                         conversation_id,
-                        runtime.gateway,
+                        runtime,
                         request.action_id,
                     ),
                 )
@@ -1161,16 +1152,3 @@ def _accusation_fields(content: dict) -> dict:
         ),
         "explanation": content["explanation"],
     }
-
-
-def _generation_task(
-    sessions: sessionmaker[Session],
-    catalog: CaseCatalog,
-    conversation_id: uuid.UUID,
-    gateway,
-    request_action_id: uuid.UUID,
-) -> Callable[[], None]:
-    def task() -> None:
-        run_generation_task(sessions, catalog, conversation_id, gateway, request_action_id)
-
-    return task

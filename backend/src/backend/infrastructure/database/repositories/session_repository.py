@@ -42,6 +42,8 @@ from backend.infrastructure.database.models import (
 )
 
 SNAPSHOT_SCHEMA_VERSION = 2
+# Rounds still waiting for the model; at most one per session is unexpired.
+PENDING_STATUSES = ("PREPARING", "GENERATING")
 CATEGORY_LABELS = {code: label for label, code in CATEGORY_CODES.items()}
 
 
@@ -506,52 +508,28 @@ class SessionRepository:
             select(Conversation)
             .where(
                 Conversation.session_id == session_id,
-                Conversation.generation_status.in_(("PREPARING", "GENERATING")),
+                Conversation.generation_status.in_(PENDING_STATUSES),
                 Conversation.generation_deadline_at > datetime.now(UTC),
             )
             .order_by(Conversation.created_at)
         )
 
-    def pending_summaries(self, session_id: uuid.UUID) -> list[dict]:
-        rows = list(
+    def pending_rounds(self, session_id: uuid.UUID) -> list[Conversation]:
+        """Every PREPARING/GENERATING round of this session, expired or not."""
+        return list(
             self._db.scalars(
                 select(Conversation).where(
                     Conversation.session_id == session_id,
-                    Conversation.generation_status.in_(("PREPARING", "GENERATING")),
+                    Conversation.generation_status.in_(PENDING_STATUSES),
                 )
             )
         )
-        now = datetime.now(UTC)
-        return [
-            {
-                "conversation_id": str(row.conversation_id),
-                "npc_id": row.character_id,
-                "generation_status": row.generation_status,
-                "generation_deadline_at": row.generation_deadline_at.isoformat().replace(
-                    "+00:00", "Z"
-                )
-                if row.generation_deadline_at
-                else None,
-                "deadline_exceeded": bool(
-                    row.generation_deadline_at and row.generation_deadline_at <= now
-                ),
-            }
-            for row in rows
-        ]
 
     def invalidate_pending(self, session_id: uuid.UUID, now: datetime) -> None:
         """Switching, leaving, accusation or restart: pending rounds become STALE in the
         same business transaction; late results may only settle usage later."""
-        rounds = list(
-            self._db.scalars(
-                select(Conversation).where(
-                    Conversation.session_id == session_id,
-                    Conversation.generation_status.in_(("PREPARING", "GENERATING")),
-                )
-            )
-        )
-        for conversation in rounds:
-            self._stale(conversation, now)
+        for conversation in self.pending_rounds(session_id):
+            self.stale_round(conversation, None, now)
 
     def expire_pending(self, session_id: uuid.UUID, now: datetime) -> None:
         """Before accepting a new command: clear expired placeholders. Never resend."""
@@ -559,7 +537,7 @@ class SessionRepository:
             self._db.scalars(
                 select(Conversation).where(
                     Conversation.session_id == session_id,
-                    Conversation.generation_status.in_(("PREPARING", "GENERATING")),
+                    Conversation.generation_status.in_(PENDING_STATUSES),
                     Conversation.generation_deadline_at <= now,
                 )
             )
@@ -579,21 +557,48 @@ class SessionRepository:
                 attempt.status = "UNKNOWN"
                 attempt.usage_status = "UNKNOWN"
                 attempt.finished_at = now
-            conversation.generation_status = "FALLBACK"
-            conversation.fallback_reason = "GENERATION_INTERRUPTED"
-            conversation.completed_at = now
-            self._write_fixed_reply(
-                db=self._db, conversation=conversation, attempt_id=None, now=now
-            )
+            self.fallback_round(conversation, "GENERATION_INTERRUPTED", None, now)
 
-    def _stale(self, conversation: Conversation, now: datetime) -> None:
+    # Round outcomes: the only writers of a round's terminal status and its NPC message.
+
+    def complete_round(
+        self, conversation: Conversation, text: str, attempt_id: uuid.UUID, now: datetime
+    ) -> None:
+        """The checked model reply replaces the fixed one."""
+        conversation.generation_status = "COMPLETED"
+        conversation.fallback_reason = None
+        conversation.completed_at = now
+        self._write_npc_reply(conversation, text, "LLM", attempt_id, now)
+
+    def fallback_round(
+        self,
+        conversation: Conversation,
+        reason: str,
+        attempt_id: uuid.UUID | None,
+        now: datetime,
+    ) -> None:
+        """The round ends with its fixed reply; `reason` is the public fallback reason."""
+        conversation.generation_status = "FALLBACK"
+        conversation.fallback_reason = reason
+        conversation.completed_at = now
+        self._write_npc_reply(conversation, conversation.fixed_reply, "FIXED", attempt_id, now)
+
+    def stale_round(
+        self, conversation: Conversation, attempt_id: uuid.UUID | None, now: datetime
+    ) -> None:
+        """The game moved on: the fixed reply stands and a late answer may only settle usage."""
         conversation.generation_status = "STALE"
         conversation.fallback_reason = "CONTEXT_CHANGED"
         conversation.completed_at = now
-        self._write_fixed_reply(db=self._db, conversation=conversation, attempt_id=None, now=now)
+        self._write_npc_reply(conversation, conversation.fixed_reply, "FIXED", attempt_id, now)
 
-    def _write_fixed_reply(
-        self, db: Session, conversation: Conversation, attempt_id: uuid.UUID | None, now: datetime
+    def _write_npc_reply(
+        self,
+        conversation: Conversation,
+        content: str,
+        origin: str,
+        attempt_id: uuid.UUID | None,
+        now: datetime,
     ) -> None:
         existing = self._db.scalar(
             select(ConversationMessage).where(
@@ -602,8 +607,8 @@ class SessionRepository:
             )
         )
         if existing is not None:
-            existing.content = conversation.fixed_reply
-            existing.origin = "FIXED"
+            existing.content = content
+            existing.origin = origin
             existing.attempt_id = attempt_id
             existing.updated_at = now
             return
@@ -614,8 +619,8 @@ class SessionRepository:
                 conversation_id=conversation.conversation_id,
                 sequence_no=2,
                 speaker="NPC",
-                content=conversation.fixed_reply,
-                origin="FIXED",
+                content=content,
+                origin=origin,
                 validity="VALID",
                 attempt_id=attempt_id,
                 created_at=now,
@@ -747,89 +752,20 @@ class SessionRepository:
                 select(Conversation.conversation_id).where(
                     Conversation.session_id == session_id,
                     Conversation.conversation_id != conversation_id,
-                    Conversation.generation_status.in_(("PREPARING", "GENERATING")),
+                    Conversation.generation_status.in_(PENDING_STATUSES),
                 )
             )
             is not None
         )
 
-    def conversation_view(
-        self,
-        conversation: Conversation,
-        request: ActionRequest,
-        state: GameState | None = None,
-        is_current: bool = True,
-    ) -> dict:
-        messages = list(
+    def conversation_messages(self, conversation_id: uuid.UUID) -> list[ConversationMessage]:
+        return list(
             self._db.scalars(
                 select(ConversationMessage)
-                .where(ConversationMessage.conversation_id == conversation.conversation_id)
+                .where(ConversationMessage.conversation_id == conversation_id)
                 .order_by(ConversationMessage.sequence_no)
             )
         )
-        interaction = (
-            "EVIDENCE_PRESENTATION" if request.command_type == "PRESENT_EVIDENCE" else "CHAT"
-        )
-        now = datetime.now(UTC)
-        pending = conversation.generation_status in ("PREPARING", "GENERATING")
-        deadline_exceeded = bool(
-            pending
-            and conversation.generation_deadline_at is not None
-            and conversation.generation_deadline_at <= now
-        )
-        attempts = self.conversation_attempts(conversation.conversation_id)
-        latest = attempts[-1] if attempts else None
-        from backend.application.generation import can_retry_reply
-
-        can_retry = can_retry_reply(
-            conversation.generation_status,
-            conversation.fallback_reason,
-            latest.error_code if latest else None,
-            (latest.usage_json or {}).get("retry_after_seconds") if latest else None,
-            latest.finished_at if latest else None,
-            len(attempts),
-            state,
-            is_current,
-            conversation.character_id,
-            conversation.source_state_version,
-            now,
-        ) and not self.has_other_pending(conversation.session_id, conversation.conversation_id)
-        return {
-            "conversation_id": str(conversation.conversation_id),
-            "conversation_seq": conversation.conversation_seq,
-            "session_id": str(conversation.session_id),
-            "npc_id": conversation.character_id,
-            "request_id": str(request.request_id),
-            "interaction_type": interaction,
-            "source_state_version": conversation.source_state_version,
-            "generation_status": conversation.generation_status,
-            "generation_deadline_at": conversation.generation_deadline_at.isoformat().replace(
-                "+00:00", "Z"
-            )
-            if conversation.generation_deadline_at
-            else None,
-            "deadline_exceeded": deadline_exceeded,
-            "fixed_reply": conversation.fixed_reply,
-            "messages": [
-                {
-                    "message_id": str(message.message_id),
-                    "sequence_no": message.sequence_no,
-                    "speaker": message.speaker,
-                    "content": message.content,
-                    "origin": message.origin,
-                    "validity": message.validity,
-                    "created_at": message.created_at.isoformat().replace("+00:00", "Z"),
-                    "updated_at": message.updated_at.isoformat().replace("+00:00", "Z"),
-                }
-                for message in messages
-            ],
-            "fallback_reason": conversation.fallback_reason,
-            "can_retry_reply": can_retry,
-            "created_at": conversation.created_at.isoformat().replace("+00:00", "Z"),
-            "completed_at": conversation.completed_at.isoformat().replace("+00:00", "Z")
-            if conversation.completed_at
-            else None,
-        }
 
     def find_conversation(
         self, session_id: uuid.UUID, conversation_id: uuid.UUID

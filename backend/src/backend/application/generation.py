@@ -38,7 +38,10 @@ from backend.infrastructure.database.models import (
     NpcState,
     Visitor,
 )
-from backend.infrastructure.database.repositories.session_repository import SessionRepository
+from backend.infrastructure.database.repositories.session_repository import (
+    PENDING_STATUSES,
+    SessionRepository,
+)
 from backend.infrastructure.llm_client import LLMCall
 
 # Public fallback reasons; internal codes stay on llm_attempt.error_code.
@@ -63,8 +66,6 @@ RETRYABLE_REASONS = {"MODEL_TIMEOUT", "MODEL_UNAVAILABLE", "MODEL_RATE_LIMITED"}
 RETRYABLE_INTERNAL = {"PROTOCOL_INVALID", "TRUNCATED"}
 MAX_ATTEMPTS = 3
 
-PENDING_STATUSES = ("PREPARING", "GENERATING")
-
 
 @dataclass(frozen=True)
 class GenerationConfig:
@@ -74,10 +75,15 @@ class GenerationConfig:
     max_output_tokens: int
     call_limit: int
     token_limit: int
+    # Recorded on every attempt row.
+    provider: str = "openai-compatible"
+    model: str = "unknown"
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "GenerationConfig":
         return cls(
+            provider=settings.llm_provider,
+            model=settings.llm_model or "unknown",
             enabled_npcs=frozenset(settings.llm_enabled_npcs),
             timeout_seconds=settings.llm_timeout_seconds,
             max_input_tokens=settings.llm_max_input_tokens,
@@ -194,11 +200,9 @@ def usage_of(db: Session, session_id: uuid.UUID) -> tuple[int, int]:
     return calls, tokens
 
 
-def _conditions_hold(db: Session, conversation: Conversation) -> bool:
-    """Step 2/6 guard: the round is still the current, in-phase one (the deadline is
-    checked by the caller: an expired round in an unchanged context stays retryable)."""
-    if conversation.generation_status != "GENERATING":
-        return False
+def _context_current(db: Session, conversation: Conversation) -> bool:
+    """The round still belongs to the game as it is: same interrogation, same version, and
+    the save is still the visitor's current one."""
     row = db.get_one(GameSession, conversation.session_id)
     if row.phase != Phase.INTERROGATION or row.active_npc_id != conversation.character_id:
         return False
@@ -206,58 +210,6 @@ def _conditions_hold(db: Session, conversation: Conversation) -> bool:
         return False
     visitor = db.get_one(Visitor, row.visitor_id)
     return visitor is not None and visitor.current_session_id == row.session_id
-
-
-def _write_fixed_reply(
-    db: Session, conversation: Conversation, attempt_id: uuid.UUID | None, now: datetime
-) -> None:
-    existing = db.scalar(
-        select(ConversationMessage).where(
-            ConversationMessage.conversation_id == conversation.conversation_id,
-            ConversationMessage.sequence_no == 2,
-        )
-    )
-    if existing is not None:
-        existing.content = conversation.fixed_reply
-        existing.origin = "FIXED"
-        existing.attempt_id = attempt_id
-        existing.updated_at = now
-        return
-    db.add(
-        ConversationMessage(
-            message_id=uuid.uuid4(),
-            session_id=conversation.session_id,
-            conversation_id=conversation.conversation_id,
-            sequence_no=2,
-            speaker="NPC",
-            content=conversation.fixed_reply,
-            origin="FIXED",
-            validity="VALID",
-            attempt_id=attempt_id,
-            created_at=now,
-            updated_at=now,
-        )
-    )
-
-
-def _fallback_round(
-    db: Session,
-    conversation: Conversation,
-    reason: str,
-    attempt_id: uuid.UUID | None,
-    now: datetime,
-) -> None:
-    conversation.generation_status = "FALLBACK"
-    conversation.fallback_reason = reason
-    conversation.completed_at = now
-    _write_fixed_reply(db, conversation, attempt_id, now)
-
-
-def _stale_round(db: Session, conversation: Conversation, now: datetime) -> None:
-    conversation.generation_status = "STALE"
-    conversation.fallback_reason = "CONTEXT_CHANGED"
-    conversation.completed_at = now
-    _write_fixed_reply(db, conversation, conversation.active_attempt_id, now)
 
 
 @dataclass(frozen=True)
@@ -351,7 +303,7 @@ def run_generation_task(
     sessions: sessionmaker[Session],
     catalog: CaseCatalog,
     conversation_id: uuid.UUID,
-    gateway,
+    runtime: GenerationRuntime,
     request_action_id: uuid.UUID,
 ) -> None:
     """The whole task: build, reserve, dispatch once, settle. Never raises.
@@ -373,13 +325,13 @@ def run_generation_task(
             if status == "PREPARING":
                 _degrade_without_attempt(sessions, conversation_id, "CONTEXT_BUDGET_EXCEEDED")
             return
-        reservation = _reserve(sessions, conversation_id, plan, request_action_id)
+        reservation = _reserve(sessions, conversation_id, plan, request_action_id, runtime.config)
         if reservation is None:
             return
         attempt_id, deadline_at = reservation
         if not _mark_dispatched(sessions, attempt_id):
             return
-        result = gateway.generate(
+        result = runtime.gateway.generate(
             LLMCall(
                 messages=plan.messages,
                 max_output_tokens=plan.max_output_tokens,
@@ -396,7 +348,7 @@ def _degrade_without_attempt(sessions: sessionmaker[Session], conversation_id, r
     with sessions() as db, db.begin():
         conversation = db.get_one(Conversation, conversation_id)
         if conversation is not None and conversation.generation_status == "PREPARING":
-            _fallback_round(db, conversation, reason, None, _utcnow())
+            SessionRepository(db).fallback_round(conversation, reason, None, _utcnow())
 
 
 def _reserve(
@@ -404,6 +356,7 @@ def _reserve(
     conversation_id: uuid.UUID,
     plan: _Plan,
     request_action_id: uuid.UUID,
+    config: GenerationConfig,
 ) -> tuple[uuid.UUID, datetime] | None:
     """Step 2: re-verify under the session lock, reserve budget, mark GENERATING."""
     now = _utcnow()
@@ -412,25 +365,17 @@ def _reserve(
         conversation = db.get_one(Conversation, conversation_id)
         if conversation is None or conversation.generation_status != "PREPARING":
             return None
-        if conversation.generation_deadline_at is not None and now >= (
-            conversation.generation_deadline_at
+        if (
+            conversation.generation_deadline_at is not None
+            and now >= (conversation.generation_deadline_at)
+            or not _context_current(db, conversation)
         ):
-            _stale_round(db, conversation, now)
+            repository.stale_round(conversation, conversation.active_attempt_id, now)
             return None
         row = db.get_one(GameSession, conversation.session_id)
-        visitor = db.get_one(Visitor, row.visitor_id)
-        if (
-            row.phase != Phase.INTERROGATION
-            or row.active_npc_id != conversation.character_id
-            or row.state_version != conversation.source_state_version
-            or visitor is None
-            or visitor.current_session_id != row.session_id
-        ):
-            _stale_round(db, conversation, now)
-            return None
         reserved = plan.estimated_input_tokens + plan.max_output_tokens
         if not SessionBudget.of(row).admits(usage_of(db, row.session_id), reserved):
-            _fallback_round(db, conversation, "GENERATION_BUDGET_EXHAUSTED", None, now)
+            repository.fallback_round(conversation, "GENERATION_BUDGET_EXHAUSTED", None, now)
             return None
         highest = db.scalar(
             select(LlmAttempt.attempt_no)
@@ -447,8 +392,8 @@ def _reserve(
             status="RESERVED",
             usage_status="RESERVED",
             validation_status="PENDING",
-            provider="openai-compatible",
-            model=_configured_model(),
+            provider=config.provider,
+            model=config.model,
             prompt_version=PROMPT_VERSION,
             context_digest=plan.digest,
             context_refs_json={"included_refs": list(plan.refs)},
@@ -479,13 +424,6 @@ def _reserve(
         return attempt.attempt_id, conversation.generation_deadline_at or now
 
 
-def _configured_model() -> str:
-    try:
-        return Settings().llm_model or "unknown"
-    except Exception:  # noqa: BLE001 - the attempt row needs a value either way
-        return "unknown"
-
-
 def _mark_dispatched(sessions: sessionmaker[Session], attempt_id: uuid.UUID) -> bool:
     """Step 3: only the winner of the conditional update may call the provider."""
     with sessions() as db, db.begin():
@@ -508,6 +446,7 @@ def _settle(
     """Steps 5+6: settle usage first, then decide COMPLETED / FALLBACK / STALE."""
     now = _utcnow()
     with sessions() as db, db.begin():
+        repository = SessionRepository(db)
         conversation = db.get_one(Conversation, conversation_id)
         attempt = db.get_one(LlmAttempt, attempt_id)
         if conversation is None or attempt is None:
@@ -527,8 +466,10 @@ def _settle(
             # The supplier's cooldown hint is kept with the attempt it came from.
             attempt.usage_json = {"retry_after_seconds": result.retry_after}
 
-        still_valid = conversation.active_attempt_id == attempt_id and _conditions_hold(
-            db, conversation
+        still_valid = (
+            conversation.active_attempt_id == attempt_id
+            and conversation.generation_status == "GENERATING"
+            and _context_current(db, conversation)
         )
         rejection = (
             check_reply(plan.case, plan.state, plan.npc_id, result.text, load_guard())
@@ -542,36 +483,7 @@ def _settle(
             attempt.status = "SUCCEEDED"
             attempt.validation_status = "ACCEPTED"
             attempt.error_code = None
-            message = db.scalar(
-                select(ConversationMessage).where(
-                    ConversationMessage.conversation_id == conversation_id,
-                    ConversationMessage.sequence_no == 2,
-                )
-            )
-            if message is not None:
-                message.content = result.text
-                message.origin = "LLM"
-                message.attempt_id = attempt_id
-                message.updated_at = now
-            else:
-                db.add(
-                    ConversationMessage(
-                        message_id=uuid.uuid4(),
-                        session_id=conversation.session_id,
-                        conversation_id=conversation_id,
-                        sequence_no=2,
-                        speaker="NPC",
-                        content=result.text,
-                        origin="LLM",
-                        validity="VALID",
-                        attempt_id=attempt_id,
-                        created_at=now,
-                        updated_at=now,
-                    )
-                )
-            conversation.generation_status = "COMPLETED"
-            conversation.fallback_reason = None
-            conversation.completed_at = now
+            repository.complete_round(conversation, result.text, attempt_id, now)
             return
         if still_valid:
             # The call finished but the candidate is unusable: the fixed reply wins.
@@ -579,8 +491,7 @@ def _settle(
             attempt.status = "FAILED" if result.error_code is not None else "SUCCEEDED"
             attempt.validation_status = "REJECTED" if rejection is not None else "NOT_APPLICABLE"
             attempt.error_code = internal
-            _fallback_round(
-                db,
+            repository.fallback_round(
                 conversation,
                 FALLBACK_REASONS.get(internal or "", "MODEL_OUTPUT_REJECTED"),
                 attempt_id,
@@ -592,36 +503,38 @@ def _settle(
         attempt.validation_status = "STALE"
         attempt.error_code = attempt.error_code or result.error_code
         if conversation.generation_status in PENDING_STATUSES:
-            _stale_round(db, conversation, now)
+            repository.stale_round(conversation, conversation.active_attempt_id, now)
 
 
-def can_retry_reply(
-    status: str,
-    fallback_reason: str | None,
-    internal_code: str | None,
-    retry_after_seconds: float | None,
-    finished_at: datetime | None,
-    attempt_count: int,
+def retry_allowed(
+    repository: SessionRepository,
+    conversation: Conversation,
     state: GameState | None,
     is_current: bool,
-    npc_id: str | None,
-    source_state_version: int,
     now: datetime,
 ) -> bool:
-    if status != "FALLBACK" or attempt_count >= MAX_ATTEMPTS:
+    """Whether the player may explicitly retry this round (spec 6.5): a retryable fallback,
+    attempts left, the supplier's cooldown over, and the game still where the round began."""
+    if conversation.generation_status != "FALLBACK":
         return False
-    retryable = fallback_reason in RETRYABLE_REASONS or (
-        fallback_reason == "MODEL_OUTPUT_REJECTED" and internal_code in RETRYABLE_INTERNAL
+    attempts = repository.conversation_attempts(conversation.conversation_id)
+    if len(attempts) >= MAX_ATTEMPTS:
+        return False
+    latest = attempts[-1] if attempts else None
+    reason = conversation.fallback_reason
+    retryable = reason in RETRYABLE_REASONS or (
+        reason == "MODEL_OUTPUT_REJECTED"
+        and latest is not None
+        and latest.error_code in RETRYABLE_INTERNAL
     )
-    if not retryable:
+    if not retryable or state is None or not is_current:
         return False
-    if state is None or not is_current:
+    if state.phase != Phase.INTERROGATION or state.active_npc_id != conversation.character_id:
         return False
-    if state.phase != Phase.INTERROGATION or state.active_npc_id != npc_id:
+    if state.version != conversation.source_state_version:
         return False
-    if state.version != source_state_version:
-        return False
-    if retry_after_seconds and finished_at is not None:
-        if now < finished_at + timedelta(seconds=retry_after_seconds):
+    retry_after = (latest.usage_json or {}).get("retry_after_seconds") if latest else None
+    if retry_after and latest.finished_at is not None:
+        if now < latest.finished_at + timedelta(seconds=retry_after):
             return False
     return True
