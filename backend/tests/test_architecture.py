@@ -49,3 +49,95 @@ def test_session_budget_defaults_match_settings_defaults():
     assert default.max_input_tokens == fields["llm_max_input_tokens"].default
     assert default.max_output_tokens == fields["llm_max_output_tokens"].default
     assert default.timeout_seconds == fields["llm_timeout_seconds"].default
+
+
+def _modules():
+    """(dotted module name, path, parsed tree) for every source module."""
+    for path in sorted(PACKAGE.rglob("*.py")):
+        relative = path.relative_to(PACKAGE.parent).with_suffix("")
+        name = ".".join(relative.parts).removesuffix(".__init__")
+        yield name, path, ast.parse(path.read_text(encoding="utf-8"))
+
+
+def _imports(tree: ast.AST):
+    """(imported module, node) for every import, including `from a import b` as `a.b`."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield alias.name, node
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            yield node.module, node
+            for alias in node.names:
+                yield f"{node.module}.{alias.name}", node
+
+
+# Layer -> backend packages it must not import. The direction is api -> application ->
+# (domain, infrastructure); domain depends on nothing but itself.
+FORBIDDEN = {
+    "backend.domain": (
+        "backend.application",
+        "backend.infrastructure",
+        "backend.api",
+        "backend.config",
+        "backend.main",
+    ),
+    "backend.infrastructure": ("backend.application", "backend.api", "backend.main"),
+    "backend.application": ("backend.api", "backend.main"),
+}
+
+
+def test_layers_only_depend_downwards():
+    """Rules stay pure and testable offline; storage never reaches into use cases. A
+    repository once imported application code inside a function to build an API dict."""
+    violations = []
+    for name, path, tree in _modules():
+        for layer, forbidden in FORBIDDEN.items():
+            if name != layer and not name.startswith(layer + "."):
+                continue
+            for imported, node in _imports(tree):
+                if imported.startswith(forbidden):
+                    violations.append(f"{path.relative_to(BACKEND)}:{node.lineno} {imported}")
+    assert not violations, violations
+
+
+def test_backend_imports_sit_at_module_level():
+    """Function-level imports of backend modules were used to hide layering cycles; a
+    module's dependencies must be visible at its top."""
+    violations = []
+    for _, path, tree in _modules():
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            for imported, inner in _imports(node):
+                if imported.startswith("backend"):
+                    violations.append(f"{path.relative_to(BACKEND)}:{inner.lineno} {imported}")
+    assert not violations, violations
+
+
+HTTP_CLIENTS = ("httpx", "httpx2", "requests", "aiohttp", "urllib.request", "http.client")
+
+
+def test_only_the_llm_gateway_talks_http():
+    """All outbound traffic goes through infrastructure/llm_client.py, which classifies
+    failures, keeps the key out of logs and never retries."""
+    gateway = "backend.infrastructure.llm_client"
+    for name, path, tree in _modules():
+        for imported, node in _imports(tree):
+            if imported.split(".")[0] in HTTP_CLIENTS or imported.startswith(HTTP_CLIENTS):
+                assert name == gateway, f"{path.relative_to(BACKEND)}:{node.lineno} {imported}"
+
+
+COMPOSITION_ROOTS = {
+    "backend.main",
+    "backend.import_case",
+    "backend.infrastructure.database.migrations.env",
+}
+
+
+def test_settings_are_read_only_at_composition_roots():
+    """Environment is read where the app is assembled and passed down as values; a worker
+    once re-read Settings() to label attempt rows."""
+    for name, path, tree in _modules():
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and ast.unparse(node.func) == "Settings":
+                assert name in COMPOSITION_ROOTS, f"{path.relative_to(BACKEND)}:{node.lineno}"

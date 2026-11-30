@@ -15,6 +15,7 @@ from backend.domain import rules
 from backend.domain.evidence import current_statement
 from backend.domain.models import Case, GameState
 from backend.domain.state_machine import emotion, evading
+from backend.infrastructure.database.repositories.session_repository import HistoryRound
 from backend.resources import resource_path
 
 PROMPT_VERSION = "npc-4"
@@ -27,18 +28,6 @@ EMOTION_STYLE = {
     "PRESSURED": "动摇",
     "EVADING": "回避",
 }
-
-
-@dataclass(frozen=True)
-class HistoryRound:
-    conversation_seq: int
-    npc_id: str
-    player_text: str
-    npc_text: str
-    status: str  # COMPLETED / FALLBACK / STALE / PREPARING / GENERATING
-    memory_epoch: int = 0
-    player_message_id: str = ""
-    npc_message_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -98,20 +87,6 @@ def estimate_tokens(messages) -> int:
 
 def _canonical(messages) -> str:
     return json.dumps(list(messages), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-
-
-def authorization_fingerprint(case: Case, state: GameState, npc_id: str) -> str:
-    """sha256 of this person's authorization boundary: the current statement (computed
-    as if not evading), their own disclosed knowledge ids and the evidence shown to
-    them and still held. Pressure, trust, mood and evasion deliberately do not count."""
-    npc = state.npcs[npc_id]
-    payload = {
-        "statement": current_statement(case, state, npc_id, ignore_evasion=True),
-        "knowledge_ids": sorted(rules.citable_testimony(case, state, npc_id)),
-        "evidence_ids": sorted(npc.presented & state.evidence_ids),
-    }
-    text = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def message_hash(message_id: str, speaker: str, content: str, validity: str = "VALID") -> str:

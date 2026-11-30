@@ -1,6 +1,9 @@
+import hashlib
+import json
 from dataclasses import replace
 
 from backend.domain.evidence import (
+    current_statement,
     knowledge_speaker,
     require_held,
     validate_accusation,
@@ -82,6 +85,20 @@ def citable_testimony(case: Case, state: GameState, npc_id: str) -> frozenset[st
         and k.id in state.disclosed_knowledge
         and knowledge_speaker(case, k.id) == npc_id
     )
+
+
+def authorization_fingerprint(case: Case, state: GameState, npc_id: str) -> str:
+    """sha256 of this person's authorization boundary: the current statement (computed
+    as if not evading), their own disclosed knowledge ids and the evidence shown to
+    them and still held. Pressure, trust, mood and evasion deliberately do not count."""
+    npc = state.npcs[npc_id]
+    payload = {
+        "statement": current_statement(case, state, npc_id, ignore_evasion=True),
+        "knowledge_ids": sorted(citable_testimony(case, state, npc_id)),
+        "evidence_ids": sorted(npc.presented & state.evidence_ids),
+    }
+    text = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def new_game(case: Case) -> GameState:

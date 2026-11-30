@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from sqlalchemy import Integer, func, select
+from sqlalchemy import Integer, func, select, update
 from sqlalchemy.orm import Session
 
 from backend.domain.evidence import fixed_review
@@ -24,7 +24,12 @@ from backend.domain.models import (
     StepEvidenceLink,
     Verdict,
 )
-from backend.domain.rules import CATEGORY_CODES, FIXED_EXPLANATIONS, RULE_EXECUTION_VERSION
+from backend.domain.rules import (
+    CATEGORY_CODES,
+    FIXED_EXPLANATIONS,
+    RULE_EXECUTION_VERSION,
+    authorization_fingerprint,
+)
 from backend.infrastructure.database.models import Accusation as AccusationRow
 from backend.infrastructure.database.models import (
     ActionRequest,
@@ -66,6 +71,18 @@ class SavedGame:
     submitted_at: datetime | None = None
     submitted_state_version: int | None = None
     fixed_review: str | None = None
+
+
+@dataclass(frozen=True)
+class HistoryRound:
+    conversation_seq: int
+    npc_id: str
+    player_text: str
+    npc_text: str
+    status: str  # COMPLETED / FALLBACK / STALE / PREPARING / GENERATING
+    memory_epoch: int = 0
+    player_message_id: str = ""
+    npc_message_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -419,8 +436,6 @@ class SessionRepository:
         """One business transaction changed the state: every interrogatable character
         (present or not) gets a new memory segment when their authorization fingerprint
         changed, and their cached summary is invalidated in the same transaction."""
-        from backend.application.memory import authorization_fingerprint
-
         for character in case.characters:
             if not character.interrogatable:
                 continue
@@ -631,7 +646,7 @@ class SessionRepository:
 
     def history_rounds(
         self, session_id: uuid.UUID, character_id: str, before_seq: int, memory_epoch: int
-    ) -> list:
+    ) -> list[HistoryRound]:
         """Terminal rounds of this person in the given memory segment, oldest first.
 
         Rounds written before this schema carried no epoch in their response plan;
@@ -664,8 +679,6 @@ class SessionRepository:
             npc_text = next((m.content for m in messages if m.sequence_no == 2), "")
             player_id = next((m.message_id for m in messages if m.sequence_no == 1), None)
             npc_id = next((m.message_id for m in messages if m.sequence_no == 2), None)
-            from backend.application.memory import HistoryRound
-
             rounds.append(
                 HistoryRound(
                     conversation_seq=conversation.conversation_seq,
@@ -698,8 +711,6 @@ class SessionRepository:
         """Insert the first summary for this person, or replace the existing one only
         when its revision is unchanged. A lost race is accepted: the caller already
         holds the freshly computed summary and never retries the write."""
-        from sqlalchemy import update
-
         existing = self.find_memory_summary(session_id, character_id)
         if existing is None:
             self._db.add(
