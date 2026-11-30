@@ -9,6 +9,7 @@ of this round. No internal IDs, no other person's private text, no truth.
 import hashlib
 import json
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from backend.domain import rules
@@ -331,11 +332,6 @@ def _mood(case: Case, npc) -> str:
     return "EVADING" if evading(case, npc) else emotion(npc)
 
 
-_TEMPLATE_CACHE: dict[Path, str] = {}
-
-
+@cache
 def _system_template() -> str:
-    path = default_template_path()
-    if path not in _TEMPLATE_CACHE:
-        _TEMPLATE_CACHE[path] = path.read_text(encoding="utf-8")
-    return _TEMPLATE_CACHE[path]
+    return default_template_path().read_text(encoding="utf-8")

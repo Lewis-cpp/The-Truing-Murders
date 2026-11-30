@@ -6,9 +6,10 @@ candidate is discarded: never shown, never stored, never re-sent as context.
 """
 
 import re
+from functools import cache
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from backend.application.memory import authorized_lines
 from backend.domain.models import Case, GameState, LieStage
@@ -16,6 +17,8 @@ from backend.resources import resource_path
 
 
 class GuardSecret(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     lie_id: str
     owner_phrases: tuple[str, ...] = ()
     other_phrases: tuple[str, ...] = ()
@@ -24,6 +27,9 @@ class GuardSecret(BaseModel):
 
 
 class Guard(BaseModel):
+    # One cached instance is shared by every check, so it must not change.
+    model_config = ConfigDict(frozen=True)
+
     case_id: str
     version: str
     prompt_leak_phrases: tuple[str, ...] = ()
@@ -38,6 +44,7 @@ def default_guard_path() -> Path:
     return resource_path("cases/case_001/v1/guard.json")
 
 
+@cache  # versioned, read-only resource: parse and expand it once per path
 def load_guard(path: Path | None = None) -> Guard:
     return _expanded(
         Guard.model_validate_json((path or default_guard_path()).read_text(encoding="utf-8"))
