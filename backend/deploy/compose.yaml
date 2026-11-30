@@ -22,14 +22,14 @@ services:
 
   api:
     image: truing-api:latest
+    # Every application setting (LLM_*, COOKIE_SECURE, ...) comes from deploy/.env; unset ones
+    # keep the defaults in backend/src/backend/config.py.
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      LLM_ENABLED: ${LLM_ENABLED:-false}
-      LLM_BASE_URL: ${LLM_BASE_URL:-}
-      LLM_MODEL: ${LLM_MODEL:-}
-      LLM_API_KEY: ${LLM_API_KEY:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?Set ALLOWED_ORIGINS in deploy/.env}
     depends_on:
       db:
         condition: service_healthy

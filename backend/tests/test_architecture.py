@@ -187,3 +187,24 @@ def test_every_raised_error_code_has_an_http_status():
     assert raised, "the scan found the raise sites"
     missing = [where for code, where in raised if code not in STATUS_BY_CODE]
     assert not missing, missing
+
+
+def test_env_templates_document_every_setting():
+    """Settings is the single source of configuration. Both templates must name every field
+    (commented out when the default is fine); the deployment once forwarded only four of
+    the LLM settings, so LLM_RESPONSE_FORMAT could not reach a deployed API."""
+    names = {name.upper() for name in Settings.model_fields}
+    for template, exempt in (
+        (BACKEND / ".env.example", set()),
+        # The deployment derives DATABASE_URL from the POSTGRES_* values.
+        (BACKEND / "deploy/.env.example", {"DATABASE_URL"}),
+    ):
+        text = template.read_text(encoding="utf-8")
+        documented = {
+            line.lstrip("# ").split("=", 1)[0]
+            for line in text.splitlines()
+            if "=" in line and line.lstrip("# ").split("=", 1)[0].isupper()
+        }
+        assert names - exempt <= documented, (template.name, sorted(names - exempt - documented))
+    compose = (BACKEND / "deploy/compose.yaml").read_text(encoding="utf-8")
+    assert "path: .env" in compose, "the API container reads every setting from deploy/.env"
