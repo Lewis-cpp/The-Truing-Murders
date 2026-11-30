@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import Integer, func, select, update
+from sqlalchemy import CursorResult, Integer, func, select, update
 from sqlalchemy.orm import Session
 
 from backend.infrastructure.database.models import (
@@ -338,7 +338,7 @@ class ConversationRepository:
             )
             self._db.flush()
             return
-        result = self._db.execute(
+        result: CursorResult = self._db.execute(  # type: ignore[assignment]
             update(NpcMemorySummary)
             .where(
                 NpcMemorySummary.session_id == session_id,
@@ -389,24 +389,24 @@ class ConversationRepository:
             )
         )
 
+    def _with_request(self):
+        # The composite foreign key guarantees every round's request row exists.
+        return select(Conversation, ActionRequest).join(
+            ActionRequest,
+            (ActionRequest.session_id == Conversation.session_id)
+            & (ActionRequest.action_id == Conversation.action_id),
+        )
+
     def find_conversation(
         self, session_id: uuid.UUID, conversation_id: uuid.UUID
     ) -> tuple[Conversation, ActionRequest] | None:
-        conversation = self._db.scalar(
-            select(Conversation).where(
+        found = self._db.execute(
+            self._with_request().where(
                 Conversation.session_id == session_id,
                 Conversation.conversation_id == conversation_id,
             )
-        )
-        if conversation is None:
-            return None
-        request = self._db.scalar(
-            select(ActionRequest).where(
-                ActionRequest.session_id == session_id,
-                ActionRequest.action_id == conversation.action_id,
-            )
-        )
-        return conversation, request
+        ).one_or_none()
+        return (found[0], found[1]) if found else None
 
     def list_conversations(
         self,
@@ -414,9 +414,10 @@ class ConversationRepository:
         character_id: str,
         limit: int,
         before_seq: int | None,
-    ) -> tuple[list[Conversation], int | None]:
+    ) -> tuple[list[tuple[Conversation, ActionRequest]], int | None]:
+        """Newest first, each round with the request that created it, one query."""
         query = (
-            select(Conversation)
+            self._with_request()
             .where(
                 Conversation.session_id == session_id,
                 Conversation.character_id == character_id,
@@ -425,9 +426,9 @@ class ConversationRepository:
         )
         if before_seq is not None:
             query = query.where(Conversation.conversation_seq < before_seq)
-        rows = list(self._db.scalars(query.limit(limit + 1)))
+        rows = [(row[0], row[1]) for row in self._db.execute(query.limit(limit + 1))]
         next_before_seq = None
         if len(rows) > limit:
             rows = rows[:limit]
-            next_before_seq = rows[-1].conversation_seq
+            next_before_seq = rows[-1][0].conversation_seq
         return rows, next_before_seq

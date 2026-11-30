@@ -86,6 +86,7 @@ submit
 ```bash
 uv run --offline ruff format --check src tests
 uv run --offline ruff check src tests
+uv run --offline mypy
 uv run --offline pytest -q tests/domain tests/application tests/test_cli.py tests/test_architecture.py tests/test_frontend_contract.py
 ```
 

@@ -137,10 +137,10 @@ def validate_case(case: Case) -> None:
             raise ValueError("谎言层必须具有反证硬门槛。")
         if lie.admission_pressure_min is None and lie.admission_trust_min is None:
             raise ValueError("谎言层必须显式启用至少一条心理门槛。")
-        knowledge = knowledge_map.get(lie.admitted_knowledge_id)
-        if knowledge is None or knowledge.disclosure != "ADMITTED":
+        admitted = knowledge_map.get(lie.admitted_knowledge_id)
+        if admitted is None or admitted.disclosure != "ADMITTED":
             raise ValueError("承认必须披露一条 ADMITTED 知识。")
-        if lie.npc_id not in knowledge.known_by:
+        if lie.npc_id not in admitted.known_by:
             raise ValueError("承认知识的说话人必须在该知识的 known_by 中。")
         if lie.admitted_knowledge_id in admitted_refs:
             raise ValueError("每条 ADMITTED 知识必须被恰好一层引用。")
@@ -162,9 +162,10 @@ def validate_case(case: Case) -> None:
 
     # 7. Every chain must be able to reach a full admission from the worst trust of 0.
     for chain in case.lie_chains:
-        character = characters[chain.npc_id]
+        pressure = characters[chain.npc_id].initial_pressure
+        assert pressure is not None  # checked above for every interrogatable character
         npc = NPCState(
-            character.initial_pressure,
+            pressure,
             0,
             {lie_id: LieStage.UNBROKEN for lie_id in chain.lie_ids},
         )
@@ -185,13 +186,13 @@ def validate_case(case: Case) -> None:
     # 8. Topics.
     topics_by_knowledge: dict[str, str] = {}
     for topic in case.interrogation.topics:
-        character = characters.get(topic.npc_id)
-        if character is None or not character.interrogatable:
+        owner = characters.get(topic.npc_id)
+        if owner is None or not owner.interrogatable:
             raise ValueError("话题必须属于可审讯人物。")
-        knowledge = knowledge_map.get(topic.knowledge_id)
-        if knowledge is None or knowledge.disclosure != "ASKED":
+        asked = knowledge_map.get(topic.knowledge_id)
+        if asked is None or asked.disclosure != "ASKED":
             raise ValueError("话题必须登记一条 ASKED 知识。")
-        if topic.npc_id not in knowledge.known_by:
+        if topic.npc_id not in asked.known_by:
             raise ValueError("话题的说话人必须在该知识的 known_by 中。")
         if topic.knowledge_id in topics_by_knowledge:
             raise ValueError("每条 ASKED 知识必须恰好有一个话题。")
@@ -207,8 +208,8 @@ def validate_case(case: Case) -> None:
     )
     verified = {e.id for e in case.evidence if e.credibility == "VERIFIED"}
     for contradiction in case.interrogation.contradictions:
-        knowledge = knowledge_map.get(contradiction.knowledge_id)
-        if knowledge is None or knowledge.disclosure == "PUBLIC":
+        testimony = knowledge_map.get(contradiction.knowledge_id)
+        if testimony is None or testimony.disclosure == "PUBLIC":
             raise ValueError("矛盾必须引用一条私有证词。")
         if knowledge_speaker(case, contradiction.knowledge_id) != contradiction.npc_id:
             raise ValueError("矛盾的证词说话人必须是该人物。")

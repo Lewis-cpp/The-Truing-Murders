@@ -1,6 +1,7 @@
 """Uniform {"error": ApiError} responses for every 4xx/5xx, with no internals."""
 
 import logging
+from collections.abc import Mapping
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -23,7 +24,7 @@ FIELD_MESSAGES = {
 }
 
 
-def error_response(request: Request, problem: ApiProblem, headers: dict | None = None):
+def error_response(request: Request, problem: ApiProblem, headers: Mapping[str, str] | None = None):
     body = {"error": {**problem.to_dict(), "trace_id": getattr(request.state, "trace_id", None)}}
     return JSONResponse(body, status_code=problem.status, headers=headers)
 

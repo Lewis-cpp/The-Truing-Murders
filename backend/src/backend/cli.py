@@ -179,6 +179,7 @@ def run(
                 )
                 if game.state.phase == Phase.INTERROGATION:
                     npc_id = game.state.active_npc_id
+                    assert npc_id is not None  # the interrogation phase has an active NPC
                     npc = game.state.npcs[npc_id]
                     mood = "回避中" if game.evading else emotion(npc)
                     write(

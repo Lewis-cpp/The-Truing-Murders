@@ -1,7 +1,7 @@
 """Session resources. Writes carry Idempotency-Key and expected versions; GETs never write."""
 
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -16,7 +16,11 @@ from backend.application.sessions import Command, CommandResponse
 
 router = APIRouter(prefix="/api/v1", tags=["sessions"])
 Commands = Annotated[Callable[..., Command], Depends(command_factory)]
-WRITE = {"dependencies": [Origin], "responses": {"default": {"model": rs.ErrorResponse}}}
+# Splatted into every write route; typed loosely so FastAPI's decorator overloads accept it.
+WRITE: dict[str, Any] = {
+    "dependencies": [Origin],
+    "responses": {"default": {"model": rs.ErrorResponse}},
+}
 
 
 def respond(result: CommandResponse, model: type[BaseModel]) -> JSONResponse:

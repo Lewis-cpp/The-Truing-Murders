@@ -37,7 +37,12 @@ from backend.domain.models import (
 )
 from backend.domain.rules import open_scenes
 from backend.domain.state_machine import evading, guard, transition
-from backend.infrastructure.database.models import ActionRequest, CaseTemplate, Visitor
+from backend.infrastructure.database.models import (
+    ActionRequest,
+    CaseTemplate,
+    GameSession,
+    Visitor,
+)
 from backend.infrastructure.database.repositories.case_repository import CaseRepository
 from backend.infrastructure.database.repositories.conversation_repository import (
     ConversationInput,
@@ -203,7 +208,9 @@ class GameService:
                 ]
             }
 
-    def _load_owned(self, db: Session, visitor_id: uuid.UUID, session_id: uuid.UUID, lock=False):
+    def _load_owned(
+        self, db: Session, visitor_id: uuid.UUID, session_id: uuid.UUID, lock: bool = False
+    ) -> tuple[SessionRepository, GameSession, CaseTemplate, Case, SavedGame]:
         repository = SessionRepository(db)
         row = repository.get_session(visitor_id, session_id, lock=lock)
         if row is None:
@@ -379,18 +386,11 @@ class GameService:
             repository, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
             self._check_npc(case, npc_id)
             rows, next_before_seq = rounds.list_conversations(session_id, npc_id, limit, before_seq)
-            items = []
-            for row in rows:
-                conversation, request = rounds.find_conversation(session_id, row.conversation_id)
-                items.append(
-                    views.conversation_view(
-                        rounds,
-                        conversation,
-                        request,
-                        saved.state,
-                        self._is_current(db, visitor_id, session_id),
-                    )
-                )
+            is_current = self._is_current(db, visitor_id, session_id)
+            items = [
+                views.conversation_view(rounds, conversation, request, saved.state, is_current)
+                for conversation, request in rows
+            ]
             return {
                 "session_id": str(session_id),
                 "state_version": saved.state.version,
@@ -518,6 +518,7 @@ class GameService:
                     if not confirm_restart:
                         raise ApiProblem("CONFIRMATION_REQUIRED", "请确认重开；旧局会保留为只读。")
                     old = repository.get_session(visitor_id, current, lock=True)
+                    assert old is not None, "a visitor's current session is their own"
                     if old.state_version != command.expected_version:
                         raise ApiProblem(
                             "STATE_VERSION_CONFLICT",
@@ -677,19 +678,23 @@ class GameService:
         """Store the interaction round with its fixed reply. When the NPC may use the model
         and the frozen budget allows it, the round starts PREPARING and a generation task is
         returned for dispatch after commit; otherwise it is final with a fallback reason."""
+        make_round = decision.conversation
+        assert make_round is not None, "only decisions that open a round get here"
         rounds = ConversationRepository(db)
         runtime = self._generation()
         fallback_reason = "GENERATION_DISABLED"
         pending_deadline = None
+        dispatch_with: GenerationRuntime | None = None
         if runtime is not None and runtime.mode_for(decision.generation_npc) == "READY":
             budget = SessionBudget.of(row)
             if budget.admits(rounds.usage(row.session_id)):
                 pending_deadline = now + timedelta(seconds=budget.timeout_seconds)
+                dispatch_with = runtime
             else:
                 fallback_reason = "GENERATION_BUDGET_EXHAUSTED"
         conversation = rounds.add_conversation(
             row,
-            decision.conversation(case, request, after, data),
+            make_round(case, request, after, data),
             fallback_reason=fallback_reason,
             pending_deadline=pending_deadline,
         )
@@ -698,13 +703,13 @@ class GameService:
         if decision.conversation_data is not None:
             data = decision.conversation_data(view, data)
         task = None
-        if pending_deadline is not None:
+        if dispatch_with is not None:
             task = partial(
                 run_generation_task,
                 self._sessions,
                 self._catalog,
                 conversation.conversation_id,
-                runtime,
+                dispatch_with,
                 request.action_id,
             )
         return view, data, task
@@ -724,7 +729,7 @@ class GameService:
                     npc.irrelevant_streak,
                 ],
                 "lies": {
-                    lie_id: [old.lies.get(lie_id).value if old else None, stage.value]
+                    lie_id: [old.lies[lie_id].value if old else None, stage.value]
                     for lie_id, stage in npc.lies.items()
                 },
             }

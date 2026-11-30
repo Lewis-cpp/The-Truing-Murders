@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -44,7 +45,7 @@ from backend.infrastructure.database.repositories.conversation_repository import
     ConversationRepository,
 )
 from backend.infrastructure.database.repositories.session_repository import SessionRepository
-from backend.infrastructure.llm_client import LLMCall
+from backend.infrastructure.llm_client import GatewayResult, LLMCall
 
 logger = logging.getLogger(__name__)
 
@@ -97,15 +98,27 @@ class GenerationConfig:
         )
 
 
+class Gateway(Protocol):
+    """infrastructure.llm_client.LLMGateway, or a test double."""
+
+    def generate(self, call: LLMCall) -> GatewayResult: ...
+
+
+class Dispatcher(Protocol):
+    """Runs a generation task after the business transaction commits."""
+
+    def submit(self, task: Callable[[], None]) -> None: ...
+
+
 @dataclass(frozen=True)
 class GenerationRuntime:
     """What one request may use; read from app.state per request, never captured at startup."""
 
     config: GenerationConfig
-    gateway: object | None
-    dispatcher: object | None
+    gateway: Gateway | None
+    dispatcher: Dispatcher | None
 
-    def mode_for(self, npc_id: str) -> str:
+    def mode_for(self, npc_id: str | None) -> str:
         """DISABLED keeps the v0.3 fixed mode; READY rounds go through the gateway."""
         if self.gateway is None or npc_id not in self.config.enabled_npcs:
             return "DISABLED"
@@ -221,16 +234,18 @@ class _Plan:
 
 def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -> _Plan:
     """Step 1: read committed state and assemble the authorized context. Read-only."""
+    npc_id = conversation.character_id
+    assert npc_id is not None, "interaction rounds always name their NPC"
     row = db.get_one(GameSession, conversation.session_id)
     template = db.get_one(CaseTemplate, row.template_id)
     case = catalog.load(db, template)
     saved = SessionRepository(db).load(row, case)
     repository = ConversationRepository(db)
-    npc_row = db.get_one(NpcState, (row.session_id, conversation.character_id))
+    npc_row = db.get_one(NpcState, (row.session_id, npc_id))
     memory_epoch = npc_row.memory_epoch if npc_row else 0
     history = repository.history_rounds(
         conversation.session_id,
-        conversation.character_id,
+        npc_id,
         conversation.conversation_seq,
         memory_epoch,
     )
@@ -247,7 +262,7 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
     summary_write = None
     expected_revision = 0
     try:
-        summary_row = repository.find_memory_summary(row.session_id, conversation.character_id)
+        summary_row = repository.find_memory_summary(row.session_id, npc_id)
     except Exception:  # noqa: BLE001 - a broken cache must not block generation
         logger.warning("Memory summary unreadable; rebuilding it", exc_info=True)
         summary_row = None
@@ -255,16 +270,16 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
         expected_revision = summary_row.summary_revision
         stored = summary_from_json(summary_row.summary_json)
         if stored is not None and summary_is_valid(
-            stored, str(row.session_id), conversation.character_id, memory_epoch, history
+            stored, str(row.session_id), npc_id, memory_epoch, history
         ):
             summary = stored
     if summary is None:
-        summary = summarize(str(row.session_id), conversation.character_id, memory_epoch, history)
+        summary = summarize(str(row.session_id), npc_id, memory_epoch, history)
         summary_write = summary_to_json(summary) if summary is not None else None
     context = build_context(
         case,
         saved.state,
-        conversation.character_id,
+        npc_id,
         history,
         player_message or "",
         conversation.fixed_reply,
@@ -277,7 +292,7 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
     return _Plan(
         case=case,
         state=saved.state,
-        npc_id=conversation.character_id,
+        npc_id=npc_id,
         messages=context.messages,
         digest=context.context_digest,
         refs=context.included_refs,
@@ -322,6 +337,7 @@ def run_generation_task(
         attempt_id, deadline_at = reservation
         if not _mark_dispatched(sessions, attempt_id):
             return
+        assert runtime.gateway is not None, "tasks exist only for READY rounds"
         result = runtime.gateway.generate(
             LLMCall(
                 messages=plan.messages,
@@ -401,7 +417,7 @@ def _reserve(
                 repository.store_memory_summary(
                     row.session_id,
                     row.template_id,
-                    conversation.character_id,
+                    plan.npc_id,
                     plan.memory_epoch,
                     plan.summary_write,
                     plan.expected_revision,
@@ -526,7 +542,7 @@ def retry_allowed(
     if state.version != conversation.source_state_version:
         return False
     retry_after = (latest.usage_json or {}).get("retry_after_seconds") if latest else None
-    if retry_after and latest.finished_at is not None:
+    if retry_after and latest is not None and latest.finished_at is not None:
         if now < latest.finished_at + timedelta(seconds=retry_after):
             return False
     return True

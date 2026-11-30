@@ -135,16 +135,22 @@ class Game:
         self._commit(transition(self._state, "talk", npc_id))
         return current_statement(self._case, self._state, npc_id)
 
+    def _active_npc(self, action: str) -> str:
+        """The interrogated NPC, after checking the phase allows `action`."""
+        guard(self._state, action)
+        npc_id = self._state.active_npc_id
+        assert npc_id is not None, "the interrogation phase always has an active NPC"
+        return npc_id
+
     def ask(self, text: str) -> str:
-        guard(self._state, "ask")
+        npc_id = self._active_npc("ask")
         if not isinstance(text, str) or not text.strip() or len(text) > 4000:
             raise GameError("请输入 1 至 4000 字的问题。")
-        npc_id = self._state.active_npc_id
         return current_statement(self._case, self._state, npc_id)
 
     def topic(self, topic_id: str) -> str:
         before = self._state
-        npc_id = before.active_npc_id
+        npc_id = self._active_npc("topic")
         self._commit(rules.ask_topic(self._case, before, npc_id, topic_id))
         result = narration.topic(self._case, before, self._state, topic_id, LEAVE)
         if result.code == "TESTIMONY_RECORDED":
@@ -161,7 +167,7 @@ class Game:
 
     def contradict(self, knowledge_id: str, evidence_id: str) -> str:
         before = self._state
-        npc_id = before.active_npc_id
+        npc_id = self._active_npc("contradict")
         self._commit(rules.contradict(self._case, before, npc_id, knowledge_id, evidence_id))
         result = narration.contradiction(
             self._case, before, self._state, npc_id, knowledge_id, evidence_id, LEAVE

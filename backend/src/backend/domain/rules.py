@@ -98,7 +98,10 @@ def new_game(case: Case) -> GameState:
             for chain in case.chains_of(character.id)
             for lie_id in chain.lie_ids
         }
-        npcs[character.id] = NPCState(character.initial_pressure, character.initial_trust, lies)
+        pressure, trust = character.initial_pressure, character.initial_trust
+        # validate_case requires both levels for every interrogatable character.
+        assert pressure is not None and trust is not None
+        npcs[character.id] = NPCState(pressure, trust, lies)
     return GameState(npcs=npcs)
 
 
@@ -332,11 +335,13 @@ def present_outcome(
 
 
 def contradiction_outcome(case: Case, before: GameState, after: GameState, matched: bool) -> str:
-    npc = before.npcs.get(before.active_npc_id) if before.active_npc_id else None
-    if npc is not None and evading(case, npc):
+    npc_id = before.active_npc_id
+    assert npc_id is not None, "contradict() only accepts the active interrogation"
+    npc = before.npcs[npc_id]
+    if evading(case, npc):
         return "NPC_EVADING"
     if not matched:
-        return _setback(case, npc, after.npcs[after.active_npc_id])
+        return _setback(case, npc, after.npcs[npc_id])
     if after.consumed_effects == before.consumed_effects:
         return "CONTRADICTION_ALREADY_POINTED"
     return "CONTRADICTION_CONFIRMED"
