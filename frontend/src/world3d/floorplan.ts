@@ -240,7 +240,7 @@ export const NPCS: NpcAnchor[] = [
     x: -10.2,
     z: 1.0,
     yaw: Math.PI / 2,
-    palette: [0x34373d, 0xc9ccd2, 0x24262b],
+    palette: [0x34373d, 0xa9acb1, 0x24262b],
     extra: 'glasses',
   },
   {
@@ -264,7 +264,7 @@ export const NPCS: NpcAnchor[] = [
     x: 7.0,
     z: -1.55,
     yaw: 0,
-    palette: [0x2a2c33, 0xe9e8e4, 0x2b2d33],
+    palette: [0x2a2c33, 0xbebcb6, 0x2b2d33],
     extra: 'notebook',
   },
 ]

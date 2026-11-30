@@ -150,7 +150,16 @@ export class InstituteEngine {
       void fillSlot(`npc_${id}`, rig.group, rig.torso, `npc:${id}`)
 
     this.world.doors.get('S01')!.open = this.world.doors.get('S01')!.target = 1
-    this.post = this.applyQuality(options.quality)
+    // No GPU (a software rasteriser): start light instead of waiting for the frame rate to drop.
+    const gl = this.renderer.getContext()
+    const info = gl.getExtension('WEBGL_debug_renderer_info')
+    const gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
+    if (/swiftshader|llvmpipe|software/i.test(gpu)) {
+      this.halfRes = this.lowFpsReported = true
+      this.options.quality = 'performance'
+      queueMicrotask(() => this.callbacks.onLowFps())
+    }
+    this.post = this.applyQuality(this.options.quality)
     this.timer.connect(document)
     this.listen()
     this.resize()
@@ -168,7 +177,9 @@ export class InstituteEngine {
     for (const [sceneId, door] of this.world.doors) {
       door.unlocked = this.openScenes.has(sceneId)
       door.led.emissive.setHex(door.unlocked ? 0x2bff6a : 0xff2a1a)
-      if (!door.unlocked) door.target = 0
+      // The archive door is never shut; any other locked door closes.
+      if (door.spec.id === ALWAYS_OPEN) door.target = 1
+      else if (!door.unlocked) door.target = 0
     }
     for (const [id, rig] of this.world.npcs) rig.group.visible = this.present.has(id)
     if (!first && fresh.length) playCue('unlock')
@@ -276,6 +287,7 @@ export class InstituteEngine {
         x: c.x,
         z: c.z,
         yaw: c.yaw,
+        pitch: c.pitch,
         region: this.region,
         target: this.target,
         fps: Math.round(this.fps),
@@ -533,6 +545,8 @@ export class InstituteEngine {
     this.syncDoorTargets()
     const live = this.targets.filter((tg) => {
       if (tg.id.startsWith('npc:')) return this.present.has(tg.id.slice(4))
+      if (tg.id.startsWith('door:'))
+        return this.world.doors.get(tg.id.slice(5))?.spec.id !== ALWAYS_OPEN
       return true
     })
     const pick =
@@ -542,7 +556,9 @@ export class InstituteEngine {
       let best = NPC_NEAR
       for (const rig of this.world.npcs.values()) {
         const d = Math.hypot(rig.anchor.x - c.x, rig.anchor.z - c.z)
-        if (this.present.has(rig.anchor.npcId) && d < best) {
+        // Only people in the same part of the floor: never through a wall.
+        const sameRegion = regionAt(rig.anchor.x, rig.anchor.z) === this.region
+        if (this.present.has(rig.anchor.npcId) && sameRegion && d < best) {
           best = d
           id = `npc:${rig.anchor.npcId}`
         }

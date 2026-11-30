@@ -51,12 +51,12 @@ function interact(id: string) {
   const action = scene?.actions.find((a) => a.action_id === key)
   if (!action) return
   if (action.completed) {
-    stage.inspect = { actionId: key, review: true }
+    stage.inspect = { actionId: key, review: true, fromWorld: true }
   } else if (!action.enabled || !view.session.available_actions.includes('INVESTIGATE')) {
     playCue('locked')
     stage.say(action.disabled_reason ?? '现在还不能调查这里。')
   } else {
-    stage.inspect = { actionId: key, review: false }
+    stage.inspect = { actionId: key, review: false, fromWorld: true }
   }
 }
 
@@ -74,8 +74,12 @@ function onKeydown(e: KeyboardEvent) {
   const view = game.view
   if (e.code === 'KeyM') {
     stage.floorplanOpen = !stage.floorplanOpen
-  } else if (e.code === 'Tab' && stage.pointerLocked) {
-    // Tab keeps its focus-moving job unless the mouse is captured for looking around.
+  } else if (
+    e.code === 'Tab' &&
+    (stage.pointerLocked || !document.activeElement || document.activeElement === document.body)
+  ) {
+    // From the 3D view (looking around, or nothing focused) Tab opens or closes the dossier;
+    // once a control has focus, Tab moves focus as usual so the page stays keyboard-usable.
     e.preventDefault()
     stage.toggleDossier('evidence')
   } else if (e.code === 'KeyT') {
@@ -208,7 +212,7 @@ watch(
 watch(
   () => stage.inspect,
   (now) => {
-    if (now && !now.review) engine?.focus(`prop:${now.actionId}`)
+    if (now?.fromWorld && !now.review) engine?.focus(`prop:${now.actionId}`)
     else engine?.unfocus()
   },
 )

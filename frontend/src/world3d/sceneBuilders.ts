@@ -856,57 +856,188 @@ function capsule(
   return mesh
 }
 
+/** A body of revolution from (radius, height) pairs, flattened front-to-back; a gap of
+ *  `open` radians centred on the front (+z) leaves an open jacket or vest. */
+function lathe(
+  parent: THREE.Object3D,
+  m: THREE.Material,
+  profile: [number, number][],
+  y: number,
+  depth = 0.66,
+  open = 0,
+) {
+  const points = profile.map(([r, h]) => new THREE.Vector2(r, h))
+  const geo = new THREE.LatheGeometry(points, 28, open / 2, Math.PI * 2 - open)
+  const mesh = new THREE.Mesh(geo, m)
+  mesh.position.y = y
+  mesh.scale.z = depth
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  parent.add(mesh)
+  return mesh
+}
+
+function sphere(
+  parent: THREE.Object3D,
+  m: THREE.Material,
+  r: number,
+  x: number,
+  y: number,
+  z: number,
+  scale: [number, number, number] = [1, 1, 1],
+) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), m)
+  mesh.position.set(x, y, z)
+  mesh.scale.set(...scale)
+  mesh.castShadow = true
+  parent.add(mesh)
+  return mesh
+}
+
+// Torso from the hips (0) to the base of the neck: waist, chest, sloping shoulders.
+const TORSO: [number, number][] = [
+  [0.001, 0],
+  [0.15, 0.0],
+  [0.138, 0.12],
+  [0.162, 0.3],
+  [0.172, 0.43],
+  [0.15, 0.5],
+  [0.085, 0.555],
+  [0.045, 0.57],
+]
+// A coat or jacket hem below the waist, open at the bottom.
+const HEM: [number, number][] = [
+  [0.152, 0.04],
+  [0.162, -0.06],
+  [0.178, -0.16],
+]
+
+/** A volumetric figure built in layers: legs and shoes, a shaped torso with a hem, shoulders,
+ *  jointed arms with hands, neck, a head with jaw, nose, eyes, brows, ears and hair, and each
+ *  person's clothing cue. Front is +z; the torso breathes, the group turns to the player. */
 function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
   const [coat, accent, trousers] = anchor.palette
   const group = new THREE.Group()
   group.position.set(anchor.x, 0, anchor.z)
   group.rotation.y = anchor.yaw
   group.userData.interactableId = `npc:${anchor.npcId}`
-  const skin = mat(0xc29c84, 0.65)
+  const skin = mat(0xc29c84, 0.62)
   const cloth = mat(coat, 0.95)
+  const shirt = mat(accent, 0.85)
   const legs = mat(trousers, 0.95)
+  const dark = mat(0x0d0d0f, 0.4)
+  const hairMat = mat(0x16120f, 0.85)
+  const hem = new THREE.MeshStandardMaterial({
+    color: coat,
+    roughness: 0.95,
+    side: THREE.DoubleSide,
+  })
+  const tailored = anchor.extra === 'glasses' || anchor.extra === 'notebook'
+
   for (const sx of [-1, 1]) {
-    capsule(group, legs, 0.075, 0.72, sx * 0.095, 0.48, 0)
-    box(group, mat(0x141518, 0.5), 0.1, 0.07, 0.24, sx * 0.095, 0, 0.04)
+    capsule(group, legs, 0.07, 0.34, sx * 0.09, 0.71, 0)
+    capsule(group, legs, 0.056, 0.36, sx * 0.09, 0.29, 0.005)
+    box(group, mat(0x121214, 0.45, 0.1), 0.095, 0.075, 0.25, sx * 0.09, 0, 0.045)
   }
+
   const torso = new THREE.Object3D()
-  torso.position.y = 0.92
+  torso.position.y = 0.9
   group.add(torso)
-  const body = capsule(torso, cloth, 0.17, 0.36, 0, 0.3, 0)
-  body.scale.z = 0.62
-  box(torso, mat(accent, 0.7), 0.12, 0.14, 0.06, 0, 0.5, 0.085)
-  if (anchor.extra === 'notebook') {
-    box(torso, mat(0x1d1f24, 0.8), 0.3, 0.38, 0.2, 0, 0.14, 0.02)
-  }
-  for (const sx of [-1, 1]) {
-    const arm = capsule(torso, cloth, 0.052, 0.46, sx * 0.235, 0.24, 0)
-    arm.rotation.z = sx * 0.08
-    if (anchor.extra === 'folder' || anchor.extra === 'notebook') arm.rotation.x = -0.5
-  }
-  cyl(torso, skin, 0.05, 0.1, 0, 0.6, 0, 10)
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 16), skin)
-  head.scale.set(0.92, 1.12, 1)
-  head.position.set(0, 0.79, 0.01)
-  head.castShadow = true
-  torso.add(head)
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.114, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.4),
-    mat(0x15120f, 0.9),
+  // Shirt underneath; open garments leave a V of it showing at the front.
+  if (tailored) lathe(torso, shirt, TORSO, 0)
+  const outer = anchor.extra === 'notebook' ? mat(0x24262c, 0.9) : cloth
+  lathe(
+    torso,
+    outer,
+    TORSO.map(([r, h]) => [r + (tailored ? 0.006 : 0), h]),
+    0,
+    0.66,
+    tailored ? 0.55 : 0,
   )
-  hair.position.set(0, 0.805, -0.012)
-  hair.scale.set(0.95, 1.1, 1.02)
-  torso.add(hair)
+  if (anchor.extra !== 'notebook') {
+    const flare = anchor.extra === 'folder' ? HEM.slice(0, 2) : HEM
+    lathe(torso, hem, flare, 0, 0.68, anchor.extra === 'glasses' ? 0.5 : 0)
+  }
+  if (anchor.extra === 'glasses') {
+    // Lapels along the open front, and a dark tie.
+    for (const sx of [-1, 1]) {
+      const lapel = box(torso, cloth, 0.045, 0.2, 0.012, sx * 0.05, 0.3, 0.108)
+      lapel.rotation.z = sx * 0.35
+    }
+    box(torso, mat(0x2a2030, 0.6), 0.03, 0.22, 0.01, 0, 0.25, 0.104)
+  }
+  if (anchor.extra === 'jacket') {
+    box(torso, mat(0x9aa3ad, 0.3, 0.8), 0.008, 0.44, 0.008, 0, 0.06, 0.112)
+    lathe(
+      torso,
+      cloth,
+      [
+        [0.075, 0.5],
+        [0.082, 0.58],
+        [0.07, 0.6],
+      ],
+      0,
+      0.9,
+    )
+  }
+  // Shirt collar.
+  for (const sx of [-1, 1]) {
+    const tip = box(torso, shirt, 0.05, 0.03, 0.012, sx * 0.03, 0.53, 0.06)
+    tip.rotation.z = sx * -0.5
+  }
+  for (const sx of [-1, 1]) sphere(torso, outer, 0.066, sx * 0.175, 0.485, 0, [1, 0.85, 0.9])
+
+  const holding = anchor.extra === 'folder' || anchor.extra === 'notebook'
+  for (const sx of [-1, 1]) {
+    const upper = capsule(torso, outer, 0.048, 0.24, sx * 0.205, 0.33, 0)
+    upper.rotation.z = sx * 0.07
+    const elbow = new THREE.Object3D()
+    elbow.position.set(sx * 0.215, 0.19, 0)
+    torso.add(elbow)
+    // People holding something bring the forearm up in front of the chest.
+    elbow.rotation.x = holding ? -1.25 : -0.12
+    if (holding) elbow.rotation.z = sx * -0.35
+    capsule(elbow, outer, 0.042, 0.22, 0, -0.14, 0)
+    sphere(elbow, skin, 0.038, 0, -0.3, 0.005, [0.8, 1.15, 0.6])
+  }
+
+  cyl(torso, skin, 0.043, 0.09, 0, 0.55, 0, 12)
+  const head = new THREE.Object3D()
+  head.position.set(0, 0.735, 0.01)
+  torso.add(head)
+  sphere(head, skin, 0.1, 0, 0, 0, [0.88, 1.06, 0.98])
+  sphere(head, skin, 0.074, 0, -0.052, 0.014, [0.95, 0.88, 0.95])
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.04, 8), skin)
+  nose.rotation.x = Math.PI / 2
+  nose.position.set(0, -0.012, 0.1)
+  head.add(nose)
+  for (const sx of [-1, 1]) {
+    sphere(head, dark, 0.011, sx * 0.034, 0.016, 0.084)
+    box(head, hairMat, 0.032, 0.007, 0.01, sx * 0.035, 0.034, 0.086)
+    sphere(head, skin, 0.022, sx * 0.087, 0, -0.005, [0.45, 1, 0.8])
+  }
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.106, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.44),
+    hairMat,
+  )
+  cap.position.set(0, 0.012, -0.01)
+  cap.scale.set(0.93, 1.05, 1.02)
+  head.add(cap)
+  if (anchor.extra === 'folder') {
+    // Longer hair down the back of the neck.
+    sphere(head, hairMat, 0.095, 0, -0.04, -0.035, [0.95, 1.25, 0.8])
+    box(torso, mat(0x6a4a2a, 0.7), 0.24, 0.32, 0.02, 0, 0.12, 0.17)
+  }
+  if (anchor.extra === 'notebook') box(torso, mat(0x2d2a26, 0.7), 0.13, 0.18, 0.02, 0.06, 0.16, 0.2)
   if (anchor.extra === 'glasses') {
     const metal = mat(0xc9ccd0, 0.2, 1)
     for (const sx of [-1, 1]) {
-      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.004, 6, 16), metal)
-      lens.position.set(sx * 0.038, 0.8, 0.105)
-      torso.add(lens)
+      const lens = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0035, 6, 18), metal)
+      lens.position.set(sx * 0.034, 0.014, 0.094)
+      head.add(lens)
     }
+    box(head, metal, 0.02, 0.003, 0.003, 0, 0.014, 0.096)
   }
-  if (anchor.extra === 'folder') box(torso, mat(0x6a4a2a, 0.7), 0.24, 0.32, 0.02, 0, 0.05, 0.16)
-  if (anchor.extra === 'notebook') box(torso, mat(0x2d2a26, 0.7), 0.12, 0.16, 0.02, 0.18, 0.02, 0.2)
-  if (anchor.extra === 'jacket') box(torso, cloth, 0.36, 0.06, 0.2, 0, 0.5, -0.01)
   root.add(group)
   return {
     anchor,

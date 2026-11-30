@@ -73,7 +73,7 @@ export function createPostPipeline(
   const size = renderer.getSize(new THREE.Vector2())
   const composer = new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(size, 0.55, 0.6, 0.82))
+  composer.addPass(new UnrealBloomPass(size, 0.55, 0.6, 0.92))
   composer.addPass(new OutputPass())
   const grade = new ShaderPass(CinematicGradeShader)
   composer.addPass(grade)

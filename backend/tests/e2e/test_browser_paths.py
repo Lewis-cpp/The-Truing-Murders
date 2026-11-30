@@ -29,6 +29,18 @@ def open_dossier_tab(page, tab):
     page.get_by_test_id(f"dossier-{tab}").click()
 
 
+def survey(page, action):
+    """Investigates one action from the survey list. On the 3D floor the list opens the
+    inspection shell, finished with its 「直接完成勘验」 shortcut; without WebGL it is immediate."""
+    page.get_by_test_id(f"action-{action}").click()
+    done = f'[data-testid="action-{action}"][data-completed="true"]'
+    page.wait_for_selector(f'[data-testid="inspect-overlay"], {done}', state="attached")
+    if page.get_by_test_id("inspect-overlay").count():
+        page.get_by_test_id("inspect-complete").click()
+        page.locator(done).wait_for(state="attached")
+        page.get_by_test_id("inspect-close").click()
+
+
 def start(page):
     page.get_by_test_id("start-game").click()
     page.get_by_test_id("prologue-skip").click()
@@ -45,7 +57,7 @@ def show_room_of(page, action):
 def investigate(page, actions=ACTIONS):
     for action in actions:
         show_room_of(page, action)
-        page.get_by_test_id(f"action-{action}").click()
+        survey(page, action)
         page.locator(f'[data-testid="action-{action}"][data-completed="true"]').wait_for()
         # The bag lives in the closed dossier: the item is there, not on screen.
         page.get_by_test_id(f"evidence-E{action[1:]}").wait_for(state="attached")

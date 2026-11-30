@@ -163,9 +163,19 @@ describe('exploration shell', () => {
     press('Digit1')
     expect(stage.peekEvidenceId).toBe('E03')
     stage.peekEvidenceId = null
-    // Tab only opens the dossier while the mouse is captured; otherwise it moves focus.
+    // From the 3D view Tab opens the dossier; with a control focused it just moves focus.
+    const settings = wrapper.get('[data-testid="open-settings"]').element as HTMLElement
+    settings.focus()
     press('Tab')
     expect(stage.dossier).toBeNull()
+    settings.blur()
+    press('Tab')
+    expect(stage.dossier).toBe('evidence')
+    await flushPromises()
+    // Closing hands focus to the HUD button, so the next Tab walks on through the HUD.
+    stage.dossier = null
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="dossier-evidence"]').element)
     stage.pointerLocked = true
     press('Tab')
     expect(stage.dossier).toBe('evidence')
@@ -198,6 +208,29 @@ describe('exploration shell', () => {
     expect(await prompt('prop:A01')).toBe('[E] 查看备用门禁终端')
     expect(await prompt('prop:A03')).toBe('🔒 核对封存卷宗 · 核对条件尚不齐全。')
     expect(wrapper.get('.crosshair').attributes('data-tone')).toBe('blocked')
+    wrapper.unmount()
+  })
+
+  it('opens the inspection shell from the survey list on the 3D floor', async () => {
+    const view = sessionView()
+    let posts = 0
+    const { wrapper } = await mountWith(view, {
+      [`POST /api/v1/sessions/${view.session.session_id}/scenes/S01/investigations`]: () => {
+        posts += 1
+        return json(201, { result_state_version: 2, data: {} })
+      },
+    })
+    const stage = useStageStore()
+    stage.world3d = true
+    stage.floorplanOpen = true
+    await flushPromises()
+    await wrapper.get('[data-testid="action-A01"]').trigger('click')
+    await flushPromises()
+    expect(posts).toBe(0)
+    expect(stage.inspect).toEqual({ actionId: 'A01', review: false })
+    await wrapper.get('[data-testid="inspect-complete"]').trigger('click')
+    await flushPromises()
+    expect(posts).toBe(1)
     wrapper.unmount()
   })
 

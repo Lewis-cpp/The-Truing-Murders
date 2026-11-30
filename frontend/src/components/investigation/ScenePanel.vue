@@ -6,6 +6,13 @@ import { useStageStore } from '../../stores/stage'
 
 const game = useGameStore()
 const stage = useStageStore()
+// On the 3D floor the list opens the same inspection shell as using the prop in the world
+// (with its "直接完成勘验" shortcut); without WebGL it investigates at once.
+function survey(sceneId: string, actionId: string) {
+  if (stage.world3d) stage.inspect = { actionId, review: false }
+  else void game.investigate(sceneId, actionId)
+}
+
 const canInvestigate = computed(
   () => game.view?.session.available_actions.includes('INVESTIGATE') ?? false,
 )
@@ -41,7 +48,7 @@ const canInvestigate = computed(
             :data-completed="action.completed ? 'true' : undefined"
             :disabled="!canInvestigate || !action.enabled || game.busy"
             :aria-describedby="action.disabled_reason ? `reason-${action.action_id}` : undefined"
-            @click="game.investigate(scene.scene_id, action.action_id)"
+            @click="survey(scene.scene_id, action.action_id)"
           >
             {{ action.label }}
           </ElButton>

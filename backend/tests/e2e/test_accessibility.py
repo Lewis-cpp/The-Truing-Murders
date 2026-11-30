@@ -16,13 +16,25 @@ def no_horizontal_scroll(page) -> bool:
     )
 
 
+def survey(page, action):
+    """Investigates one action from the survey list. On the 3D floor the list opens the
+    inspection shell, finished with its 「直接完成勘验」 shortcut; without WebGL it is immediate."""
+    page.get_by_test_id(f"action-{action}").click()
+    done = f'[data-testid="action-{action}"][data-completed="true"]'
+    page.wait_for_selector(f'[data-testid="inspect-overlay"], {done}', state="attached")
+    if page.get_by_test_id("inspect-overlay").count():
+        page.get_by_test_id("inspect-complete").click()
+        page.locator(done).wait_for(state="attached")
+        page.get_by_test_id("inspect-close").click()
+
+
 def start_and_open_scene(page):
     page.get_by_test_id("start-game").click()
     page.get_by_test_id("prologue-skip").click()
     toggle = page.get_by_test_id("open-floorplan")
     if toggle.count():  # the 3D floor keeps the survey list in the [M] floorplan
         toggle.click()
-    page.get_by_test_id("action-A01").click()
+    survey(page, "A01")
     page.get_by_test_id("evidence-E01").wait_for(state="attached")
 
 
@@ -38,7 +50,7 @@ def test_two_hundred_percent_zoom_keeps_everything_usable(page):
     page.set_viewport_size({"width": 683, "height": 384})  # 1366x768 at 200%
     start_and_open_scene(page)
     assert no_horizontal_scroll(page)
-    page.get_by_test_id("action-A02").click()
+    survey(page, "A02")
     page.get_by_test_id("evidence-E02").wait_for(state="attached")
 
 
@@ -58,14 +70,28 @@ def test_core_path_with_the_keyboard_only(page):
     tab_to("prologue-skip")
     page.keyboard.press("Enter")
     page.get_by_test_id("dossier-evidence").wait_for()
-    if page.get_by_test_id("open-floorplan").count():
+    world = page.get_by_test_id("open-floorplan").count() > 0
+    if world:
+        # Back in the 3D view (nothing focused) Tab opens the dossier; Esc lands on the HUD.
+        page.evaluate("document.activeElement?.blur()")
+        page.keyboard.press("Tab")
+        page.locator("#dossier").wait_for()
+        page.keyboard.press("Escape")
+        page.locator("#dossier").wait_for(state="hidden")
         tab_to("open-floorplan")
         page.keyboard.press("Enter")
     page.get_by_test_id("action-A01").wait_for()
     for action, evidence in (("A01", "E01"), ("A02", "E02")):
         tab_to(f"action-{action}")
         page.keyboard.press("Enter")
+        if world:
+            page.get_by_test_id("inspect-overlay").wait_for()
+            tab_to("inspect-complete")
+            page.keyboard.press("Enter")
         page.get_by_test_id(f"evidence-{evidence}").wait_for(state="attached")
+        if world:
+            page.keyboard.press("Escape")
+            page.get_by_test_id("inspect-overlay").wait_for(state="detached")
     tab_to("dossier-evidence")
     page.keyboard.press("Enter")
     tab_to("dossier-suspects")

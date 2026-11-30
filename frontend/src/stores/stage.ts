@@ -77,7 +77,9 @@ export const useStageStore = defineStore('stage', () => {
   const region = ref<RegionId>('S01')
   const target = ref<string | null>(null)
   const openDoors = ref<string[]>([])
-  const inspect = ref<{ actionId: string; review: boolean } | null>(null)
+  // `fromWorld`: opened by using the prop in 3D (the camera pushes in); from the survey list
+  // the player may be anywhere, so the view stays put.
+  const inspect = ref<{ actionId: string; review: boolean; fromWorld?: boolean } | null>(null)
   const peekEvidenceId = ref<string | null>(null)
   const player = ref({ x: 0, z: 0, yaw: 0 })
   const teleportTo = ref<{ sceneId: string; n: number } | null>(null)
