@@ -3,12 +3,11 @@
 from dataclasses import replace
 
 from backend.application.case import validate_case
-from backend.domain import rules
+from backend.domain import narration, rules
 from backend.domain.evidence import (
     current_statement,
     fixed_review,
     knowledge_speaker,
-    outcome_text,
     validate_accusation,
 )
 from backend.domain.models import (
@@ -19,6 +18,9 @@ from backend.domain.models import (
     Phase,
 )
 from backend.domain.state_machine import display_state, evading, guard, transition
+
+# How the terminal tells the player to stop an interrogation.
+LEAVE = "back 结束审讯"
 
 
 class Game:
@@ -112,26 +114,17 @@ class Game:
             view["truth"] = case.truth.explanation
         return view
 
-    def _commit(self, candidate: GameState) -> bool:
-        if candidate == self._state:
-            return False
-        self._state = replace(candidate, version=self._state.version + 1)
-        return True
-
-    def _active_name(self) -> str:
-        npc_id = self._state.active_npc_id
-        return next(c.name for c in self._case.characters if c.id == npc_id)
+    def _commit(self, candidate: GameState) -> None:
+        if candidate != self._state:
+            self._state = replace(candidate, version=self._state.version + 1)
 
     def inspect(self, action_id: str) -> str:
-        before = self._state.evidence_ids
-        changed = self._commit(rules.investigate(self._case, self._state, action_id))
-        if not changed:
-            return "这里已经调查过，证据仍在背包中。"
-        gained = self._state.evidence_ids - before
-        if not gained:
-            return "调查已完成，该证据已经在背包中，没有重复发放。"
-        evidence = next(e for e in self._case.evidence if e.id in gained)
-        return f"获得 {evidence.id} · {evidence.title}\n{evidence.content}"
+        before = self._state
+        self._commit(rules.investigate(self._case, before, action_id))
+        result = narration.investigation(self._case, before, self._state, action_id)
+        if result.gained is None:
+            return result.summary
+        return f"{result.summary}\n{result.gained.content}"
 
     def talk(self, npc_id: str) -> str:
         guard(self._state, "talk")
@@ -152,41 +145,27 @@ class Game:
         before = self._state
         npc_id = before.active_npc_id
         self._commit(rules.ask_topic(self._case, before, npc_id, topic_id))
-        topic = next(t for t in self._case.interrogation.topics if t.id == topic_id)
-        code = rules.topic_outcome(self._case, before, topic.knowledge_id)
-        if code == "TESTIMONY_RECORDED":
+        result = narration.topic(self._case, before, self._state, topic_id, LEAVE)
+        if result.code == "TESTIMONY_RECORDED":
+            # The terminal shows the testimony id: `contradict` needs it.
+            topic = next(t for t in self._case.interrogation.topics if t.id == topic_id)
             return f"证词已记录（未经核验），编号 {topic.knowledge_id}。\n{topic.reply}"
-        return self._say(code, before, "", topic.reply)
+        return f"{result.summary}\n{result.reply}"
 
     def present(self, npc_id: str, evidence_id: str) -> str:
         before = self._state
         self._commit(rules.present(self._case, before, npc_id, evidence_id))
-        code = rules.present_outcome(self._case, before, self._state, npc_id, evidence_id)
-        label = f"这份材料和{self._active_name()}现在的说法无关。"
-        return self._say(code, before, label, current_statement(self._case, self._state, npc_id))
+        result = narration.presentation(self._case, before, self._state, npc_id, evidence_id, LEAVE)
+        return f"{result.summary}\n{result.reply}"
 
     def contradict(self, knowledge_id: str, evidence_id: str) -> str:
         before = self._state
         npc_id = before.active_npc_id
         self._commit(rules.contradict(self._case, before, npc_id, knowledge_id, evidence_id))
-        match = rules.find_contradiction(self._case, npc_id, knowledge_id, evidence_id)
-        code = rules.contradiction_outcome(self._case, before, self._state, match is not None)
-        if match is None:
-            return self._say(code, before, "这两项之间看不出矛盾。", "")
-        return self._say(code, before, f"矛盾成立：{match.explanation}", match.reply)
-
-    def _say(self, code: str, before: GameState, label: str, reply: str) -> str:
-        _, summary, reply = outcome_text(
-            self._case,
-            code,
-            before,
-            self._state,
-            label,
-            reply,
-            self._active_name(),
-            leave="back 结束审讯",
+        result = narration.contradiction(
+            self._case, before, self._state, npc_id, knowledge_id, evidence_id, LEAVE
         )
-        return f"{summary}\n{reply}"
+        return f"{result.summary}\n{result.reply}"
 
     def back(self) -> None:
         self._commit(transition(self._state, "back"))

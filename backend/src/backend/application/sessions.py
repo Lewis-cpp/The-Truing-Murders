@@ -24,8 +24,8 @@ from backend.application.generation import (
     run_generation_task,
     usage_of,
 )
-from backend.domain import rules
-from backend.domain.evidence import current_statement, outcome_text
+from backend.domain import narration, rules
+from backend.domain.evidence import current_statement
 from backend.domain.models import (
     Accusation,
     AccusationDraft,
@@ -120,11 +120,6 @@ class VisitorAccess:
 
 def _rejection(error: GameError) -> ApiProblem:
     return ApiProblem(error.code, str(error))
-
-
-def _public(code: str) -> str:
-    """EVASION_STARTED is an internal refinement; clients only ever see NPC_EVADING."""
-    return "NPC_EVADING" if code == "EVASION_STARTED" else code
 
 
 # Commands that may start a generation: they clean expired placeholders first and
@@ -782,22 +777,15 @@ class GameService:
 
             def data(before: SavedGame, done: SavedGame, _template) -> dict:
                 gained = sorted(done.state.evidence_ids - before.state.evidence_ids)
-                if action_id in before.state.completed_actions:
-                    reason, summary = "ALREADY_COMPLETED", "这里已经调查过，证据仍在背包中。"
-                elif gained:
-                    evidence = next(e for e in case.evidence if e.id == gained[0])
-                    reason, summary = "PROGRESS_UPDATED", f"获得 {evidence.id} · {evidence.title}"
-                else:
-                    reason = "NO_NEW_INFORMATION"
-                    summary = "调查已完成，该证据已经在背包中，没有重复发放。"
+                result = narration.investigation(case, before.state, done.state, action_id)
                 before_open = set(open_scenes(case, before.state))
                 after_open = set(open_scenes(case, done.state))
                 return {
                     "scene_id": scene_id,
                     "action_id": action_id,
                     "outcome": {
-                        "reason_code": reason,
-                        "summary": summary,
+                        "reason_code": result.code,
+                        "summary": result.summary,
                         "new_evidence": [views.evidence_view(case, done, e) for e in gained],
                         "updated_evidence": [],
                         "disclosed_information": [],
@@ -995,17 +983,14 @@ class GameService:
                 return self._reject(repository, request, problem)
 
     @staticmethod
-    def _interrogation_data(
-        case: Case, done: SavedGame, before: SavedGame, code: str, label: str, reply: str
-    ):
-        reason, summary, reply = outcome_text(
-            case, code, before.state, done.state, label, reply, _npc_name(case, done)
-        )
+    def _interrogation_outcome(
+        case: Case, done: SavedGame, before: SavedGame, result: narration.Narration
+    ) -> dict:
         disclosed = sorted(done.state.disclosed_knowledge - before.state.disclosed_knowledge)
         active = done.state.active_npc_id
-        return reply, {
-            "reason_code": _public(reason),
-            "summary": summary,
+        return {
+            "reason_code": result.code,
+            "summary": result.summary,
             "new_evidence": [],
             "updated_evidence": [],
             "disclosed_information": [views.known_information(case, done, k) for k in disclosed],
@@ -1022,14 +1007,12 @@ class GameService:
             after = rules.ask_topic(case, saved.state, npc_id, topic_id)
 
             def data(before: SavedGame, done: SavedGame, _template) -> dict:
-                topic = next(t for t in case.interrogation.topics if t.id == topic_id)
-                code = rules.topic_outcome(case, before.state, topic.knowledge_id)
-                reply, result = self._interrogation_data(case, done, before, code, "", topic.reply)
+                result = narration.topic(case, before.state, done.state, topic_id)
                 return {
                     "npc_id": npc_id,
                     "topic_id": topic_id,
-                    "fixed_reply": reply,
-                    "outcome": result,
+                    "fixed_reply": result.reply,
+                    "outcome": self._interrogation_outcome(case, done, before, result),
                 }
 
             return Decision(
@@ -1051,16 +1034,12 @@ class GameService:
             after = rules.present(case, saved.state, npc_id, evidence_id)
 
             def data(before: SavedGame, done: SavedGame, _template) -> dict:
-                code = rules.present_outcome(case, before.state, done.state, npc_id, evidence_id)
-                label = f"这份材料和{_npc_name(case, done)}现在的说法无关。"
-                reply, result = self._interrogation_data(
-                    case, done, before, code, label, current_statement(case, done.state, npc_id)
-                )
+                result = narration.presentation(case, before.state, done.state, npc_id, evidence_id)
                 return {
                     "npc_id": npc_id,
                     "evidence_id": evidence_id,
-                    "fixed_reply": reply,
-                    "outcome": result,
+                    "fixed_reply": result.reply,
+                    "outcome": self._interrogation_outcome(case, done, before, result),
                 }
 
             def conversation(
@@ -1111,20 +1090,15 @@ class GameService:
             after = rules.contradict(case, saved.state, npc_id, knowledge_id, evidence_id)
 
             def data(before: SavedGame, done: SavedGame, _template) -> dict:
-                match = rules.find_contradiction(case, npc_id, knowledge_id, evidence_id)
-                code = rules.contradiction_outcome(
-                    case, before.state, done.state, match is not None
-                )
-                label = f"矛盾成立：{match.explanation}" if match else "这两项之间看不出矛盾。"
-                reply, result = self._interrogation_data(
-                    case, done, before, code, label, match.reply if match else ""
+                result = narration.contradiction(
+                    case, before.state, done.state, npc_id, knowledge_id, evidence_id
                 )
                 return {
                     "npc_id": npc_id,
                     "knowledge_id": knowledge_id,
                     "evidence_id": evidence_id,
-                    "fixed_reply": reply,
-                    "outcome": result,
+                    "fixed_reply": result.reply,
+                    "outcome": self._interrogation_outcome(case, done, before, result),
                 }
 
             return Decision(
@@ -1245,11 +1219,6 @@ class GameService:
             )
 
         return self._execute(visitor_id, session_id, command, "FINISH_REVIEW", handler)
-
-
-def _npc_name(case: Case, saved: SavedGame) -> str:
-    npc_id = saved.state.active_npc_id
-    return next((c.name for c in case.characters if c.id == npc_id), npc_id or "")
 
 
 def _generation_task(
