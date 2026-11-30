@@ -123,28 +123,60 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def budget_payload(config: GenerationConfig | None) -> dict:
-    """The frozen per-game budget written at game start; spec defaults when unknown."""
-    c = config or GenerationConfig(
-        enabled_npcs=frozenset(),
-        timeout_seconds=30.0,
-        max_input_tokens=4000,
-        max_output_tokens=400,
-        call_limit=60,
-        token_limit=200000,
-    )
-    return {
-        "session_call_limit": c.call_limit,
-        "session_token_limit": c.token_limit,
-        "max_input_tokens": c.max_input_tokens,
-        "max_output_tokens": c.max_output_tokens,
-        "timeout_seconds": c.timeout_seconds,
-    }
+@dataclass(frozen=True)
+class SessionBudget:
+    """The per-game model budget, frozen into game_session.llm_budget_json at game start.
 
+    Every limit check reads this, never the live settings, so a running game keeps the terms
+    it started with. The defaults (the spec's, equal to Settings' defaults) fill saves
+    written without a budget."""
 
-def budget_of(db: Session, row: GameSession) -> dict:
-    budget = row.llm_budget_json or {}
-    return budget if isinstance(budget, dict) else {}
+    call_limit: int = 60
+    token_limit: int = 200000
+    max_input_tokens: int = 4000
+    max_output_tokens: int = 400
+    timeout_seconds: float = 30.0
+
+    @classmethod
+    def of(cls, row: GameSession) -> "SessionBudget":
+        stored = row.llm_budget_json if isinstance(row.llm_budget_json, dict) else {}
+        default = cls()
+        return cls(
+            call_limit=int(stored.get("session_call_limit", default.call_limit)),
+            token_limit=int(stored.get("session_token_limit", default.token_limit)),
+            max_input_tokens=int(stored.get("max_input_tokens", default.max_input_tokens)),
+            max_output_tokens=int(stored.get("max_output_tokens", default.max_output_tokens)),
+            timeout_seconds=float(stored.get("timeout_seconds", default.timeout_seconds)),
+        )
+
+    @classmethod
+    def from_config(cls, config: GenerationConfig | None) -> "SessionBudget":
+        if config is None:
+            return cls()
+        return cls(
+            call_limit=config.call_limit,
+            token_limit=config.token_limit,
+            max_input_tokens=config.max_input_tokens,
+            max_output_tokens=config.max_output_tokens,
+            timeout_seconds=config.timeout_seconds,
+        )
+
+    def to_json(self) -> dict:
+        return {
+            "session_call_limit": self.call_limit,
+            "session_token_limit": self.token_limit,
+            "max_input_tokens": self.max_input_tokens,
+            "max_output_tokens": self.max_output_tokens,
+            "timeout_seconds": self.timeout_seconds,
+        }
+
+    def admits(self, usage: tuple[int, int], reserve: int = 0) -> bool:
+        """Whether one more call fits: (calls, tokens) from usage_of, plus the tokens it reserves.
+        With no reservation a spent token budget refuses the call, as before any estimate."""
+        calls, tokens = usage
+        if reserve:
+            return calls < self.call_limit and tokens + reserve <= self.token_limit
+        return calls < self.call_limit and tokens < self.token_limit
 
 
 def usage_of(db: Session, session_id: uuid.UUID) -> tuple[int, int]:
@@ -266,7 +298,7 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
             ConversationMessage.sequence_no == 1,
         )
     )
-    budget = budget_of(db, row)
+    budget = SessionBudget.of(row)
     # The stored summary is used only when it re-derives exactly from the current
     # messages; otherwise it is rebuilt now and cached during the reserve step.
     summary = None
@@ -294,8 +326,7 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
         player_message or "",
         conversation.fixed_reply,
         ContextBudget(
-            max_input_tokens=int(budget.get("max_input_tokens", 4000)),
-            max_output_tokens=int(budget.get("max_output_tokens", 400)),
+            max_input_tokens=budget.max_input_tokens, max_output_tokens=budget.max_output_tokens
         ),
         memory_epoch=memory_epoch,
         summary=summary,
@@ -308,7 +339,7 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
         digest=context.context_digest,
         refs=context.included_refs,
         estimated_input_tokens=context.estimated_input_tokens,
-        max_output_tokens=int(budget.get("max_output_tokens", 400)),
+        max_output_tokens=budget.max_output_tokens,
         deadline_at=conversation.generation_deadline_at or _utcnow(),
         memory_epoch=memory_epoch,
         summary_write=summary_write,
@@ -397,12 +428,8 @@ def _reserve(
         ):
             _stale_round(db, conversation, now)
             return None
-        budget = budget_of(db, row)
-        calls, tokens = usage_of(db, row.session_id)
         reserved = plan.estimated_input_tokens + plan.max_output_tokens
-        if calls >= int(budget.get("session_call_limit", 60)) or tokens + reserved > int(
-            budget.get("session_token_limit", 200000)
-        ):
+        if not SessionBudget.of(row).admits(usage_of(db, row.session_id), reserved):
             _fallback_round(db, conversation, "GENERATION_BUDGET_EXHAUSTED", None, now)
             return None
         highest = db.scalar(

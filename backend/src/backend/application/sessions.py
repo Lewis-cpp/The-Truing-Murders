@@ -19,7 +19,7 @@ from backend.application.catalog import CaseCatalog, is_supported
 from backend.application.errors import ApiProblem
 from backend.application.generation import (
     GenerationRuntime,
-    budget_payload,
+    SessionBudget,
     can_retry_reply,
     run_generation_task,
     usage_of,
@@ -147,13 +147,7 @@ class GameService:
     @staticmethod
     def _generation_available(db, row) -> bool:
         """Whether the frozen session budget still admits another model call."""
-        budget = row.llm_budget_json or {}
-        if not isinstance(budget, dict):
-            return True
-        calls, tokens = usage_of(db, row.session_id)
-        return calls < int(budget.get("session_call_limit", 60)) and tokens < int(
-            budget.get("session_token_limit", 200000)
-        )
+        return SessionBudget.of(row).admits(usage_of(db, row.session_id))
 
     def _submit_task(self, response: CommandResponse) -> CommandResponse:
         if response.task is not None:
@@ -256,17 +250,23 @@ class GameService:
                 ),
             }
 
-    def closed_view(self, visitor_id: uuid.UUID, session_id: uuid.UUID, review: bool) -> dict:
+    def _resource(self, visitor_id: uuid.UUID, session_id: uuid.UUID, project) -> dict:
+        """One read-only projection of an owned save, in the shared response envelope."""
         with self._read() as db:
             _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
-            if saved.state.verdict is None:
-                raise ApiProblem("REVIEW_NOT_AVAILABLE", "正式结案后才能查看判定与复盘。")
-            data = views.review_view(case, saved) if review else views.accusation_view(saved)
             return {
                 "session_id": str(session_id),
                 "state_version": saved.state.version,
-                "data": data,
+                "data": project(case, saved),
             }
+
+    def closed_view(self, visitor_id: uuid.UUID, session_id: uuid.UUID, review: bool) -> dict:
+        def project(case: Case, saved: SavedGame) -> dict:
+            if saved.state.verdict is None:
+                raise ApiProblem("REVIEW_NOT_AVAILABLE", "正式结案后才能查看判定与复盘。")
+            return views.review_view(case, saved) if review else views.accusation_view(saved)
+
+        return self._resource(visitor_id, session_id, project)
 
     def request_record(self, visitor_id: uuid.UUID, request_id: uuid.UUID) -> dict:
         with self._read() as db:
@@ -289,123 +289,77 @@ class GameService:
     # Read-only game resources; every GET is projection-only and never writes.
 
     def scene_views(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
+        def project(case: Case, saved: SavedGame) -> dict:
             open_ids = set(open_scenes(case, saved.state))
             return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": {
-                    "items": [
-                        views.scene_view(case, saved, scene)
-                        for scene in case.scenes
-                        if scene.id in open_ids
-                    ]
-                },
+                "items": [
+                    views.scene_view(case, saved, scene)
+                    for scene in case.scenes
+                    if scene.id in open_ids
+                ]
             }
+
+        return self._resource(visitor_id, session_id, project)
 
     def scene_detail(self, visitor_id: uuid.UUID, session_id: uuid.UUID, scene_id: str) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
-            scene = next((s for s in case.scenes if s.id == scene_id), None)
-            if scene is None or scene.id not in set(open_scenes(case, saved.state)):
-                raise ApiProblem("SCENE_NOT_FOUND", "场景不存在或尚未开放。")
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": views.scene_view(case, saved, scene),
-            }
+        def project(case: Case, saved: SavedGame) -> dict:
+            return views.scene_view(case, saved, _open_scene(case, saved.state, scene_id))
+
+        return self._resource(visitor_id, session_id, project)
 
     def evidence_views(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
+        def project(case: Case, saved: SavedGame) -> dict:
+            held = saved.state.evidence_ids
             return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": {
-                    "items": [
-                        views.evidence_view(case, saved, e.id)
-                        for e in case.evidence
-                        if e.id in saved.state.evidence_ids
-                    ]
-                },
+                "items": [
+                    views.evidence_view(case, saved, e.id) for e in case.evidence if e.id in held
+                ]
             }
+
+        return self._resource(visitor_id, session_id, project)
 
     def evidence_detail(
         self, visitor_id: uuid.UUID, session_id: uuid.UUID, evidence_id: str
     ) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
+        def project(case: Case, saved: SavedGame) -> dict:
             if evidence_id not in saved.state.evidence_ids:
                 raise ApiProblem("EVIDENCE_NOT_FOUND", "没有找到该证据。")
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": views.evidence_view(case, saved, evidence_id),
-            }
+            return views.evidence_view(case, saved, evidence_id)
+
+        return self._resource(visitor_id, session_id, project)
 
     def npc_views(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
+        def project(case: Case, saved: SavedGame) -> dict:
             return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": {
-                    "items": [
-                        views.npc_view(case, saved, c.id)
-                        for c in case.characters
-                        if c.interrogatable
-                    ]
-                },
+                "items": [
+                    views.npc_view(case, saved, c.id) for c in case.characters if c.interrogatable
+                ]
             }
 
+        return self._resource(visitor_id, session_id, project)
+
     def npc_detail(self, visitor_id: uuid.UUID, session_id: uuid.UUID, npc_id: str) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
+        def project(case: Case, saved: SavedGame) -> dict:
             # The read model only knows the interrogatable people; anyone else is hidden.
             if npc_id not in {c.id for c in case.characters if c.interrogatable}:
                 raise ApiProblem("NPC_NOT_FOUND", "找不到该角色。")
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": views.npc_view(case, saved, npc_id),
-            }
+            return views.npc_view(case, saved, npc_id)
+
+        return self._resource(visitor_id, session_id, project)
 
     def relationship_graph(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": views.relationship_graph(case, saved),
-            }
+        return self._resource(visitor_id, session_id, views.relationship_graph)
 
     def timeline_view(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": views.timeline_view(case, saved),
-            }
+        return self._resource(visitor_id, session_id, views.timeline_view)
 
     def accusation_options_view(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            _, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": views.accusation_options(case),
-            }
+        return self._resource(
+            visitor_id, session_id, lambda case, _saved: views.accusation_options(case)
+        )
 
     def accusation_draft_view(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            _, _, _, _, saved = self._load_owned(db, visitor_id, session_id)
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": views.draft_view(saved),
-            }
+        return self._resource(visitor_id, session_id, lambda _case, saved: views.draft_view(saved))
 
     def conversation_page(
         self,
@@ -582,7 +536,7 @@ class GameService:
                 case,
                 request,
                 now,
-                llm_budget=budget_payload(runtime.config if runtime else None),
+                llm_budget=SessionBudget.from_config(runtime.config if runtime else None).to_json(),
             )
             saved = repository.load(row, case)
             empty = replace(saved, state=replace(saved.state, version=0))
@@ -602,6 +556,20 @@ class GameService:
         return CommandResponse(request.http_status, result, location, task)
 
     # Generic command execution
+
+    def _require_writable(self, db: Session, visitor_id: uuid.UUID, row, command: Command) -> None:
+        """Only the visitor's current save, at the version the client last saw, takes writes."""
+        if not self._is_current(db, visitor_id, row.session_id):
+            raise ApiProblem("SESSION_NOT_CURRENT", "这是已被替换的旧局，只能查看。")
+        if row.state_version != command.expected_version:
+            raise ApiProblem(
+                "STATE_VERSION_CONFLICT",
+                "游戏进度已更新，请刷新后重试。",
+                {
+                    "expected_state_version": command.expected_version,
+                    "current_state_version": row.state_version,
+                },
+            )
 
     def _execute(
         self,
@@ -628,17 +596,7 @@ class GameService:
                 return replay
             request = self._new_request(visitor_id, command, command_type, session_id, now)
             try:
-                if not self._is_current(db, visitor_id, session_id):
-                    raise ApiProblem("SESSION_NOT_CURRENT", "这是已被替换的旧局，只能查看。")
-                if row.state_version != command.expected_version:
-                    raise ApiProblem(
-                        "STATE_VERSION_CONFLICT",
-                        "游戏进度已更新，请刷新后重试。",
-                        {
-                            "expected_state_version": command.expected_version,
-                            "current_state_version": row.state_version,
-                        },
-                    )
+                self._require_writable(db, visitor_id, row, command)
                 if command_type in GENERATION_ACCEPTING:
                     repository.expire_pending(session_id, now)
                     pending = repository.pending_round(session_id)
@@ -690,14 +648,12 @@ class GameService:
                 mode = runtime.mode_for(decision.generation_npc) if runtime else "DISABLED"
                 fallback_reason = "GENERATION_DISABLED"
                 pending_deadline = None
-                if mode == "READY" and runtime is not None:
-                    calls, tokens = usage_of(db, row.session_id)
-                    config = runtime.config
-                    if calls >= config.call_limit or tokens >= config.token_limit:
-                        mode = "DISABLED"
-                        fallback_reason = "GENERATION_BUDGET_EXHAUSTED"
+                if mode == "READY":
+                    budget = SessionBudget.of(row)
+                    if budget.admits(usage_of(db, row.session_id)):
+                        pending_deadline = now + timedelta(seconds=budget.timeout_seconds)
                     else:
-                        pending_deadline = now + timedelta(seconds=config.timeout_seconds)
+                        fallback_reason = "GENERATION_BUDGET_EXHAUSTED"
                 conversation_input = decision.conversation(case, request, after, data)
                 conversation = repository.add_conversation(
                     row,
@@ -768,9 +724,7 @@ class GameService:
 
     def investigate(self, visitor_id, session_id, command: Command, scene_id: str, action_id: str):
         def handler(case: Case, saved: SavedGame, _request) -> Decision:
-            scene = next((s for s in case.scenes if s.id == scene_id), None)
-            if scene is None or scene.id not in set(open_scenes(case, saved.state)):
-                raise ApiProblem("SCENE_NOT_FOUND", "场景不存在或尚未开放。")
+            scene = _open_scene(case, saved.state, scene_id)
             if next((a for a in scene.actions if a.id == action_id), None) is None:
                 raise ApiProblem("INVALID_ACTION_REFERENCE", "该调查点不属于这个场景。")
             after = rules.investigate(case, saved.state, action_id)
@@ -833,14 +787,19 @@ class GameService:
         return self._execute(visitor_id, session_id, command, "SET_INTERROGATION", handler)
 
     def end_interrogation(self, visitor_id, session_id, command: Command):
+        return self._back(visitor_id, session_id, command, "END_INTERROGATION", Phase.ACCUSATION)
+
+    def _back(self, visitor_id, session_id, command: Command, command_type: str, other: Phase):
+        """Back to investigation; idempotent there, refused from the other `back` phase."""
+
         def handler(case: Case, saved: SavedGame, _request) -> Decision:
             state = saved.state
-            if state.phase == Phase.ACCUSATION:
+            if state.phase == other:
                 raise GameError(f"当前阶段 {state.phase.value} 不能执行此操作。")
             after = state if state.phase in views.INVESTIGATING else transition(state, "back")
-            return Decision(after, "END_INTERROGATION", self._summary, 200)
+            return Decision(after, command_type, self._summary, 200)
 
-        return self._execute(visitor_id, session_id, command, "END_INTERROGATION", handler)
+        return self._execute(visitor_id, session_id, command, command_type, handler)
 
     def chat(self, visitor_id, session_id, command: Command, npc_id: str, message: str):
         def handler(case: Case, saved: SavedGame, request: ActionRequest) -> Decision:
@@ -898,17 +857,7 @@ class GameService:
                 return replay
             request = self._new_request(visitor_id, command, "REPLY_RETRY", session_id, now)
             try:
-                if not self._is_current(db, visitor_id, session_id):
-                    raise ApiProblem("SESSION_NOT_CURRENT", "这是已被替换的旧局，只能查看。")
-                if row.state_version != command.expected_version:
-                    raise ApiProblem(
-                        "STATE_VERSION_CONFLICT",
-                        "游戏进度已更新，请刷新后重试。",
-                        {
-                            "expected_state_version": command.expected_version,
-                            "current_state_version": row.state_version,
-                        },
-                    )
+                self._require_writable(db, visitor_id, row, command)
                 found = repository.find_conversation(session_id, conversation_id)
                 if found is None:
                     raise ApiProblem("CONVERSATION_NOT_FOUND", "没有找到该对话轮次。")
@@ -938,11 +887,10 @@ class GameService:
                         "上一条回复还在生成中，等它完成或失效后再继续。",
                         {"conversation_id": str(pending.conversation_id)} if pending else None,
                     )
-                config = runtime.config if runtime else None
-                if config is None or runtime.gateway is None:
+                if runtime is None or runtime.gateway is None:
                     raise ApiProblem("REPLY_RETRY_NOT_ALLOWED", "当前没有可用的生成通道。")
-                calls, tokens = usage_of(db, session_id)
-                if calls >= config.call_limit or tokens >= config.token_limit:
+                budget = SessionBudget.of(row)
+                if not budget.admits(usage_of(db, session_id)):
                     raise ApiProblem(
                         "GENERATION_BUDGET_EXHAUSTED",
                         "本局的生成额度已用完，只能使用固定回复。",
@@ -950,7 +898,7 @@ class GameService:
                     )
                 conversation.generation_status = "PREPARING"
                 conversation.generation_deadline_at = now + timedelta(
-                    seconds=config.timeout_seconds
+                    seconds=budget.timeout_seconds
                 )
                 conversation.fallback_reason = None
                 conversation.completed_at = None
@@ -1117,18 +1065,7 @@ class GameService:
 
     def save_draft(self, visitor_id, session_id, command: Command, content: dict):
         def handler(case: Case, saved: SavedGame, _request) -> Decision:
-            draft = AccusationDraft(
-                culprit=content["suspect_character_id"],
-                weapon=content["weapon_option_id"],
-                motive=content["motive_option_id"],
-                steps=tuple(content["ordered_process_step_ids"]),
-                cited_evidence_ids=tuple(content["cited_evidence_ids"]),
-                evidence_links=tuple(
-                    StepEvidenceLink(step_id=link["step_id"], evidence_id=link["evidence_id"])
-                    for link in content["step_evidence_links"]
-                ),
-                explanation=content["explanation"],
-            )
+            draft = AccusationDraft(**_accusation_fields(content))
             after = rules.save_draft(case, saved.state, draft)
             return Decision(
                 after,
@@ -1155,14 +1092,7 @@ class GameService:
         return self._execute(visitor_id, session_id, command, "OPEN_ACCUSATION", handler)
 
     def cancel_accusation(self, visitor_id, session_id, command: Command):
-        def handler(case: Case, saved: SavedGame, _request) -> Decision:
-            state = saved.state
-            if state.phase == Phase.INTERROGATION:
-                raise GameError(f"当前阶段 {state.phase.value} 不能执行此操作。")
-            after = state if state.phase in views.INVESTIGATING else transition(state, "back")
-            return Decision(after, "CANCEL_ACCUSATION", self._summary, 200)
-
-        return self._execute(visitor_id, session_id, command, "CANCEL_ACCUSATION", handler)
+        return self._back(visitor_id, session_id, command, "CANCEL_ACCUSATION", Phase.INTERROGATION)
 
     def submit_accusation(
         self, visitor_id, session_id, command: Command, content: dict, confirm: bool
@@ -1183,18 +1113,7 @@ class GameService:
                 raise ApiProblem(
                     "ACCUSATION_INCOMPLETE", "正式指控必须填写凶手、凶器、动机和至少一个过程步骤。"
                 )
-            accusation = Accusation(
-                culprit=content["suspect_character_id"],
-                weapon=content["weapon_option_id"],
-                motive=content["motive_option_id"],
-                steps=tuple(content["ordered_process_step_ids"]),
-                cited_evidence_ids=tuple(content["cited_evidence_ids"]),
-                evidence_links=tuple(
-                    StepEvidenceLink(step_id=link["step_id"], evidence_id=link["evidence_id"])
-                    for link in content["step_evidence_links"]
-                ),
-                explanation=content["explanation"],
-            )
+            accusation = Accusation(**_accusation_fields(content))
             after = rules.judge(case, saved.state, accusation)
             return Decision(
                 after,
@@ -1219,6 +1138,29 @@ class GameService:
             )
 
         return self._execute(visitor_id, session_id, command, "FINISH_REVIEW", handler)
+
+
+def _open_scene(case: Case, state: GameState, scene_id: str):
+    scene = next((s for s in case.scenes if s.id == scene_id), None)
+    if scene is None or scene.id not in set(open_scenes(case, state)):
+        raise ApiProblem("SCENE_NOT_FOUND", "场景不存在或尚未开放。")
+    return scene
+
+
+def _accusation_fields(content: dict) -> dict:
+    """The API's accusation content (requests.AccusationContent) as domain field values."""
+    return {
+        "culprit": content["suspect_character_id"],
+        "weapon": content["weapon_option_id"],
+        "motive": content["motive_option_id"],
+        "steps": tuple(content["ordered_process_step_ids"]),
+        "cited_evidence_ids": tuple(content["cited_evidence_ids"]),
+        "evidence_links": tuple(
+            StepEvidenceLink(step_id=link["step_id"], evidence_id=link["evidence_id"])
+            for link in content["step_evidence_links"]
+        ),
+        "explanation": content["explanation"],
+    }
 
 
 def _generation_task(

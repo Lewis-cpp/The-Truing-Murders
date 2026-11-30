@@ -8,6 +8,9 @@ import ast
 import tomllib
 from pathlib import Path
 
+from backend.application.generation import SessionBudget
+from backend.config import Settings
+
 BACKEND = Path(__file__).resolve().parents[1]
 PACKAGE = BACKEND / "src/backend"
 
@@ -34,3 +37,15 @@ def test_packaged_resources_keep_their_checkout_paths():
             ):
                 referenced.add(f"assets/{node.args[0].value}")
     assert referenced <= set(mapping), referenced - set(mapping)
+
+
+def test_session_budget_defaults_match_settings_defaults():
+    """Saves without a frozen budget fall back to SessionBudget's defaults; they must be the
+    same numbers a fresh game would freeze from default Settings."""
+    fields = Settings.model_fields
+    default = SessionBudget()
+    assert default.call_limit == fields["llm_session_call_limit"].default
+    assert default.token_limit == fields["llm_session_token_limit"].default
+    assert default.max_input_tokens == fields["llm_max_input_tokens"].default
+    assert default.max_output_tokens == fields["llm_max_output_tokens"].default
+    assert default.timeout_seconds == fields["llm_timeout_seconds"].default
