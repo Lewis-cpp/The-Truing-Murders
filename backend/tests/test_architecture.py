@@ -141,3 +141,27 @@ def test_settings_are_read_only_at_composition_roots():
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and ast.unparse(node.func) == "Settings":
                 assert name in COMPOSITION_ROOTS, f"{path.relative_to(BACKEND)}:{node.lineno}"
+
+
+def test_broad_exception_handlers_log_or_reraise():
+    """Catch-alls keep a worker or the gateway alive, but a failure nobody can see is a
+    bug nobody can fix: every `except Exception` logs or raises."""
+    violations = []
+    for _, path, tree in _modules():
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ExceptHandler) or node.type is None:
+                continue
+            if ast.unparse(node.type) not in {"Exception", "BaseException"}:
+                continue
+            body = ast.Module(body=node.body, type_ignores=[])
+            handled = any(
+                isinstance(inner, ast.Raise)
+                or (
+                    isinstance(inner, ast.Call)
+                    and ast.unparse(inner.func).startswith(("logger.", "logging."))
+                )
+                for inner in ast.walk(body)
+            )
+            if not handled:
+                violations.append(f"{path.relative_to(BACKEND)}:{node.lineno}")
+    assert not violations, violations

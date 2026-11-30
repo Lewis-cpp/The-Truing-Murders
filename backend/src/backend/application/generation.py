@@ -6,6 +6,7 @@ into game state. Every task step re-checks that the round is still the current
 one before writing (v0.4 spec section 6).
 """
 
+import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -43,6 +44,8 @@ from backend.infrastructure.database.repositories.session_repository import (
     SessionRepository,
 )
 from backend.infrastructure.llm_client import LLMCall
+
+logger = logging.getLogger(__name__)
 
 # Public fallback reasons; internal codes stay on llm_attempt.error_code.
 FALLBACK_REASONS = {
@@ -259,6 +262,7 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
     try:
         summary_row = repository.find_memory_summary(row.session_id, conversation.character_id)
     except Exception:  # noqa: BLE001 - a broken cache must not block generation
+        logger.warning("Memory summary unreadable; rebuilding it", exc_info=True)
         summary_row = None
     if summary_row is not None:
         expected_revision = summary_row.summary_revision
@@ -340,7 +344,8 @@ def run_generation_task(
         )
         _settle(sessions, catalog, conversation_id, attempt_id, plan, result)
     except Exception:  # noqa: BLE001 - a task must never take the process down
-        return
+        # The round stays pending until its deadline, then falls back as interrupted.
+        logger.exception("Generation task failed for conversation %s", conversation_id)
 
 
 def _degrade_without_attempt(sessions: sessionmaker[Session], conversation_id, reason: str) -> None:
@@ -416,7 +421,7 @@ def _reserve(
                     now,
                 )
             except Exception:  # noqa: BLE001 - the summary is a cache, never a requirement
-                pass
+                logger.warning("Memory summary not cached", exc_info=True)
         db.add(attempt)
         db.flush()
         conversation.generation_status = "GENERATING"

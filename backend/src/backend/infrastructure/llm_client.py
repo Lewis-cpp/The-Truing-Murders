@@ -7,6 +7,7 @@ exception messages, and model output carries no write path into game state.
 """
 
 import json
+import logging
 import math
 import time
 from dataclasses import dataclass
@@ -14,6 +15,8 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import httpx2
+
+logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_REPLY_CHARS = 1200
@@ -183,9 +186,10 @@ class LLMGateway:
             return self._result(started, error_code="TIMEOUT", sent=True)
         except httpx2.HTTPError:
             return self._result(started, error_code="UNAVAILABLE", sent=sent)
-        except Exception:
-            # generate must never raise; an unexpected local failure is treated
-            # like an unavailable provider.
+        except Exception as error:  # noqa: BLE001 - generate must never raise
+            # An unexpected local failure is treated like an unavailable provider. Only the
+            # type is logged: messages may echo request details.
+            logger.warning("LLM call failed unexpectedly: %s", type(error).__name__)
             return self._result(started, error_code="UNAVAILABLE", sent=sent)
 
     def _result(self, started: float, **fields) -> GatewayResult:
