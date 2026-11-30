@@ -48,28 +48,31 @@ def test_parallel_sessions_and_people_get_their_own_messages(db, migrated_url, m
             first_client.app, base_url=ORIGIN, headers={"Origin": ORIGIN}
         ) as second_client:
             players = []
-            for client, npc in ((first_client, "NPC01"), (second_client, "NPC03")):
+            # Chinese markers, not session ids: the reply check rejects echoed hex ids with
+            # several Latin letter runs as off-language, which made this test flaky.
+            for client, npc, marker in (
+                (first_client, "NPC01", "甲"),
+                (second_client, "NPC03", "乙"),
+            ):
                 player = Player(client)
                 player.start()
                 player.investigate_all()
                 player.talk(npc)
-                players.append((player, npc))
+                players.append((player, npc, marker))
             ids = []
-            for player, npc in players:
+            for player, npc, marker in players:
                 ids.append(
-                    player.chat(f"来自{player.session_id}给{npc}的问题").json()["data"][
-                        "conversation_id"
-                    ]
+                    player.chat(f"来自玩家{marker}给{npc}的问题").json()["data"]["conversation_id"]
                 )
             dispatcher.shutdown(wait=True)
             assert gateway.peak >= 2
-            for (player, _npc), conversation_id in zip(players, ids, strict=True):
+            for (player, _npc, marker), conversation_id in zip(players, ids, strict=True):
                 done = player.get(f"/conversations/{conversation_id}").json()["data"]
                 assert done["generation_status"] == "COMPLETED"
-                assert player.session_id[:8] in done["messages"][1]["content"]
+                assert f"玩家{marker}" in done["messages"][1]["content"]
             for call in gateway.calls:
                 seen = json.dumps(list(call.messages), ensure_ascii=False)
-                owners = [p.session_id for p, _ in players if p.session_id in seen]
+                owners = [marker for _, _, marker in players if f"玩家{marker}" in seen]
                 assert len(owners) == 1
                 if "给NPC01" in seen:
                     assert (
