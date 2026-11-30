@@ -432,6 +432,9 @@ describe('outdated page', () => {
     await wrapper.get('[data-testid="present-E03"]').trigger('click')
     await flushPromises()
 
+    // Restarting lives in the settings modal since the v3.0 HUD.
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    await flushPromises()
     await wrapper.get('[data-testid="restart-game"]').trigger('click')
     await wrapper.get('[data-testid="confirm-restart"]').trigger('click')
     await flushPromises()

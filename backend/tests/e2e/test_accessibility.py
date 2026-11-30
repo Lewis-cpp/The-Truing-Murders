@@ -19,6 +19,9 @@ def no_horizontal_scroll(page) -> bool:
 def start_and_open_scene(page):
     page.get_by_test_id("start-game").click()
     page.get_by_test_id("prologue-skip").click()
+    toggle = page.get_by_test_id("open-floorplan")
+    if toggle.count():  # the 3D floor keeps the survey list in the [M] floorplan
+        toggle.click()
     page.get_by_test_id("action-A01").click()
     page.get_by_test_id("evidence-E01").wait_for(state="attached")
 
@@ -54,11 +57,17 @@ def test_core_path_with_the_keyboard_only(page):
     page.get_by_test_id("prologue-skip").wait_for()
     tab_to("prologue-skip")
     page.keyboard.press("Enter")
+    page.get_by_test_id("dossier-evidence").wait_for()
+    if page.get_by_test_id("open-floorplan").count():
+        tab_to("open-floorplan")
+        page.keyboard.press("Enter")
     page.get_by_test_id("action-A01").wait_for()
     for action, evidence in (("A01", "E01"), ("A02", "E02")):
         tab_to(f"action-{action}")
         page.keyboard.press("Enter")
         page.get_by_test_id(f"evidence-{evidence}").wait_for(state="attached")
+    tab_to("dossier-evidence")
+    page.keyboard.press("Enter")
     tab_to("dossier-suspects")
     page.keyboard.press("Enter")
     page.get_by_test_id("talk-NPC01").wait_for()

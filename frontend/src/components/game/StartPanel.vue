@@ -8,9 +8,12 @@ const stage = useStageStore()
 </script>
 
 <template>
-  <section class="stage-lobby" aria-label="开始调查">
+  <!-- With WebGL the cover is the live archive room, slowly circled behind the card; a
+       left scrim keeps the text readable over it. Without it the painted cover shows. -->
+  <div v-if="stage.world3d" class="lobby-scrim" aria-hidden="true" />
+  <section class="stage-lobby" :class="{ live: stage.world3d }" aria-label="开始调查">
     <div class="lobby-card tm-panel">
-      <p class="eyebrow">选择案件</p>
+      <p class="eyebrow">{{ stage.world3d ? 'THE TRUING MURDERS · 雨夜现场' : '选择案件' }}</p>
       <ElEmpty v-if="!game.cases.length" description="尚无已发布案件，请先在后端导入案件。" />
       <div v-for="item in game.cases" :key="`${item.case_id}-${item.case_version}`" class="case">
         <h1 class="case-title">{{ item.title }}</h1>
@@ -48,6 +51,25 @@ const stage = useStageStore()
 </template>
 
 <style scoped>
+/* The live 3D room shows through: a dark left-to-right scrim instead of a full card. */
+.lobby-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--tm-ink) 82%, transparent) 0%,
+    transparent 55%
+  );
+}
+.stage-lobby.live {
+  justify-content: center;
+}
+.stage-lobby.live .lobby-card {
+  background: color-mix(in srgb, var(--tm-surface) 90%, transparent);
+  border-left: 3px solid var(--tm-amber);
+}
 /* Dock bottom-left so the cover's lit upper-right archive window stays unobstructed. */
 .stage-lobby {
   flex: 1;

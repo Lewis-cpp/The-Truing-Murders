@@ -14,10 +14,25 @@ CORRECT_LINKS = [
 ]
 
 
+def open_survey(page):
+    """With WebGL the survey list lives in the [M] floorplan; without it, it is always shown."""
+    toggle = page.get_by_test_id("open-floorplan")
+    if toggle.count() and toggle.get_attribute("aria-expanded") != "true":
+        toggle.click()
+    page.get_by_test_id("action-A01").wait_for()
+
+
+def open_dossier_tab(page, tab):
+    """The HUD opens the dossier; its tabs live inside the drawer."""
+    if page.get_by_test_id("dossier-evidence").get_attribute("aria-expanded") != "true":
+        page.get_by_test_id("dossier-evidence").click()
+    page.get_by_test_id(f"dossier-{tab}").click()
+
+
 def start(page):
     page.get_by_test_id("start-game").click()
     page.get_by_test_id("prologue-skip").click()
-    page.get_by_test_id("action-A01").wait_for()
+    open_survey(page)
 
 
 def show_room_of(page, action):
@@ -89,7 +104,7 @@ def test_partial_and_wrong_verdicts(page, culprit, weapon, motive, steps, catego
 def test_two_layer_confession_with_fixed_replies_and_reload(page):
     start(page)
     investigate(page)
-    page.get_by_test_id("dossier-suspects").click()
+    open_dossier_tab(page, "suspects")
     page.get_by_test_id("talk-NPC01").click()
     panel = page.get_by_test_id("interrogation-panel")
     panel.wait_for()
@@ -103,6 +118,6 @@ def test_two_layer_confession_with_fixed_replies_and_reload(page):
     page.get_by_test_id("interrogation-panel").filter(has_text="用镇纸打了陆衡").wait_for()
     assert "出示证据：E08" in page.get_by_test_id("conversation-log").inner_text()
     page.get_by_test_id("leave-interrogation").click()
-    page.get_by_test_id("dossier-board").click()
+    open_dossier_tab(page, "board")
     page.get_by_test_id("timeline-T07").wait_for()
     assert "时间未知" in page.get_by_test_id("timeline-T07").inner_text()

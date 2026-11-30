@@ -48,6 +48,7 @@ watch(
           <ElButton
             v-for="tab in tabs"
             :key="tab.id"
+            :data-testid="tab.id === 'evidence' ? undefined : `dossier-${tab.id}`"
             :type="stage.dossier === tab.id ? 'primary' : undefined"
             :aria-pressed="stage.dossier === tab.id"
             @click="stage.dossier = tab.id"

@@ -43,6 +43,8 @@ const muted = ref(initial.muted)
 const volume = ref(initial.volume)
 const ambientEnabled = ref(initial.ambientEnabled)
 const unlocked = ref(false)
+// The 3D floor scales the rain by how close the player stands to a window.
+let ambientGain = 1
 let ambientEl: HTMLAudioElement | null = null
 
 function saveSettings() {
@@ -69,7 +71,7 @@ function ensureAmbient(): HTMLAudioElement | null {
 function syncAmbient() {
   const el = ensureAmbient()
   if (!el) return
-  el.volume = Math.max(0, Math.min(1, volume.value * 0.35))
+  el.volume = Math.max(0, Math.min(1, volume.value * 0.35 * ambientGain))
   if (unlocked.value && !muted.value && ambientEnabled.value && volume.value > 0) {
     void el.play()?.catch(() => undefined)
   } else {
@@ -103,6 +105,11 @@ function setVolume(next: number) {
   syncAmbient()
 }
 
+function setAmbientGain(next: number) {
+  ambientGain = Math.max(0, Math.min(1.6, next))
+  if (ambientEl) ambientEl.volume = Math.max(0, Math.min(1, volume.value * 0.35 * ambientGain))
+}
+
 function setAmbientEnabled(next: boolean) {
   ambientEnabled.value = next
   saveSettings()
@@ -122,5 +129,6 @@ export function useAudio() {
     setMuted,
     setVolume,
     setAmbientEnabled,
+    setAmbientGain,
   }
 }

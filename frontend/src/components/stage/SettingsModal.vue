@@ -12,6 +12,41 @@ const modal = ref<HTMLElement | null>(null)
 let opener: HTMLElement | null = null
 
 const volumePct = computed(() => Math.round(audio.volume.value * 100))
+const sensitivityPct = computed(() => Math.round(stage.explore.sensitivity * 100))
+const keys = [
+  ['点击画面', '进入第一人称（Esc 释放鼠标）'],
+  ['W A S D / 方向键', '移动，按住 Shift 快步'],
+  ['鼠标 / 左键拖拽', '环顾'],
+  ['E / 单击', '交互'],
+  ['T', '手电筒'],
+  ['Tab', '卷宗（鼠标锁定时）'],
+  ['M', '平面图与快捷传送'],
+  ['1–9', '复看证物'],
+  ['F', '发起指控'],
+]
+const caseInfo = computed(() => {
+  const session = game.view?.session
+  return (
+    game.cases.find(
+      (c) => c.case_id === session?.case_id && c.case_version === session?.case_version,
+    ) ?? game.cases[0]
+  )
+})
+// Restarting asks twice: the first click reveals the real confirm button.
+const restartArmed = ref(false)
+
+function confirmRestart() {
+  const target = caseInfo.value
+  restartArmed.value = false
+  if (!target) return
+  close()
+  void game.restart(target)
+}
+
+function onSensitivityInput(event: Event) {
+  const val = Number((event.target as HTMLInputElement).value)
+  stage.explore.sensitivity = Number.isFinite(val) ? Math.max(0.2, Math.min(3, val / 100)) : 1
+}
 
 function close() {
   stage.settingsOpen = false
@@ -38,6 +73,7 @@ watch(
       await nextTick()
       modal.value?.focus()
     } else {
+      restartArmed.value = false
       window.removeEventListener('keydown', onKeydown)
       opener?.focus()
       opener = null
@@ -107,10 +143,72 @@ onBeforeUnmount(() => {
             }}
           </p>
         </div>
+        <label class="setting-slider">
+          <span>鼠标灵敏度（{{ sensitivityPct }}%）</span>
+          <input
+            data-testid="settings-sensitivity"
+            type="range"
+            min="20"
+            max="300"
+            :value="sensitivityPct"
+            @input="onSensitivityInput"
+          />
+        </label>
+        <fieldset class="setting-quality">
+          <legend>画面档位</legend>
+          <label class="setting-row">
+            <input
+              v-model="stage.explore.quality"
+              data-testid="settings-quality-cinematic"
+              type="radio"
+              value="cinematic"
+            />
+            <span>写实电影（软阴影 + 辉光调色）</span>
+          </label>
+          <label class="setting-row">
+            <input
+              v-model="stage.explore.quality"
+              data-testid="settings-quality-performance"
+              type="radio"
+              value="performance"
+            />
+            <span>性能流畅（关闭阴影与后期）</span>
+          </label>
+        </fieldset>
+        <details class="keymap">
+          <summary>操作键位速览</summary>
+          <dl>
+            <template v-for="[key, what] in keys" :key="key">
+              <dt>{{ key }}</dt>
+              <dd>{{ what }}</dd>
+            </template>
+          </dl>
+        </details>
         <div v-if="game.view" class="settings-actions">
           <ElButton data-testid="replay-prologue" size="small" @click="stage.replayPrologue()">
             重看开场序章
           </ElButton>
+          <template v-if="caseInfo">
+            <ElButton
+              v-if="!restartArmed"
+              size="small"
+              data-testid="restart-game"
+              :disabled="game.busy"
+              @click="restartArmed = true"
+            >
+              重开
+            </ElButton>
+            <ElButton
+              v-else
+              size="small"
+              type="danger"
+              data-testid="confirm-restart"
+              :disabled="game.busy"
+              @click="confirmRestart"
+            >
+              确认重开（旧局保留为只读）
+            </ElButton>
+          </template>
         </div>
       </div>
     </section>
@@ -174,6 +272,37 @@ onBeforeUnmount(() => {
 }
 .settings-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-start;
+  gap: 8px;
+}
+.settings-actions .el-button + .el-button {
+  margin-left: 0;
+}
+.setting-quality {
+  margin: 0;
+  padding: 6px 10px;
+  display: grid;
+  gap: 4px;
+  border: 1px solid var(--tm-border);
+  border-radius: 4px;
+}
+.keymap dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+}
+.keymap dt {
+  color: var(--tm-amber);
+}
+.keymap dd {
+  margin: 0;
+  color: var(--tm-text-muted);
+}
+.settings-modal {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
 </style>

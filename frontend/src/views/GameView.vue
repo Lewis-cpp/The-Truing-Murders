@@ -6,11 +6,14 @@ import { useGameStore } from '../stores/game'
 import { useStageStore } from '../stores/stage'
 import StartPanel from '../components/game/StartPanel.vue'
 import ReviewPanel from '../components/game/ReviewPanel.vue'
-import ScenePanel from '../components/investigation/ScenePanel.vue'
 import InterrogationPanel from '../components/interrogation/InterrogationPanel.vue'
 import AccusationForm from '../components/reasoning/AccusationForm.vue'
 import StageBackdrop from '../components/stage/StageBackdrop.vue'
-import StageHud from '../components/stage/StageHud.vue'
+import InstituteWorld3D from '../components/explore/InstituteWorld3D.vue'
+import ExploreHud from '../components/explore/ExploreHud.vue'
+import FloorplanOverlay from '../components/explore/FloorplanOverlay.vue'
+import DeviceInspectOverlay from '../components/explore/DeviceInspectOverlay.vue'
+import PhysicalInspectOverlay from '../components/explore/PhysicalInspectOverlay.vue'
 import DossierDrawer from '../components/stage/DossierDrawer.vue'
 import DramaticFeedback from '../components/stage/DramaticFeedback.vue'
 import PrologueOverlay from '../components/stage/PrologueOverlay.vue'
@@ -64,51 +67,61 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="game">
-    <StageBackdrop />
-    <StageHud v-if="game.view" />
+  <main class="game" :class="{ 'is-3d': stage.world3d }">
+    <!-- The live 3D floor is the stage; the painted backdrop stands in without WebGL. -->
+    <StageBackdrop v-if="!stage.world3d" />
+    <InstituteWorld3D />
+    <ExploreHud v-if="game.view" />
 
-    <!-- In ACCUSATION the form renders the rejection itself, next to the fields it belongs to. -->
-    <div v-if="game.error && stage.mode !== 'accusation'" class="feedback error" role="alert">
-      <ElAlert type="error" :title="game.error" :closable="false" show-icon>
-        <ElButton v-if="game.pending" size="small" :loading="game.busy" @click="game.retry()">
-          重试同一操作
-        </ElButton>
-        <ElButton
-          v-else-if="!game.view || game.stale"
-          size="small"
-          :loading="game.loading"
-          @click="game.init()"
-        >
-          重新加载
-        </ElButton>
-      </ElAlert>
-    </div>
-    <div v-if="game.unsupported" class="feedback">
-      <ElAlert
-        type="warning"
-        title="当前版本暂时无法读取此存档"
-        description="存档已保留，不会被自动重置。可以在下方开始新的一局，或联系维护者升级后再继续。"
-        :closable="false"
-        show-icon
-      />
+    <div class="alerts">
+      <!-- In ACCUSATION the form renders the rejection itself, next to the fields it belongs to. -->
+      <div v-if="game.error && stage.mode !== 'accusation'" class="feedback error" role="alert">
+        <ElAlert type="error" :title="game.error" :closable="false" show-icon>
+          <ElButton v-if="game.pending" size="small" :loading="game.busy" @click="game.retry()">
+            重试同一操作
+          </ElButton>
+          <ElButton
+            v-else-if="!game.view || game.stale"
+            size="small"
+            :loading="game.loading"
+            @click="game.init()"
+          >
+            重新加载
+          </ElButton>
+        </ElAlert>
+      </div>
+      <div v-if="game.unsupported" class="feedback">
+        <ElAlert
+          type="warning"
+          title="当前版本暂时无法读取此存档"
+          description="存档已保留，不会被自动重置。可以在下方开始新的一局，或联系维护者升级后再继续。"
+          :closable="false"
+          show-icon
+        />
+      </div>
     </div>
     <DramaticFeedback />
 
     <ElSkeleton v-if="game.loading" :rows="6" animated />
     <StartPanel v-else-if="!game.view && !game.error" />
     <template v-else-if="game.view">
-      <ReviewPanel v-if="stage.mode === 'review'" />
-      <AccusationForm v-else-if="stage.mode === 'accusation'" />
-      <!-- A new game must not inherit the last game's selections. -->
-      <InterrogationPanel
-        v-else-if="stage.mode === 'interrogation'"
-        :key="game.view.session.session_id"
-      />
-      <div v-else class="stage-scene">
-        <p class="intro tm-panel">{{ game.view.intro_text }}</p>
-        <ScenePanel />
+      <!-- Talk, accusation and review float over the paused floor like a darkened room. -->
+      <div v-if="stage.mode !== 'scene'" class="cinema">
+        <div class="cinema-inner">
+          <ReviewPanel v-if="stage.mode === 'review'" />
+          <AccusationForm v-else-if="stage.mode === 'accusation'" />
+          <!-- A new game must not inherit the last game's selections. -->
+          <InterrogationPanel
+            v-else-if="stage.mode === 'interrogation'"
+            :key="game.view.session.session_id"
+          />
+        </div>
       </div>
+      <template v-else>
+        <FloorplanOverlay />
+        <DeviceInspectOverlay />
+        <PhysicalInspectOverlay />
+      </template>
       <DossierDrawer />
     </template>
     <PrologueOverlay />

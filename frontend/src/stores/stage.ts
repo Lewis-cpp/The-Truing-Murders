@@ -1,13 +1,21 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { readStored, writeStored } from '../composables/storage'
+import { REGION_LABELS, type RegionId } from '../world3d/floorplan'
+import type { Quality } from '../world3d/postProcess'
 import { useGameStore } from './game'
 
 export type DossierTab = 'evidence' | 'suspects' | 'board'
 export type StageMode = 'lobby' | 'scene' | 'interrogation' | 'accusation' | 'review'
 
+const EXPLORE_KEY = 'tm-explore-settings'
+
 function seenKey(sessionId: string): string {
   return `tm-prologue-seen:${sessionId}`
+}
+
+function evidenceKey(sessionId: string): string {
+  return `tm-action-evidence:${sessionId}`
 }
 
 function isPrologueSeen(sessionId: string): boolean {
@@ -18,14 +26,66 @@ function markPrologueSeen(sessionId: string) {
   writeStored(seenKey(sessionId), '1')
 }
 
-/** Presentation state only: which room is on stage, which dossier tab is open, and
- *  modal/prologue visibility. Server state stays in the game store. */
+interface ExploreSettings {
+  quality: Quality
+  sensitivity: number
+  flashlight: boolean
+}
+
+function loadExplore(): ExploreSettings {
+  const fallback: ExploreSettings = { quality: 'cinematic', sensitivity: 1, flashlight: true }
+  try {
+    const parsed = JSON.parse(readStored(EXPLORE_KEY) ?? '{}') as Partial<ExploreSettings>
+    return {
+      quality: parsed.quality === 'performance' ? 'performance' : 'cinematic',
+      sensitivity:
+        typeof parsed.sensitivity === 'number' &&
+        parsed.sensitivity >= 0.2 &&
+        parsed.sensitivity <= 3
+          ? parsed.sensitivity
+          : 1,
+      flashlight: parsed.flashlight ?? true,
+    }
+  } catch {
+    return fallback
+  }
+}
+
+function loadActionEvidence(sessionId: string): Record<string, string[]> {
+  try {
+    return JSON.parse(readStored(evidenceKey(sessionId)) ?? '{}') as Record<string, string[]>
+  } catch {
+    return {}
+  }
+}
+
+/** Presentation state only: the room in the survey list, the 3D exploration state (where
+ *  the player stands, what they aim at, which overlay is open, torch and picture settings)
+ *  and modal/prologue visibility. Server state stays in the game store. */
 export const useStageStore = defineStore('stage', () => {
   const game = useGameStore()
   const chosenSceneId = ref<string | null>(null)
   const dossier = ref<DossierTab | null>(null)
   const prologueSessionId = ref<string | null>(null)
   const settingsOpen = ref(false)
+
+  // 3D exploration. `world3d` turns true only once the engine is actually rendering;
+  // without WebGL the floorplan survey list is the whole stage.
+  const world3d = ref(false)
+  const pointerLocked = ref(false)
+  const floorplanOpen = ref(false)
+  const region = ref<RegionId>('S01')
+  const target = ref<string | null>(null)
+  const openDoors = ref<string[]>([])
+  const inspect = ref<{ actionId: string; review: boolean } | null>(null)
+  const peekEvidenceId = ref<string | null>(null)
+  const player = ref({ x: 0, z: 0, yaw: 0 })
+  const teleportTo = ref<{ sceneId: string; n: number } | null>(null)
+  const caption = ref<{ id: number; text: string } | null>(null)
+  const explore = ref(loadExplore())
+  const actionEvidence = ref<Record<string, string[]>>({})
+  let captionId = 0
+  const enteredRegions = new Set<string>()
 
   const mode = computed<StageMode>(() => {
     const view = game.view
@@ -49,12 +109,72 @@ export const useStageStore = defineStore('stage', () => {
       : (scenes[0]?.scene_id ?? null)
   })
 
+  const regionLabel = computed(
+    () =>
+      game.view?.scenes.find((s) => s.scene_id === region.value)?.name ??
+      REGION_LABELS[region.value],
+  )
+
+  /** Anything that needs a free cursor and stops the walk, keyed by reason. */
+  const overlays = computed(() => ({
+    prologue: prologueOpen.value,
+    settings: settingsOpen.value,
+    dossier: dossier.value !== null,
+    floorplan: floorplanOpen.value,
+    inspect: inspect.value !== null,
+    peek: peekEvidenceId.value !== null,
+    stage: mode.value !== 'scene' && mode.value !== 'lobby',
+  }))
+
+  watch(explore, (value) => writeStored(EXPLORE_KEY, JSON.stringify(value)), { deep: true })
+
+  // Per-game memory of which evidence each prop gave, so a revisit reopens the right card.
+  watch(
+    () => game.view?.session.session_id,
+    (id) => {
+      actionEvidence.value = id ? loadActionEvidence(id) : {}
+      enteredRegions.clear()
+      inspect.value = null
+      peekEvidenceId.value = null
+      floorplanOpen.value = false
+    },
+    { immediate: true },
+  )
+
   function showScene(id: string) {
     chosenSceneId.value = id
   }
 
   function toggleDossier(tab: DossierTab) {
     dossier.value = dossier.value === tab ? null : tab
+  }
+
+  function say(text: string) {
+    caption.value = { id: ++captionId, text }
+  }
+
+  /** The player crossed into another part of the floor; a first visit gets a line. */
+  function enterRegion(next: RegionId) {
+    region.value = next
+    if (next === 'HALL') return
+    chosenSceneId.value = next
+    if (enteredRegions.has(next)) return
+    enteredRegions.add(next)
+    const scene = game.view?.scenes.find((s) => s.scene_id === next)
+    const line = scene?.description.split(/(?<=[。！？])/)[0]
+    if (line) say(line)
+  }
+
+  function requestTeleport(id: string) {
+    teleportTo.value = { sceneId: id, n: (teleportTo.value?.n ?? 0) + 1 }
+    floorplanOpen.value = false
+  }
+
+  function rememberEvidence(actionId: string, ids: string[]) {
+    const sessionId = game.view?.session.session_id
+    if (!sessionId || !ids.length) return
+    actionEvidence.value = { ...actionEvidence.value, [actionId]: ids }
+    writeStored(evidenceKey(sessionId), JSON.stringify(actionEvidence.value))
   }
 
   function openPrologueIfUnseen(sessionId: string) {
@@ -84,8 +204,27 @@ export const useStageStore = defineStore('stage', () => {
     dossier,
     prologueOpen,
     settingsOpen,
+    world3d,
+    pointerLocked,
+    floorplanOpen,
+    region,
+    regionLabel,
+    target,
+    openDoors,
+    inspect,
+    peekEvidenceId,
+    player,
+    teleportTo,
+    caption,
+    explore,
+    actionEvidence,
+    overlays,
     showScene,
     toggleDossier,
+    say,
+    enterRegion,
+    requestTeleport,
+    rememberEvidence,
     openPrologueIfUnseen,
     dismissPrologue,
     replayPrologue,
