@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from backend.api.dependencies import Game, Origin, Visitor, command_factory
+from backend.api.dependencies import Origin, Service, VisitorId, command_factory
 from backend.api.schemas import requests as rq
 from backend.api.schemas import responses as rs
 from backend.application.errors import ApiProblem
@@ -31,7 +31,7 @@ def respond(result: CommandResponse, model: type[BaseModel]) -> JSONResponse:
 
 @router.post("/sessions", response_model=rs.ActionResult[rs.SessionView], status_code=201, **WRITE)
 def create_session(
-    body: rq.CreateSessionRequest, visitor: Visitor, game: Game, commands: Commands
+    body: rq.CreateSessionRequest, visitor: VisitorId, game: Service, commands: Commands
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
     result = game.create_session(
@@ -46,17 +46,17 @@ def create_session(
 
 
 @router.get("/sessions/current", response_model=rs.CurrentSessionView)
-def current_session(visitor: Visitor, game: Game) -> dict:
+def current_session(visitor: VisitorId, game: Service) -> dict:
     return game.current_session(visitor)
 
 
 @router.get("/sessions/{session_id}", response_model=rs.SessionView)
-def load_session(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def load_session(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.session_view(visitor, session_id)
 
 
 @router.get("/requests/{request_id}", response_model=rs.RequestRecord)
-def request_record(request_id: UUID, visitor: Visitor, game: Game) -> dict:
+def request_record(request_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.request_record(visitor, request_id)
 
 
@@ -64,56 +64,56 @@ def request_record(request_id: UUID, visitor: Visitor, game: Game) -> dict:
 
 
 @router.get("/sessions/{session_id}/scenes", response_model=rs.View[rs.SceneList])
-def list_scenes(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def list_scenes(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.scene_views(visitor, session_id)
 
 
 @router.get("/sessions/{session_id}/scenes/{scene_id}", response_model=rs.View[rs.SceneView])
-def scene_detail(session_id: UUID, scene_id: str, visitor: Visitor, game: Game) -> dict:
+def scene_detail(session_id: UUID, scene_id: str, visitor: VisitorId, game: Service) -> dict:
     return game.scene_detail(visitor, session_id, scene_id)
 
 
 @router.get("/sessions/{session_id}/evidence", response_model=rs.View[rs.EvidenceList])
-def list_evidence(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def list_evidence(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.evidence_views(visitor, session_id)
 
 
 @router.get(
     "/sessions/{session_id}/evidence/{evidence_id}", response_model=rs.View[rs.EvidenceView]
 )
-def evidence_detail(session_id: UUID, evidence_id: str, visitor: Visitor, game: Game) -> dict:
+def evidence_detail(session_id: UUID, evidence_id: str, visitor: VisitorId, game: Service) -> dict:
     return game.evidence_detail(visitor, session_id, evidence_id)
 
 
 @router.get("/sessions/{session_id}/npcs", response_model=rs.View[rs.NpcList])
-def list_npcs(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def list_npcs(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.npc_views(visitor, session_id)
 
 
 @router.get("/sessions/{session_id}/npcs/{npc_id}", response_model=rs.View[rs.NpcView])
-def npc_detail(session_id: UUID, npc_id: str, visitor: Visitor, game: Game) -> dict:
+def npc_detail(session_id: UUID, npc_id: str, visitor: VisitorId, game: Service) -> dict:
     return game.npc_detail(visitor, session_id, npc_id)
 
 
 @router.get("/sessions/{session_id}/relationships", response_model=rs.View[rs.RelationshipGraph])
-def relationships(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def relationships(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.relationship_graph(visitor, session_id)
 
 
 @router.get("/sessions/{session_id}/timeline", response_model=rs.View[rs.TimelineView])
-def timeline(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def timeline(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.timeline_view(visitor, session_id)
 
 
 @router.get(
     "/sessions/{session_id}/accusation-options", response_model=rs.View[rs.AccusationOptions]
 )
-def accusation_options(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def accusation_options(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.accusation_options_view(visitor, session_id)
 
 
 @router.get("/sessions/{session_id}/accusation-draft", response_model=rs.View[rs.DraftResult])
-def get_accusation_draft(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def get_accusation_draft(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.accusation_draft_view(visitor, session_id)
 
 
@@ -124,8 +124,8 @@ def get_accusation_draft(session_id: UUID, visitor: Visitor, game: Game) -> dict
 def conversation_history(
     session_id: UUID,
     npc_id: str,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     before_seq: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict:
@@ -137,7 +137,7 @@ def conversation_history(
     response_model=rs.View[rs.ConversationView],
 )
 def conversation_detail(
-    session_id: UUID, conversation_id: UUID, visitor: Visitor, game: Game
+    session_id: UUID, conversation_id: UUID, visitor: VisitorId, game: Service
 ) -> dict:
     return game.conversation_detail(visitor, session_id, conversation_id)
 
@@ -155,8 +155,8 @@ def investigate(
     session_id: UUID,
     scene_id: str,
     body: rq.InvestigateRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
@@ -173,8 +173,8 @@ def investigate(
 def set_interrogation(
     session_id: UUID,
     body: rq.SetInterrogationRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
@@ -188,7 +188,7 @@ def set_interrogation(
     **WRITE,
 )
 def end_interrogation(
-    session_id: UUID, visitor: Visitor, game: Game, commands: Commands
+    session_id: UUID, visitor: VisitorId, game: Service, commands: Commands
 ) -> JSONResponse:
     result = game.end_interrogation(visitor, session_id, commands())
     return respond(result, rs.ActionResult[rs.SessionSummary])
@@ -204,8 +204,8 @@ def chat(
     session_id: UUID,
     npc_id: str,
     body: rq.ChatRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
@@ -223,8 +223,8 @@ def ask_topic(
     session_id: UUID,
     npc_id: str,
     body: rq.AskTopicRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
@@ -242,8 +242,8 @@ def retry_reply(
     session_id: UUID,
     conversation_id: UUID,
     body: rq.EmptyRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
@@ -261,8 +261,8 @@ def present_evidence(
     session_id: UUID,
     npc_id: str,
     body: rq.PresentEvidenceRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
@@ -282,8 +282,8 @@ def point_contradiction(
     session_id: UUID,
     npc_id: str,
     body: rq.PointContradictionRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
@@ -301,8 +301,8 @@ def point_contradiction(
 def save_accusation_draft(
     session_id: UUID,
     body: rq.SaveDraftRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     command = commands(body.model_dump(mode="json"))
@@ -317,7 +317,7 @@ def save_accusation_draft(
     **WRITE,
 )
 def open_accusation(
-    session_id: UUID, body: rq.EmptyRequest, visitor: Visitor, game: Game, commands: Commands
+    session_id: UUID, body: rq.EmptyRequest, visitor: VisitorId, game: Service, commands: Commands
 ) -> JSONResponse:
     result = game.open_accusation(visitor, session_id, commands(body.model_dump()))
     return respond(result, rs.ActionResult[rs.SessionSummary])
@@ -329,7 +329,7 @@ def open_accusation(
     **WRITE,
 )
 def cancel_accusation(
-    session_id: UUID, visitor: Visitor, game: Game, commands: Commands
+    session_id: UUID, visitor: VisitorId, game: Service, commands: Commands
 ) -> JSONResponse:
     result = game.cancel_accusation(visitor, session_id, commands())
     return respond(result, rs.ActionResult[rs.SessionSummary])
@@ -344,8 +344,8 @@ def cancel_accusation(
 def submit_accusation(
     session_id: UUID,
     body: rq.SubmitAccusationRequest,
-    visitor: Visitor,
-    game: Game,
+    visitor: VisitorId,
+    game: Service,
     commands: Commands,
 ) -> JSONResponse:
     payload = body.model_dump(mode="json")
@@ -356,12 +356,12 @@ def submit_accusation(
 
 
 @router.get("/sessions/{session_id}/accusation", response_model=rs.View[rs.AccusationView])
-def get_accusation(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def get_accusation(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.closed_view(visitor, session_id, review=False)
 
 
 @router.get("/sessions/{session_id}/review", response_model=rs.View[rs.ReviewView])
-def get_review(session_id: UUID, visitor: Visitor, game: Game) -> dict:
+def get_review(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
     return game.closed_view(visitor, session_id, review=True)
 
 
@@ -372,7 +372,7 @@ def get_review(session_id: UUID, visitor: Visitor, game: Game) -> dict:
     **WRITE,
 )
 def finish_review(
-    session_id: UUID, body: rq.EmptyRequest, visitor: Visitor, game: Game, commands: Commands
+    session_id: UUID, body: rq.EmptyRequest, visitor: VisitorId, game: Service, commands: Commands
 ) -> JSONResponse:
     result = game.finish_review(visitor, session_id, commands(body.model_dump()))
     return respond(result, rs.ActionResult[rs.SessionSummary])
