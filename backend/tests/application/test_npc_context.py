@@ -8,6 +8,7 @@ import json
 import re
 
 import pytest
+from support.states import investigated
 
 from backend.application.case import load_case
 from backend.application.memory import (
@@ -37,13 +38,6 @@ def speaker(knowledge) -> str | None:
     if knowledge.disclosure == "ADMITTED":
         return next(lie.npc_id for lie in CASE.lies if lie.admitted_knowledge_id == knowledge.id)
     return None
-
-
-def investigated():
-    state = rules.new_game(CASE)
-    for index in range(1, 13):
-        state = rules.investigate(CASE, state, f"A{index:02d}")
-    return state
 
 
 def everything_disclosed():
