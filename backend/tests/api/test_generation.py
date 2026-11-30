@@ -8,17 +8,13 @@ import uuid
 
 import pytest
 from conftest import make_client
-from player import Player
+from player import Player, error_code
 from sqlalchemy import text
 from support.fakes import LLM_ENV, Crash, FakeGateway, ManualDispatcher, failed, install, ok
 
 pytestmark = [pytest.mark.api, pytest.mark.integration, pytest.mark.agent]
 
 DENIAL = "停电时我一直在休息区，没有去过档案室。"
-
-
-def code(response) -> str:
-    return response.json()["error"]["code"]
 
 
 @pytest.fixture
@@ -167,7 +163,7 @@ def test_a_violating_candidate_is_discarded_and_changes_nothing(llm_client, db, 
         "REJECTED",
     )
     retry = player.write("POST", player.path(f"/conversations/{conversation_id}/reply-retries"), {})
-    assert (retry.status_code, code(retry)) == (409, "REPLY_RETRY_NOT_ALLOWED")
+    assert (retry.status_code, error_code(retry)) == (409, "REPLY_RETRY_NOT_ALLOWED")
 
 
 @pytest.mark.parametrize(
@@ -228,7 +224,7 @@ def test_explicit_retries_fill_the_reply_and_stop_after_two(llm_client, db):
     assert [a["attempt_no"] for a in attempts(db)] == [1, 2, 3]
     assert player.load()["session"]["state_version"] == version
     again = player.write("POST", path, {})
-    assert (again.status_code, code(again)) == (409, "REPLY_RETRY_NOT_ALLOWED")
+    assert (again.status_code, error_code(again)) == (409, "REPLY_RETRY_NOT_ALLOWED")
 
 
 def test_three_failures_exhaust_retries(llm_client):
@@ -241,7 +237,7 @@ def test_three_failures_exhaust_retries(llm_client):
         dispatcher.run_all()
     assert round_of(player, conversation_id)["can_retry_reply"] is False
     response = player.write("POST", path, {})
-    assert (response.status_code, code(response)) == (409, "REPLY_RETRY_NOT_ALLOWED")
+    assert (response.status_code, error_code(response)) == (409, "REPLY_RETRY_NOT_ALLOWED")
 
 
 def test_one_generation_at_a_time(llm_client):
@@ -249,7 +245,7 @@ def test_one_generation_at_a_time(llm_client):
     pending = player.chat("第一个问题").json()["data"]["conversation_id"]
     version = player.version
     for response in (player.chat("第二个问题"), player.present("E01")):
-        assert (response.status_code, code(response)) == (409, "GENERATION_BUSY")
+        assert (response.status_code, error_code(response)) == (409, "GENERATION_BUSY")
         assert response.json()["error"]["details"] == {"conversation_id": pending}
     assert player.load()["session"]["state_version"] == version
     assert player.npc("NPC01")["display_state"] == "CALM"  # the presentation did not happen
@@ -321,7 +317,7 @@ def test_budget_exhaustion_falls_back_without_calling_and_blocks_retries(
         )
         assert dispatcher.tasks == []
         retry = player.write("POST", player.path(f"/conversations/{first}/reply-retries"), {})
-        assert (retry.status_code, code(retry)) == (429, "GENERATION_BUDGET_EXHAUSTED")
+        assert (retry.status_code, error_code(retry)) == (429, "GENERATION_BUDGET_EXHAUSTED")
         assert len(gateway.calls) == 1
         assert player.present("E01").json()["data"]["outcome"]["reason_code"] == "LIE_BROKEN"
         player.leave()

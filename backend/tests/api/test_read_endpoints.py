@@ -1,13 +1,9 @@
 """v0.3 acceptance: read-only resources show only what the player knows and never write."""
 
 import pytest
-from player import EMPTY_DRAFT, Player
+from player import EMPTY_DRAFT, Player, error_code
 
 pytestmark = [pytest.mark.api, pytest.mark.integration]
-
-
-def code(response) -> str:
-    return response.json()["error"]["code"]
 
 
 def data(response):
@@ -27,7 +23,7 @@ def player(client):
 def test_scenes_open_with_evidence_and_locked_ones_look_missing(player):
     assert [s["scene_id"] for s in data(player.get("/scenes"))["items"]] == ["S01"]
     locked = player.get("/scenes/S02")
-    assert (locked.status_code, code(locked)) == (404, "SCENE_NOT_FOUND")
+    assert (locked.status_code, error_code(locked)) == (404, "SCENE_NOT_FOUND")
     missing = player.get("/scenes/S99")
     assert missing.json()["error"]["message"] == locked.json()["error"]["message"]
     player.investigate("A01")
@@ -41,13 +37,13 @@ def test_scenes_open_with_evidence_and_locked_ones_look_missing(player):
 
 def test_investigation_url_must_match_an_open_scene(player):
     locked = player.investigate("A07", scene_id="S03")
-    assert (locked.status_code, code(locked)) == (404, "SCENE_NOT_FOUND")
+    assert (locked.status_code, error_code(locked)) == (404, "SCENE_NOT_FOUND")
     player.investigate("A01")
     elsewhere = player.investigate("A05", scene_id="S01")
-    assert (elsewhere.status_code, code(elsewhere)) == (422, "INVALID_ACTION_REFERENCE")
+    assert (elsewhere.status_code, error_code(elsewhere)) == (422, "INVALID_ACTION_REFERENCE")
     assert player.investigate("A05", scene_id="S02").status_code == 201
     unready = player.investigate("A11")
-    assert (unready.status_code, code(unready)) == (409, "ACTION_UNAVAILABLE")
+    assert (unready.status_code, error_code(unready)) == (409, "ACTION_UNAVAILABLE")
 
 
 def test_evidence_resources_hide_unheld_items(player):
@@ -62,7 +58,7 @@ def test_evidence_resources_hide_unheld_items(player):
     assert "is_key" not in item
     assert data(player.get("/evidence/E01")) == item
     unheld, unknown = player.get("/evidence/E05"), player.get("/evidence/E99")
-    assert (unheld.status_code, code(unheld)) == (404, "EVIDENCE_NOT_FOUND")
+    assert (unheld.status_code, error_code(unheld)) == (404, "EVIDENCE_NOT_FOUND")
     assert unheld.json()["error"]["message"] == unknown.json()["error"]["message"]
 
 
@@ -78,7 +74,7 @@ def test_npcs_are_the_four_interrogatable_people(player):
     assert [t["topic_id"] for t in items[3]["topics"]] == ["Q04", "Q05"]
     assert data(player.get("/npcs/NPC04"))["name"] == "林澄"
     hidden = player.get("/npcs/VICTIM")
-    assert (hidden.status_code, code(hidden)) == (404, "NPC_NOT_FOUND")
+    assert (hidden.status_code, error_code(hidden)) == (404, "NPC_NOT_FOUND")
 
 
 def test_known_statements_follow_their_speaker(player):
@@ -168,7 +164,7 @@ def test_accusation_options_and_empty_draft(player):
 def test_review_resources_are_closed_before_judgement(player):
     for suffix in ("/accusation", "/review"):
         response = player.get(suffix)
-        assert (response.status_code, code(response)) == (409, "REVIEW_NOT_AVAILABLE")
+        assert (response.status_code, error_code(response)) == (409, "REVIEW_NOT_AVAILABLE")
 
 
 def test_every_get_is_free_of_side_effects(player):

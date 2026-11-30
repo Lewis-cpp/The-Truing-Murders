@@ -5,16 +5,12 @@ import uuid
 import pytest
 from conftest import ORIGIN
 from fastapi.testclient import TestClient
-from player import Player
+from player import Player, error_code
 from sqlalchemy import text
 
 pytestmark = [pytest.mark.api, pytest.mark.integration]
 
 STATEMENT = "停电时我一直在休息区，没有去过档案室。"
-
-
-def code(response) -> str:
-    return response.json()["error"]["code"]
 
 
 @pytest.fixture
@@ -77,15 +73,15 @@ def test_chat_replays_and_never_parses_commands(player, db):
 @pytest.mark.parametrize("message", ["", "   ", "字" * 2001])
 def test_chat_message_bounds(player, message):
     response = player.chat(message)
-    assert (response.status_code, code(response)) == (422, "VALIDATION_ERROR")
+    assert (response.status_code, error_code(response)) == (422, "VALIDATION_ERROR")
 
 
 def test_chat_needs_the_active_npc_and_interrogation(player):
     other = player.chat("你好", npc_id="NPC02")
-    assert (other.status_code, code(other)) == (409, "ACTIVE_NPC_MISMATCH")
+    assert (other.status_code, error_code(other)) == (409, "ACTIVE_NPC_MISMATCH")
     player.leave()
     outside = player.chat("你好", npc_id="NPC01")
-    assert (outside.status_code, code(outside)) == (409, "ACTION_NOT_ALLOWED")
+    assert (outside.status_code, error_code(outside)) == (409, "ACTION_NOT_ALLOWED")
 
 
 def test_presentation_records_a_round_with_the_fixed_result(player):
@@ -129,7 +125,7 @@ def test_history_is_per_npc_newest_first_with_a_cursor(player):
     assert [c["conversation_seq"] for c in other["items"]] == [5]
     for bad in ("limit=0", "limit=51", "before_seq=0"):
         response = player.get(f"/npcs/NPC01/conversations?{bad}")
-        assert (response.status_code, code(response)) == (422, "VALIDATION_ERROR")
+        assert (response.status_code, error_code(response)) == (422, "VALIDATION_ERROR")
 
 
 def test_rounds_belong_to_their_visitor(player):
@@ -141,6 +137,6 @@ def test_rounds_belong_to_their_visitor(player):
         response = stranger_client.get(
             f"/api/v1/sessions/{stranger.session_id}/conversations/{conversation_id}"
         )
-        assert (response.status_code, code(response)) == (404, "CONVERSATION_NOT_FOUND")
+        assert (response.status_code, error_code(response)) == (404, "CONVERSATION_NOT_FOUND")
         foreign = stranger_client.get(player.path(f"/conversations/{conversation_id}"))
         assert foreign.status_code == 404

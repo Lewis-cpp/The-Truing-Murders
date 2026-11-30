@@ -4,13 +4,9 @@ import uuid
 import pytest
 from conftest import ORIGIN
 from fastapi.testclient import TestClient
-from player import CASE_VERSION, CORRECT, Player
+from player import CASE_VERSION, CORRECT, Player, error_code
 
 pytestmark = [pytest.mark.api, pytest.mark.integration]
-
-
-def error_code(response) -> str:
-    return response.json()["error"]["code"]
 
 
 def test_same_key_replays_and_different_input_conflicts(client):
