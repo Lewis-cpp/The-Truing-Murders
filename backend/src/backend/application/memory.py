@@ -15,7 +15,7 @@ from backend.domain import rules
 from backend.domain.evidence import current_statement
 from backend.domain.models import Case, GameState
 from backend.domain.state_machine import emotion, evading
-from backend.infrastructure.database.repositories.session_repository import HistoryRound
+from backend.infrastructure.database.repositories.conversation_repository import HistoryRound
 from backend.resources import resource_path
 
 PROMPT_VERSION = "npc-4"

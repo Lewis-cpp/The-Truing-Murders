@@ -8,11 +8,11 @@ from backend.domain.models import AccusationDraft, Case, GameState, Phase
 from backend.domain.rules import CATEGORY_CODES, citable_testimony, open_scenes
 from backend.domain.state_machine import admission_progress, display_state, emotion, evading
 from backend.infrastructure.database.models import ActionRequest, CaseTemplate, Conversation
-from backend.infrastructure.database.repositories.session_repository import (
+from backend.infrastructure.database.repositories.conversation_repository import (
     PENDING_STATUSES,
-    SavedGame,
-    SessionRepository,
+    ConversationRepository,
 )
+from backend.infrastructure.database.repositories.session_repository import SavedGame
 
 INVESTIGATING = {Phase.INVESTIGATION, Phase.DEEP_INVESTIGATION}
 AVAILABLE_ACTIONS = {
@@ -446,7 +446,7 @@ def _deadline_exceeded(conversation: Conversation, now: datetime) -> bool:
     )
 
 
-def pending_summaries(repository: SessionRepository, session_id) -> list[dict]:
+def pending_summaries(repository: ConversationRepository, session_id) -> list[dict]:
     now = datetime.now(UTC)
     return [
         {
@@ -461,7 +461,7 @@ def pending_summaries(repository: SessionRepository, session_id) -> list[dict]:
 
 
 def conversation_view(
-    repository: SessionRepository,
+    repository: ConversationRepository,
     conversation: Conversation,
     request: ActionRequest,
     state: GameState | None = None,

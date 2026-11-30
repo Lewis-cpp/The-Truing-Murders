@@ -20,7 +20,7 @@ from backend.application.memory import (
 from backend.domain import rules
 from backend.domain.evidence import current_statement
 from backend.domain.state_machine import transition
-from backend.infrastructure.database.repositories.session_repository import HistoryRound
+from backend.infrastructure.database.repositories.conversation_repository import HistoryRound
 
 pytestmark = [pytest.mark.unit, pytest.mark.agent]
 

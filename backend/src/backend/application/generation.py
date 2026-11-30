@@ -39,10 +39,11 @@ from backend.infrastructure.database.models import (
     NpcState,
     Visitor,
 )
-from backend.infrastructure.database.repositories.session_repository import (
+from backend.infrastructure.database.repositories.conversation_repository import (
     PENDING_STATUSES,
-    SessionRepository,
+    ConversationRepository,
 )
+from backend.infrastructure.database.repositories.session_repository import SessionRepository
 from backend.infrastructure.llm_client import LLMCall
 
 logger = logging.getLogger(__name__)
@@ -180,27 +181,13 @@ class SessionBudget:
         }
 
     def admits(self, usage: tuple[int, int], reserve: int = 0) -> bool:
-        """Whether one more call fits: (calls, tokens) from usage_of, plus the tokens it reserves.
-        With no reservation a spent token budget refuses the call, as before any estimate."""
+        """Whether one more call fits, given (calls, tokens) from ConversationRepository.usage
+        and the tokens this call reserves. Without a reservation a spent token budget refuses
+        the call."""
         calls, tokens = usage
         if reserve:
             return calls < self.call_limit and tokens + reserve <= self.token_limit
         return calls < self.call_limit and tokens < self.token_limit
-
-
-def usage_of(db: Session, session_id: uuid.UUID) -> tuple[int, int]:
-    """(calls, tokens): calls are attempts not known to be unsent; tokens are KNOWN
-    billable plus RESERVED/UNKNOWN reservations (doc 09 section 6.6)."""
-    calls = 0
-    tokens = 0
-    for attempt in db.scalars(select(LlmAttempt).where(LlmAttempt.session_id == session_id)):
-        if attempt.usage_status != "NOT_SENT":
-            calls += 1
-        if attempt.usage_status == "KNOWN" and attempt.billable_tokens is not None:
-            tokens += attempt.billable_tokens
-        elif attempt.usage_status in ("RESERVED", "UNKNOWN"):
-            tokens += attempt.reserved_tokens
-    return calls, tokens
 
 
 def _context_current(db: Session, conversation: Conversation) -> bool:
@@ -237,8 +224,8 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
     row = db.get_one(GameSession, conversation.session_id)
     template = db.get_one(CaseTemplate, row.template_id)
     case = catalog.load(db, template)
-    repository = SessionRepository(db)
-    saved = repository.load(row, case)
+    saved = SessionRepository(db).load(row, case)
+    repository = ConversationRepository(db)
     npc_row = db.get_one(NpcState, (row.session_id, conversation.character_id))
     memory_epoch = npc_row.memory_epoch if npc_row else 0
     history = repository.history_rounds(
@@ -353,7 +340,7 @@ def _degrade_without_attempt(sessions: sessionmaker[Session], conversation_id, r
     with sessions() as db, db.begin():
         conversation = db.get_one(Conversation, conversation_id)
         if conversation is not None and conversation.generation_status == "PREPARING":
-            SessionRepository(db).fallback_round(conversation, reason, None, _utcnow())
+            ConversationRepository(db).fallback_round(conversation, reason, None, _utcnow())
 
 
 def _reserve(
@@ -366,7 +353,7 @@ def _reserve(
     """Step 2: re-verify under the session lock, reserve budget, mark GENERATING."""
     now = _utcnow()
     with sessions() as db, db.begin():
-        repository = SessionRepository(db)
+        repository = ConversationRepository(db)
         conversation = db.get_one(Conversation, conversation_id)
         if conversation is None or conversation.generation_status != "PREPARING":
             return None
@@ -379,7 +366,7 @@ def _reserve(
             return None
         row = db.get_one(GameSession, conversation.session_id)
         reserved = plan.estimated_input_tokens + plan.max_output_tokens
-        if not SessionBudget.of(row).admits(usage_of(db, row.session_id), reserved):
+        if not SessionBudget.of(row).admits(repository.usage(row.session_id), reserved):
             repository.fallback_round(conversation, "GENERATION_BUDGET_EXHAUSTED", None, now)
             return None
         highest = db.scalar(
@@ -451,7 +438,7 @@ def _settle(
     """Steps 5+6: settle usage first, then decide COMPLETED / FALLBACK / STALE."""
     now = _utcnow()
     with sessions() as db, db.begin():
-        repository = SessionRepository(db)
+        repository = ConversationRepository(db)
         conversation = db.get_one(Conversation, conversation_id)
         attempt = db.get_one(LlmAttempt, attempt_id)
         if conversation is None or attempt is None:
@@ -512,7 +499,7 @@ def _settle(
 
 
 def retry_allowed(
-    repository: SessionRepository,
+    repository: ConversationRepository,
     conversation: Conversation,
     state: GameState | None,
     is_current: bool,

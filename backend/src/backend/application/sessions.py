@@ -23,7 +23,6 @@ from backend.application.generation import (
     SessionBudget,
     retry_allowed,
     run_generation_task,
-    usage_of,
 )
 from backend.domain import narration, rules
 from backend.domain.evidence import current_statement
@@ -40,8 +39,11 @@ from backend.domain.rules import open_scenes
 from backend.domain.state_machine import evading, guard, transition
 from backend.infrastructure.database.models import ActionRequest, CaseTemplate, Visitor
 from backend.infrastructure.database.repositories.case_repository import CaseRepository
-from backend.infrastructure.database.repositories.session_repository import (
+from backend.infrastructure.database.repositories.conversation_repository import (
     ConversationInput,
+    ConversationRepository,
+)
+from backend.infrastructure.database.repositories.session_repository import (
     EventInput,
     SavedGame,
     SessionRepository,
@@ -148,7 +150,7 @@ class GameService:
     @staticmethod
     def _generation_available(db, row) -> bool:
         """Whether the frozen session budget still admits another model call."""
-        return SessionBudget.of(row).admits(usage_of(db, row.session_id))
+        return SessionBudget.of(row).admits(ConversationRepository(db).usage(row.session_id))
 
     def _submit_task(self, response: CommandResponse) -> CommandResponse:
         if response.task is not None:
@@ -223,18 +225,20 @@ class GameService:
 
     def session_view(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
         with self._read() as db:
+            rounds = ConversationRepository(db)
             repository, row, template, case, saved = self._load_owned(db, visitor_id, session_id)
             return views.session_view(
                 case,
                 template,
                 saved,
                 self._is_current(db, visitor_id, row.session_id),
-                views.pending_summaries(repository, session_id),
+                views.pending_summaries(rounds, session_id),
                 self._generation_available(db, row),
             )
 
     def current_session(self, visitor_id: uuid.UUID) -> dict:
         with self._read() as db:
+            rounds = ConversationRepository(db)
             current = db.get_one(Visitor, visitor_id).current_session_id
             if current is None:
                 return {"current_session_id": None, "session": None}
@@ -246,7 +250,7 @@ class GameService:
                     template,
                     saved,
                     True,
-                    views.pending_summaries(repository, current),
+                    views.pending_summaries(rounds, current),
                     self._generation_available(db, row),
                 ),
             }
@@ -371,19 +375,16 @@ class GameService:
         before_seq: int | None,
     ) -> dict:
         with self._read() as db:
+            rounds = ConversationRepository(db)
             repository, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
             self._check_npc(case, npc_id)
-            rows, next_before_seq = repository.list_conversations(
-                session_id, npc_id, limit, before_seq
-            )
+            rows, next_before_seq = rounds.list_conversations(session_id, npc_id, limit, before_seq)
             items = []
             for row in rows:
-                conversation, request = repository.find_conversation(
-                    session_id, row.conversation_id
-                )
+                conversation, request = rounds.find_conversation(session_id, row.conversation_id)
                 items.append(
                     views.conversation_view(
-                        repository,
+                        rounds,
                         conversation,
                         request,
                         saved.state,
@@ -400,8 +401,9 @@ class GameService:
         self, visitor_id: uuid.UUID, session_id: uuid.UUID, conversation_id: uuid.UUID
     ) -> dict:
         with self._read() as db:
+            rounds = ConversationRepository(db)
             repository, _, _, _, saved = self._load_owned(db, visitor_id, session_id)
-            found = repository.find_conversation(session_id, conversation_id)
+            found = rounds.find_conversation(session_id, conversation_id)
             if found is None:
                 raise ApiProblem("CONVERSATION_NOT_FOUND", "没有找到该对话轮次。")
             conversation, request = found
@@ -409,7 +411,7 @@ class GameService:
                 "session_id": str(session_id),
                 "state_version": saved.state.version,
                 "data": views.conversation_view(
-                    repository,
+                    rounds,
                     conversation,
                     request,
                     saved.state,
@@ -586,6 +588,7 @@ class GameService:
             raise ApiProblem("STATE_VERSION_REQUIRED", "缺少 X-Expected-State-Version 请求头。")
         now = datetime.now(UTC)
         with self._sessions() as db, db.begin():
+            rounds = ConversationRepository(db)
             repository = SessionRepository(db)
             replay = self._replay(repository, visitor_id, command)
             if replay:
@@ -601,8 +604,8 @@ class GameService:
             try:
                 self._require_writable(db, visitor_id, row, command)
                 if command_type in GENERATION_ACCEPTING:
-                    repository.expire_pending(session_id, now)
-                    pending = repository.pending_round(session_id)
+                    rounds.expire_pending(session_id, now)
+                    pending = rounds.pending_round(session_id)
                     if pending is not None:
                         raise ApiProblem(
                             "GENERATION_BUSY",
@@ -639,7 +642,7 @@ class GameService:
             if command_type in INVALIDATING:
                 # Switching, leaving or accusation: pending rounds go STALE here, so a
                 # late model answer can only settle usage, never write a reply.
-                repository.invalidate_pending(session_id, now)
+                rounds.invalidate_pending(session_id, now)
             after = repository.load(row, case)
             data = decision.data(before, after, template)
             if isinstance(data, dict) and isinstance(data.get("session"), dict):
@@ -674,23 +677,23 @@ class GameService:
         """Store the interaction round with its fixed reply. When the NPC may use the model
         and the frozen budget allows it, the round starts PREPARING and a generation task is
         returned for dispatch after commit; otherwise it is final with a fallback reason."""
+        rounds = ConversationRepository(db)
         runtime = self._generation()
         fallback_reason = "GENERATION_DISABLED"
         pending_deadline = None
         if runtime is not None and runtime.mode_for(decision.generation_npc) == "READY":
             budget = SessionBudget.of(row)
-            if budget.admits(usage_of(db, row.session_id)):
+            if budget.admits(rounds.usage(row.session_id)):
                 pending_deadline = now + timedelta(seconds=budget.timeout_seconds)
             else:
                 fallback_reason = "GENERATION_BUDGET_EXHAUSTED"
-        conversation = repository.add_conversation(
+        conversation = rounds.add_conversation(
             row,
-            case,
             decision.conversation(case, request, after, data),
             fallback_reason=fallback_reason,
             pending_deadline=pending_deadline,
         )
-        view = views.conversation_view(repository, conversation, request, after.state, True)
+        view = views.conversation_view(rounds, conversation, request, after.state, True)
         request.status = "COMMITTED"
         if decision.conversation_data is not None:
             data = decision.conversation_data(view, data)
@@ -866,6 +869,7 @@ class GameService:
         runtime = self._generation()
         now = datetime.now(UTC)
         with self._sessions() as db, db.begin():
+            rounds = ConversationRepository(db)
             repository = SessionRepository(db)
             replay = self._replay(repository, visitor_id, command)
             if replay:
@@ -879,16 +883,16 @@ class GameService:
             request = self._new_request(visitor_id, command, "REPLY_RETRY", session_id, now)
             try:
                 self._require_writable(db, visitor_id, row, command)
-                found = repository.find_conversation(session_id, conversation_id)
+                found = rounds.find_conversation(session_id, conversation_id)
                 if found is None:
                     raise ApiProblem("CONVERSATION_NOT_FOUND", "没有找到该对话轮次。")
                 conversation, _ = found
-                repository.expire_pending(session_id, now)
-                retry_ok = retry_allowed(repository, conversation, saved.state, True, now)
+                rounds.expire_pending(session_id, now)
+                retry_ok = retry_allowed(rounds, conversation, saved.state, True, now)
                 if not retry_ok:
                     raise ApiProblem("REPLY_RETRY_NOT_ALLOWED", "该轮回复当前不能重试。")
-                if repository.has_other_pending(session_id, conversation_id):
-                    pending = repository.pending_round(session_id)
+                if rounds.has_other_pending(session_id, conversation_id):
+                    pending = rounds.pending_round(session_id)
                     raise ApiProblem(
                         "GENERATION_BUSY",
                         "上一条回复还在生成中，等它完成或失效后再继续。",
@@ -897,7 +901,7 @@ class GameService:
                 if runtime is None or runtime.gateway is None:
                     raise ApiProblem("REPLY_RETRY_NOT_ALLOWED", "当前没有可用的生成通道。")
                 budget = SessionBudget.of(row)
-                if not budget.admits(usage_of(db, session_id)):
+                if not budget.admits(rounds.usage(session_id)):
                     raise ApiProblem(
                         "GENERATION_BUDGET_EXHAUSTED",
                         "本局的生成额度已用完，只能使用固定回复。",
@@ -918,7 +922,7 @@ class GameService:
                     command, request, saved, after, {"conversation_id": str(conversation_id)}
                 )
                 result["conversation"] = views.conversation_view(
-                    repository, conversation, request, after.state, True
+                    rounds, conversation, request, after.state, True
                 )
                 result["state_changed"] = False
                 return self._finish(
