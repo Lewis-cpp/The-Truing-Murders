@@ -137,7 +137,7 @@ def check_reply(case: Case, state: GameState, npc_id: str, text: str, guard: Gua
         return "TRUTH_LEAK"
     npc = state.npcs[npc_id]
     for secret in guard.secrets:
-        lie = next((item for item in case.lies if item.id == secret.lie_id), None)
+        lie = case.lie(secret.lie_id)
         if lie is None:
             continue
         # Only the owner, once admitted, may say it; to everyone else every phrase is shut,

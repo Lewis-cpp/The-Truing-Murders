@@ -12,7 +12,7 @@ from backend.domain.models import (
     NPCState,
     Phase,
 )
-from backend.domain.rules import chains_of, lie_by_id, present
+from backend.domain.rules import present
 from backend.resources import resource_path
 
 
@@ -107,7 +107,7 @@ def validate_case(case: Case) -> None:
             raise ValueError("可审讯人物必须配置初始压力与信任。")
         if character.personality is None or character.speech_style is None:
             raise ValueError("可审讯人物必须配置性格与说话风格。")
-        if not chains_of(case, character.id) and character.default_reply is None:
+        if not case.chains_of(character.id) and character.default_reply is None:
             raise ValueError("没有谎言链的可审讯人物必须配置默认回复。")
     for choice in case.suspects:
         if choice.id not in characters or not characters[choice.id].interrogatable:
@@ -181,7 +181,7 @@ def validate_case(case: Case) -> None:
             evidence_ids=frozenset(evidence_ids),
         )
         for lie_id in chain.lie_ids:
-            lie = lie_by_id(case, lie_id)
+            lie = case.lie(lie_id)
             materials = (
                 set(lie.counterevidence.all_of)
                 | set(lie.counterevidence.any_of)

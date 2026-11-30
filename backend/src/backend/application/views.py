@@ -45,10 +45,6 @@ def iso(value) -> str | None:
     return value.isoformat().replace("+00:00", "Z") if value else None
 
 
-def _name_of(case: Case, character_id: str | None) -> str:
-    return next((c.name for c in case.characters if c.id == character_id), character_id or "")
-
-
 def _granting_scene(case: Case, evidence_id: str) -> str:
     return next(
         scene.id
@@ -64,7 +60,7 @@ def _public_source(case: Case, kind: str, source_id: str | None) -> dict:
     if kind == "EVIDENCE":
         evidence = next(e for e in case.evidence if e.id == source_id)
         return {"kind": "EVIDENCE", "id": source_id, "label": evidence.title}
-    return {"kind": "NPC", "id": source_id, "label": _name_of(case, source_id)}
+    return {"kind": "NPC", "id": source_id, "label": case.name_of(source_id)}
 
 
 def session_summary(
@@ -115,7 +111,7 @@ def known_information(case: Case, saved: SavedGame, knowledge_id: str) -> dict:
         source = {"kind": "PUBLIC", "id": None, "label": PUBLIC_LABEL}
     else:
         speaker = knowledge_speaker(case, knowledge_id)
-        source = {"kind": "NPC", "id": speaker, "label": _name_of(case, speaker)}
+        source = {"kind": "NPC", "id": speaker, "label": case.name_of(speaker)}
     return {
         "information_ref": {"kind": "KNOWLEDGE", "id": knowledge.id},
         "content": knowledge.content,
@@ -131,7 +127,7 @@ def npc_view(case: Case, saved: SavedGame, npc_id: str) -> dict:
     """Emotion, admission and evasion only; pressure and trust are never shown as numbers."""
     state = saved.state
     npc = state.npcs[npc_id]
-    character = next(c for c in case.characters if c.id == npc_id)
+    character = case.character(npc_id)
     is_active = state.active_npc_id == npc_id
     is_evading = is_active and evading(case, npc)
     citable = citable_testimony(case, state, npc_id)

@@ -373,7 +373,7 @@ class SessionRepository:
                         LieStage.UNBROKEN, [], None, None
                     )
                     stage = after_npc.lies[lie_id]
-                    lie = next(item for item in case.lies if item.id == lie_id)
+                    lie = case.lie(lie_id)
                     refs = (
                         set(lie.counterevidence.all_of)
                         | set(lie.counterevidence.any_of)

@@ -93,9 +93,7 @@ class Game:
                     "credibility": "UNVERIFIED",
                     "source": "案件公开信息"
                     if k.disclosure == "PUBLIC"
-                    else next(
-                        c.name for c in case.characters if c.id == knowledge_speaker(case, k.id)
-                    ),
+                    else case.name_of(knowledge_speaker(case, k.id)),
                 }
                 for k in case.knowledge
                 if k.disclosure == "PUBLIC" or k.id in state.disclosed_knowledge
@@ -128,7 +126,7 @@ class Game:
 
     def talk(self, npc_id: str) -> str:
         guard(self._state, "talk")
-        character = next((c for c in self._case.characters if c.id == npc_id), None)
+        character = self._case.character(npc_id)
         if character is None or not character.interrogatable:
             raise GameError("该角色不在本版本可审讯范围内。", "NPC_NOT_FOUND")
         self._commit(transition(self._state, "talk", npc_id))

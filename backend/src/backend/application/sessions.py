@@ -766,7 +766,7 @@ class GameService:
 
     @staticmethod
     def _check_npc(case: Case, npc_id: str) -> None:
-        character = next((c for c in case.characters if c.id == npc_id), None)
+        character = case.character(npc_id)
         if character is None:
             raise ApiProblem("NPC_NOT_FOUND", "找不到该角色。")
         if not character.interrogatable:

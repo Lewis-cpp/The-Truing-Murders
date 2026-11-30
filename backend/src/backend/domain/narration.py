@@ -65,7 +65,7 @@ def presentation(
     leave: str = LEAVE,
 ) -> Narration:
     code = rules.present_outcome(case, before, after, npc_id, evidence_id)
-    label = f"这份材料和{_active_name(case, after)}现在的说法无关。"
+    label = f"这份材料和{case.name_of(after.active_npc_id)}现在的说法无关。"
     return _narrate(case, code, before, after, label, current_statement(case, after, npc_id), leave)
 
 
@@ -85,17 +85,12 @@ def contradiction(
     return _narrate(case, code, before, after, f"矛盾成立：{match.explanation}", match.reply, leave)
 
 
-def _active_name(case: Case, state: GameState) -> str:
-    npc_id = state.active_npc_id
-    return next((c.name for c in case.characters if c.id == npc_id), npc_id or "")
-
-
 def _narrate(
     case: Case, code: str, before: GameState, after: GameState, label: str, reply: str, leave: str
 ) -> Narration:
     """`label` is the move's own words for codes without a fixed summary."""
     policy = case.interrogation
-    name = _active_name(case, after)
+    name = case.name_of(after.active_npc_id)
     if code == "NPC_EVADING":
         return Narration(code, f"{name}在回避，暂时问不出什么；{leave}后再来。", policy.evade_reply)
     if code == "EVASION_STARTED":

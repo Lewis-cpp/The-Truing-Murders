@@ -258,7 +258,7 @@ def build_context(
     summary: MemorySummary | None = None,
 ) -> AuthorizedContext:
     budget = budget or ContextBudget()
-    character = next(c for c in case.characters if c.id == npc_id)
+    character = case.character(npc_id)
     npc = state.npcs[npc_id]
     lines, refs = authorized_lines(case, state, npc_id)
     lines.append(f"- 本轮结果：{fixed_reply}")

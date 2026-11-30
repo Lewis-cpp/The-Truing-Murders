@@ -3,6 +3,7 @@ import json
 from dataclasses import replace
 
 from backend.domain.evidence import (
+    current_layer,
     current_statement,
     knowledge_speaker,
     require_held,
@@ -41,24 +42,16 @@ def _clamp(value: int) -> int:
     return max(0, min(100, value))
 
 
-def lie_by_id(case: Case, lie_id: str) -> Lie:
-    return next(lie for lie in case.lies if lie.id == lie_id)
-
-
-def chains_of(case: Case, npc_id: str) -> tuple[LieChain, ...]:
-    return tuple(chain for chain in case.lie_chains if chain.npc_id == npc_id)
-
-
 def _relevant_layers(case: Case, npc_id: str, stages) -> list[Lie]:
     """Admitted layers plus the current (first unadmitted) layer of every chain."""
     layers = []
-    for chain in chains_of(case, npc_id):
+    for chain in case.chains_of(npc_id):
         for lie_id in chain.lie_ids:
             if stages[lie_id] == LieStage.ADMITTED:
-                layers.append(lie_by_id(case, lie_id))
-        current = next((lid for lid in chain.lie_ids if stages[lid] != LieStage.ADMITTED), None)
+                layers.append(case.lie(lie_id))
+        current = current_layer(chain, stages)
         if current is not None:
-            layers.append(lie_by_id(case, current))
+            layers.append(case.lie(current))
     return layers
 
 
@@ -108,7 +101,7 @@ def new_game(case: Case) -> GameState:
             continue
         lies = {
             lie_id: LieStage.UNBROKEN
-            for chain in chains_of(case, character.id)
+            for chain in case.chains_of(character.id)
             for lie_id in chain.lie_ids
         }
         npcs[character.id] = NPCState(character.initial_pressure, character.initial_trust, lies)
@@ -196,9 +189,9 @@ def present(case: Case, state: GameState, npc_id: str, evidence_id: str) -> Game
         e.id for e in case.evidence if e.id in npc.presented and e.credibility == "VERIFIED"
     )
     new_lies = dict(npc.lies)
-    for chain in chains_of(case, npc_id):
+    for chain in case.chains_of(npc_id):
         for index, lie_id in enumerate(chain.lie_ids):
-            lie = lie_by_id(case, lie_id)
+            lie = case.lie(lie_id)
             if stages_s0[lie_id] != LieStage.UNBROKEN or not _prerequisite_met(
                 chain, index, stages_s0
             ):
@@ -206,9 +199,9 @@ def present(case: Case, state: GameState, npc_id: str, evidence_id: str) -> Game
             if lie.counterevidence.satisfied(verified):
                 new_lies[lie_id] = LieStage.BROKEN
     disclosed = state.disclosed_knowledge
-    for chain in chains_of(case, npc_id):
+    for chain in case.chains_of(npc_id):
         for index, lie_id in enumerate(chain.lie_ids):
-            lie = lie_by_id(case, lie_id)
+            lie = case.lie(lie_id)
             if new_lies[lie_id] != LieStage.BROKEN or not _prerequisite_met(
                 chain, index, stages_s0
             ):

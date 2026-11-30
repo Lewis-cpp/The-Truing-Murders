@@ -6,6 +6,7 @@ from backend.domain.models import (
     Case,
     GameError,
     GameState,
+    LieChain,
     LieStage,
     Verdict,
 )
@@ -78,6 +79,11 @@ def validate_draft(case: Case, state: GameState, draft: AccusationDraft) -> None
     _check_links(draft.evidence_links, draft.steps, draft.cited_evidence_ids)
 
 
+def current_layer(chain: LieChain, stages) -> str | None:
+    """The first layer of the chain not yet admitted; None once every layer is admitted."""
+    return next((lie_id for lie_id in chain.lie_ids if stages[lie_id] != LieStage.ADMITTED), None)
+
+
 def current_statement(
     case: Case, state: GameState, npc_id: str, *, ignore_evasion: bool = False
 ) -> str:
@@ -88,14 +94,13 @@ def current_statement(
     npc = state.npcs[npc_id]
     if not ignore_evasion and evading(case, npc):
         return case.interrogation.evade_reply
-    chains = [chain for chain in case.lie_chains if chain.npc_id == npc_id]
+    chains = case.chains_of(npc_id)
     if not chains:
-        character = next(c for c in case.characters if c.id == npc_id)
-        return character.default_reply or ""
+        return case.character(npc_id).default_reply or ""
     lines = []
     for chain in chains:
-        current = next((lid for lid in chain.lie_ids if npc.lies[lid] != LieStage.ADMITTED), None)
-        lie = next(lie for lie in case.lies if lie.id == (current or chain.lie_ids[-1]))
+        current = current_layer(chain, npc.lies)
+        lie = case.lie(current or chain.lie_ids[-1])
         if current is None:
             lines.append(lie.statements.admitted)
         else:

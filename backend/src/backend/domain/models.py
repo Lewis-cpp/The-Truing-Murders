@@ -249,6 +249,20 @@ class Case(Definition):
     truth: Truth
     scoring: Scoring
 
+    def character(self, character_id: str | None) -> Character | None:
+        return next((c for c in self.characters if c.id == character_id), None)
+
+    def name_of(self, character_id: str | None) -> str:
+        """The character's name, or the id itself when it names nobody in the case."""
+        character = self.character(character_id)
+        return character.name if character else character_id or ""
+
+    def lie(self, lie_id: str) -> Lie | None:
+        return next((lie for lie in self.lies if lie.id == lie_id), None)
+
+    def chains_of(self, npc_id: str) -> tuple[LieChain, ...]:
+        return tuple(chain for chain in self.lie_chains if chain.npc_id == npc_id)
+
 
 class StepEvidenceLink(Definition):
     step_id: Text
