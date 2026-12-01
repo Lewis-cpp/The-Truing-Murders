@@ -118,12 +118,12 @@ export class InstituteEngine {
       powerPreference: 'high-performance',
     })
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.12
+    this.renderer.toneMappingExposure = 1.1
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     // r187 folded PCFSoftShadowMap into PCFShadowMap; softness comes from shadow.radius.
     this.renderer.shadowMap.type = THREE.PCFShadowMap
-    this.scene.background = new THREE.Color(0x070a0f)
-    this.scene.fog = new THREE.FogExp2(0x0b1018, 0.026)
+    this.scene.background = new THREE.Color(0x05080c)
+    this.scene.fog = new THREE.FogExp2(0x091018, 0.032)
 
     this.world = buildWorld(options.roomLabels)
     this.scene.add(this.world.root)
@@ -133,7 +133,7 @@ export class InstituteEngine {
     this.controller.reducedMotion = options.reducedMotion
     this.controller.teleport(SPAWN.x, SPAWN.z, SPAWN.yaw)
 
-    this.torch = new THREE.SpotLight(0xeef3f8, 6.8, 16, 0.56, 0.72, 1.5)
+    this.torch = new THREE.SpotLight(0xe4eef8, 16, 16, 0.55, 0.75, 1.6)
     this.torch.castShadow = true
     this.torch.shadow.mapSize.set(1024, 1024)
     this.torch.shadow.bias = -0.0008
@@ -678,10 +678,11 @@ export class InstituteEngine {
       prop.beaconMat.emissiveIntensity = 1.2 + glow * 0.9
       prop.beacon.scale.setScalar(0.85 + glow * 0.25)
     }
-    for (const [i, light] of this.world.emergency.entries()) {
-      const dip = Math.sin(t * 13 + i * 5) > 0.985 ? 0.45 : 1
-      light.intensity = (i ? 16 : 18) * dip * (0.94 + 0.06 * Math.sin(t * 3.1 + i))
-    }
+    // A failing starter: steady most of the time, then a short stutter every ~7s.
+    const s = t % 7.3
+    const on = s > 0.7 || Math.sin(s * 41) > 0.35
+    this.world.flicker.light.intensity = on ? 26 : 1
+    this.world.flicker.tube.emissiveIntensity = on ? 3.2 : 0.12
     const pulse = 0.5 + 0.5 * Math.sin(t * 1.8)
     this.world.alarm.light.intensity = 1 + pulse * 6
     this.world.alarm.dome.emissiveIntensity = 0.6 + pulse * 3

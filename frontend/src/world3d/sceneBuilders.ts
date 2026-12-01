@@ -67,7 +67,7 @@ export interface BuiltWorld {
   doors: Map<string, DoorRig>
   npcs: Map<string, NpcRig>
   occluders: Box3[]
-  emergency: THREE.SpotLight[]
+  flicker: { light: THREE.SpotLight; tube: THREE.MeshStandardMaterial }
   alarm: { light: THREE.PointLight; dome: THREE.MeshStandardMaterial }
   copier: THREE.PointLight
   lightning: { light: THREE.DirectionalLight; sky: THREE.MeshBasicMaterial }
@@ -776,11 +776,6 @@ function buildHall(root: THREE.Group) {
   for (const sx of [-1, 1])
     for (const sz of [-1, 1])
       box(root, surfaceMaterial('metal'), 0.03, 0.4, 0.03, -8.4 + sx * 0.5, 0, -0.4 + sz * 0.26)
-  // Emergency fixtures and an exit sign; the ceiling panels are dark tonight.
-  for (const x of [-5.4, 5.4])
-    box(root, mat(0x3a2a14, 0.4, 0, 0xffa640, 2.4), 0.5, 0.06, 0.14, x, CEILING - 0.07, 0)
-  for (let x = -9; x <= 9; x += 3)
-    box(root, mat(0x2b2e33, 0.3, 0.2), 0.6, 0.02, 0.6, x, CEILING - 0.02, 0)
   const exit = new THREE.Mesh(
     new THREE.PlaneGeometry(0.6, 0.22),
     labelMaterial('安全出口', '#64ff9c'),
@@ -878,6 +873,34 @@ function buildDoor(root: THREE.Group, spec: DoorSpec, label: string): DoorRig {
 /** A 2.5D HD painted portrait cut cleanly out of its dark backdrop, grounded by a soft
  *  floor contact shadow and rim ring, and live-synced with the suspect's display_state.
  *  Wrapped inside `placeholder` so dropping in `npc_NPC0x.glb` replaces the whole figure. */
+const PORTRAIT_GLOW = 0.1
+
+/** Pulls the warm studio-lit paintings toward the corridor's cold, low-key look and darkens
+ * the cutout fringe so the edge reads as a silhouette rather than a sticker. */
+function gradePortrait(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+      vec3 portraitGrade(vec3 c) {
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = mix(vec3(l), c, 0.7) * vec3(0.9, 0.97, 1.06);
+        return c - 0.25 * c * c;
+      }`,
+    )
+    .replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      diffuseColor.rgb = portraitGrade(diffuseColor.rgb)
+        * mix(0.35, 1.0, smoothstep(0.02, 0.6, diffuseColor.a));`,
+    )
+    .replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      totalEmissiveRadiance = portraitGrade(totalEmissiveRadiance);`,
+    )
+}
+
 function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
   const group = new THREE.Group()
   group.position.set(anchor.x, 0, anchor.z)
@@ -910,14 +933,22 @@ function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
     map: initialMap,
     emissive: 0xffffff,
     emissiveMap: initialMap,
-    emissiveIntensity: 0.44,
+    // Only a faint self-light floor so a suspect in a dead-tube gap is still findable;
+    // the corridor's own lights do the rest.
+    emissiveIntensity: PORTRAIT_GLOW,
     roughness: 0.85,
     metalness: 0,
     transparent: true,
     alphaTest: 0.02,
     side: THREE.DoubleSide,
   })
-  const portraitMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.92), portraitMat)
+  portraitMat.onBeforeCompile = gradePortrait
+  portraitMat.customProgramCacheKey = () => 'portrait-grade'
+  const portraitGeo = new THREE.PlaneGeometry(0.75, 1.92)
+  // Bent normals (up and toward the viewer) so ceiling tubes light the flat cutout like a body.
+  const normals = portraitGeo.attributes.normal
+  for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 0.55, 0.835)
+  const portraitMesh = new THREE.Mesh(portraitGeo, portraitMat)
   portraitMesh.position.y = 0.96
   portraitMesh.renderOrder = 2
   placeholder.add(portraitMesh)
@@ -944,7 +975,7 @@ function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
         rig.portraitUrl = url
       }
       portraitMat.color.setHex(dimmed ? 0x8590a2 : 0xffffff)
-      portraitMat.emissiveIntensity = dimmed ? 0.24 : 0.44
+      portraitMat.emissiveIntensity = dimmed ? PORTRAIT_GLOW / 2 : PORTRAIT_GLOW
     },
   }
   return rig
@@ -953,20 +984,49 @@ function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
 // ---------------------------------------------------------------- lights
 
 function buildLights(root: THREE.Group) {
-  // Lifted ambient hemisphere so walls, shelves and doors read clearly without losing noir mood.
-  root.add(new THREE.HemisphereLight(0x546884, 0x1a1f28, 0.95))
-  const emergency = [
-    spot(root, 0xffad5a, 18, [-5.4, CEILING - 0.12, 0], [-5.4, 0, 0.2], 1.15, 13, true),
-    spot(root, 0xffad5a, 16, [5.4, CEILING - 0.12, 0], [5.4, 0, 0.2], 1.15, 13),
-  ]
+  // Low cold ambient: contrast comes from the corridor's pools of fluorescent light, not fill.
+  root.add(new THREE.HemisphereLight(0x3e5470, 0x0b0e13, 0.75))
+  // Corridor ceiling: twin-tube fluorescent fittings, some dead tonight, one stuttering.
+  const housing = mat(0x23272c, 0.45, 0.4)
+  const lit = mat(0xeaf6ff, 0.3, 0, 0xd6ecff, 3.2)
+  const dead = mat(0x7c868f, 0.35)
+  const flickerTube = new THREE.MeshStandardMaterial({
+    color: 0xeaf6ff,
+    roughness: 0.3,
+    emissive: 0xd6ecff,
+    emissiveIntensity: 3.2,
+  })
+  let flicker: THREE.SpotLight | undefined
+  for (const x of [-9, -6, -3, 0, 3, 6, 9]) {
+    const state = x === 3 ? 'flicker' : x === -3 || x === 9 ? 'dead' : 'lit'
+    box(root, housing, 1.3, 0.05, 0.3, x, CEILING - 0.05, 0)
+    for (const z of [-0.07, 0.07]) {
+      const tube = cyl(
+        root,
+        state === 'flicker' ? flickerTube : state === 'dead' ? dead : lit,
+        0.024,
+        1.18,
+        0,
+        0,
+        0,
+        10,
+      )
+      tube.rotation.z = Math.PI / 2
+      tube.position.set(x, CEILING - 0.08, z)
+      tube.castShadow = false
+    }
+    if (state === 'dead') continue
+    const light = spot(root, 0xcfe6ff, 26, [x, CEILING - 0.1, 0], [x, 0, 0], 1.0, 8, x === -6)
+    if (state === 'flicker') flicker = light
+  }
   // S01: balanced desk lamp (soft shadow without blowing out paper) + moonlit grille & room fill.
   spot(root, 0xffb870, 7.2, [-6.2, 1.24, -7.45], [-5.4, 0.72, -7.0], 1.18, 7.5, true)
-  point(root, 0x6d8fbf, 2.8, [-1.4, 1.8, -5.6], 6.5)
-  point(root, 0x9aa8c0, 2.6, [-5.4, 2.85, -5.2], 9)
+  point(root, 0x6d8fbf, 3.6, [-1.4, 1.8, -5.6], 6.5)
+  point(root, 0x9aa8c0, 4.2, [-5.4, 2.85, -5.2], 9)
   // S02: reading lamp over the counter, copier standby glow and soft fill.
   point(root, 0xffc27a, 4.2, [-4.6, 1.65, 5.3], 6.5)
   const copier = point(root, 0x4dff9a, 1.8, [-8.9, 1.2, 8.4], 4)
-  point(root, 0x8fa0b5, 2.6, [-5.4, 2.85, 6.6], 9)
+  point(root, 0x8fa0b5, 3.6, [-5.4, 2.85, 6.6], 9)
   // S03: cool server room light and one warm work lamp at the far desk.
   point(root, 0x5c94ff, 4.4, [2.5, 2.7, -6.5], 8.5)
   point(root, 0x5c94ff, 3.6, [7.2, 2.7, -5.8], 8.5)
@@ -987,20 +1047,19 @@ function buildLights(root: THREE.Group) {
   domeMesh.position.set(9.5, CEILING, 2.6)
   root.add(domeMesh)
   point(root, 0xffb15c, 3.8, [1.8, 1.35, 6.7], 6)
-  point(root, 0x8f99a8, 2.2, [5.4, 2.85, 6.2], 8.5)
-  // Cold window light on the lounge and gentle fill along the corridor.
+  point(root, 0x8f99a8, 3.6, [5.4, 2.85, 6.2], 8.5)
+  // Cold window light on the lounge.
   point(root, 0x7f9fd0, 3.6, [-10.2, 2.2, 0], 7.5)
-  point(root, 0x7c8ea8, 2.2, [0, 2.8, 0], 9)
-  // Subtle warm top-rim accents above each suspect so they blend naturally into the corridor.
+  // Faint cold top light over each suspect, matching the tubes, so nobody vanishes in a gap.
   for (const n of NPCS)
     point(
       root,
-      0xffd2a6,
-      1.4,
+      0xb4cbe6,
+      1.2,
       [n.x + Math.sin(n.yaw) * 0.45, 2.7, n.z + Math.cos(n.yaw) * 0.45],
       3.8,
     )
-  return { emergency, alarm: { light: alarm, dome }, copier }
+  return { flicker: { light: flicker!, tube: flickerTube }, alarm: { light: alarm, dome }, copier }
 }
 
 // ---------------------------------------------------------------- entry point
@@ -1044,7 +1103,7 @@ export function buildWorld(roomLabels: Record<string, string>): BuiltWorld {
     doors,
     npcs,
     occluders,
-    emergency: lights.emergency,
+    flicker: lights.flicker,
     alarm: lights.alarm,
     copier: lights.copier,
     lightning: { light: window.light, sky: window.sky },

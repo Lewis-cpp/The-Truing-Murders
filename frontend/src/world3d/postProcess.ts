@@ -1,7 +1,7 @@
 // Cinematic single-pass grade adapted from Anchor's anchor_post shader, without its
-// hand-drawn outlines and posterising: cold shadows, warm highlights, a faint chromatic
-// fringe, a lifted black, a warm vignette and fine grain, after a soft high-threshold bloom
-// that only catches screens, LEDs and alarm lights.
+// hand-drawn outlines and posterising: a late-night fluorescent look — teal shadows, cold
+// highlights, a soft S-curve, a faint chromatic fringe, a cold vignette and fine grain,
+// after a soft high-threshold bloom that only catches tubes, screens, LEDs and alarm lights.
 import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
@@ -17,7 +17,7 @@ export const CinematicGradeShader = {
     uTime: { value: 0 },
     uGrain: { value: 0.026 },
     uAberration: { value: 0.001 },
-    uVignette: { value: 0.3 },
+    uVignette: { value: 0.38 },
     uFlash: { value: 0 },
   },
   vertexShader: /* glsl */ `
@@ -36,14 +36,17 @@ export const CinematicGradeShader = {
       vec3 c = vec3(texture2D(tDiffuse, vUv + shift).r, texture2D(tDiffuse, vUv).g,
                     texture2D(tDiffuse, vUv - shift).b);
       float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      // Split-tone: cold blue-green in the shadows, warm amber in the highlights.
-      vec3 cold = vec3(0.9, 0.97, 1.08);
-      vec3 warm = vec3(1.05, 1.0, 0.92);
-      c *= mix(cold, warm, smoothstep(0.08, 0.65, luma));
-      c = max(c, vec3(0.016, 0.02, 0.026)) + vec3(0.008, 0.01, 0.014);
+      // Split-tone: deep teal-blue shadows, faintly green-cyan fluorescent highlights.
+      vec3 shadowTint = vec3(0.84, 0.96, 1.12);
+      vec3 lightTint = vec3(0.97, 1.03, 1.03);
+      c *= mix(shadowTint, lightTint, smoothstep(0.06, 0.6, luma));
+      // Gentle S-curve: deeper blacks, crisper falloff at the edge of each light pool.
+      c = clamp(c, 0.0, 1.0);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.2);
+      c = max(c, vec3(0.006, 0.009, 0.014));
       c += vec3(0.55, 0.65, 0.85) * uFlash * 0.18;
       float vig = smoothstep(0.92, 0.25, sqrt(r2) * (1.0 + uVignette));
-      c *= mix(vec3(0.62, 0.54, 0.48), vec3(1.0), vig);
+      c *= mix(vec3(0.52, 0.6, 0.68), vec3(1.0), vig);
       c += (hash(vUv * 917.0 + uTime) - 0.5) * uGrain;
       gl_FragColor = vec4(c, 1.0);
     }
