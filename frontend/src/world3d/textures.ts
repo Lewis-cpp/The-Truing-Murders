@@ -400,7 +400,8 @@ export function floorShadowTexture(): THREE.CanvasTexture {
 /** Position-aware smooth-gradient flood-fill background removal for painted portraits on
  *  radial-lit dark slate studio backdrops: removes the entire top backlight gradient cleanly,
  *  protects dark suits/jackets via local edge barrier + torso slit closure + largest-component
- *  filtering, then extends tailored dark trousers and shoes down to y = 0 for floor grounding. */
+ *  filtering, then shrinks the bust to human proportions over painted trousers and shoes that
+ *  reach the floor. */
 function processPortraitImage(img: HTMLImageElement, target: HTMLCanvasElement) {
   const maxW = 512
   const w = Math.min(maxW, img.naturalWidth || maxW)
@@ -408,8 +409,7 @@ function processPortraitImage(img: HTMLImageElement, target: HTMLCanvasElement) 
     1,
     Math.round(w * ((img.naturalHeight || 682) / (img.naturalWidth || maxW))),
   )
-  // Extend lower body (92% of bust height) so waist sits at real hip height (~0.92m)
-  // and full standing proportions match the 1.92m corridor plane at 1:1 aspect ratio.
+  // Canvas = bust + 92% for legs, matching the 0.75 x 1.92m corridor plane's aspect.
   const extH = Math.round(bustH * 0.92)
   const h = bustH + extH
   target.width = w
@@ -546,74 +546,78 @@ function processPortraitImage(img: HTMLImageElement, target: HTMLCanvasElement) 
   }
 
   // Keep only the largest connected foreground component (eliminates all floating backdrop grain).
-  const visited = new Uint8Array(total)
-  let bestCount = 0
-  let bestSeed = -1
-  for (let y = 0; y < bustH; y += 2) {
-    for (let x = 0; x < w; x += 2) {
-      const start = y * w + x
-      if (bg[start] || visited[start]) continue
+  const keepLargest = (mask: Uint8Array) => {
+    const visited = new Uint8Array(total)
+    let bestCount = 0
+    let bestSeed = -1
+    for (let y = 0; y < bustH; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        const start = y * w + x
+        if (mask[start] || visited[start]) continue
+        let qh = 0
+        let qt = 0
+        queue[qt++] = start
+        visited[start] = 1
+        while (qh < qt) {
+          const cur = queue[qh++]
+          const cx = cur % w
+          const cy = (cur - cx) / w
+          if (cx > 0 && !mask[cur - 1] && !visited[cur - 1]) {
+            visited[cur - 1] = 1
+            queue[qt++] = cur - 1
+          }
+          if (cx + 1 < w && !mask[cur + 1] && !visited[cur + 1]) {
+            visited[cur + 1] = 1
+            queue[qt++] = cur + 1
+          }
+          if (cy > 0 && !mask[cur - w] && !visited[cur - w]) {
+            visited[cur - w] = 1
+            queue[qt++] = cur - w
+          }
+          if (cy + 1 < bustH && !mask[cur + w] && !visited[cur + w]) {
+            visited[cur + w] = 1
+            queue[qt++] = cur + w
+          }
+        }
+        if (qt > bestCount) {
+          bestCount = qt
+          bestSeed = start
+        }
+      }
+    }
+
+    const out = new Uint8Array(total)
+    out.fill(1)
+    if (bestSeed >= 0) {
       let qh = 0
       let qt = 0
-      queue[qt++] = start
-      visited[start] = 1
+      queue[qt++] = bestSeed
+      out[bestSeed] = 0
       while (qh < qt) {
         const cur = queue[qh++]
         const cx = cur % w
         const cy = (cur - cx) / w
-        if (cx > 0 && !bg[cur - 1] && !visited[cur - 1]) {
-          visited[cur - 1] = 1
+        if (cx > 0 && !mask[cur - 1] && out[cur - 1]) {
+          out[cur - 1] = 0
           queue[qt++] = cur - 1
         }
-        if (cx + 1 < w && !bg[cur + 1] && !visited[cur + 1]) {
-          visited[cur + 1] = 1
+        if (cx + 1 < w && !mask[cur + 1] && out[cur + 1]) {
+          out[cur + 1] = 0
           queue[qt++] = cur + 1
         }
-        if (cy > 0 && !bg[cur - w] && !visited[cur - w]) {
-          visited[cur - w] = 1
+        if (cy > 0 && !mask[cur - w] && out[cur - w]) {
+          out[cur - w] = 0
           queue[qt++] = cur - w
         }
-        if (cy + 1 < bustH && !bg[cur + w] && !visited[cur + w]) {
-          visited[cur + w] = 1
+        if (cy + 1 < bustH && !mask[cur + w] && out[cur + w]) {
+          out[cur + w] = 0
           queue[qt++] = cur + w
         }
       }
-      if (qt > bestCount) {
-        bestCount = qt
-        bestSeed = start
-      }
     }
+    return out
   }
-
-  const cleanBg = new Uint8Array(total)
-  cleanBg.fill(1)
-  if (bestSeed >= 0) {
-    let qh = 0
-    let qt = 0
-    queue[qt++] = bestSeed
-    cleanBg[bestSeed] = 0
-    while (qh < qt) {
-      const cur = queue[qh++]
-      const cx = cur % w
-      const cy = (cur - cx) / w
-      if (cx > 0 && !bg[cur - 1] && cleanBg[cur - 1]) {
-        cleanBg[cur - 1] = 0
-        queue[qt++] = cur - 1
-      }
-      if (cx + 1 < w && !bg[cur + 1] && cleanBg[cur + 1]) {
-        cleanBg[cur + 1] = 0
-        queue[qt++] = cur + 1
-      }
-      if (cy > 0 && !bg[cur - w] && cleanBg[cur - w]) {
-        cleanBg[cur - w] = 0
-        queue[qt++] = cur - w
-      }
-      if (cy + 1 < bustH && !bg[cur + w] && cleanBg[cur + w]) {
-        cleanBg[cur + w] = 0
-        queue[qt++] = cur + w
-      }
-    }
-  }
+  const cleanBg = keepLargest(bg)
 
   // Seal narrow interior shadow creases in dark lower-torso jackets (<= 42px wide / <= 26px tall).
   const lowerStart = Math.floor(bustH * 0.5)
@@ -626,7 +630,8 @@ function processPortraitImage(img: HTMLImageElement, target: HTMLCanvasElement) 
       }
       const start = x
       while (x < w && cleanBg[y * w + x]) x++
-      if (start > 0 && x < w && x - start <= 42) {
+      // Skip runs outside the central torso: there they bridge an arm-to-hip gap or backdrop noise.
+      if (start > w * 0.22 && x < w * 0.78 && x - start <= 42) {
         for (let k = start; k < x; k++) cleanBg[y * w + k] = 0
       }
     }
@@ -664,6 +669,24 @@ function processPortraitImage(img: HTMLImageElement, target: HTMLCanvasElement) 
     cleanBg.set(nextBg)
   }
 
+  // Open the mask (erode then dilate 4px) to drop thin streaks the crease sealing bridged to the contour.
+  const opened = new Uint8Array(cleanBg)
+  for (let pass = 0; pass < 8; pass++) {
+    const eroding = pass < 4
+    const prev = new Uint8Array(opened)
+    for (let y = 1; y < bustH - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x
+        if (eroding ? prev[i] : !prev[i] || cleanBg[i]) continue
+        const touch = eroding
+          ? prev[i - 1] || prev[i + 1] || prev[i - w] || prev[i + w]
+          : !prev[i - 1] || !prev[i + 1] || !prev[i - w] || !prev[i + w]
+        if (touch) opened[i] = eroding ? 1 : 0
+      }
+    }
+  }
+  cleanBg.set(keepLargest(opened))
+
   // Build smooth feathered alpha for the upper bust.
   let alpha = new Float32Array(total)
   for (let i = 0; i < total; i++) alpha[i] = cleanBg[i] ? 0 : 255
@@ -691,7 +714,22 @@ function processPortraitImage(img: HTMLImageElement, target: HTMLCanvasElement) 
     alpha = next
   }
 
-  // Measure median foreground waist span across the bottom 12 rows of the bust.
+  // Find the head's horizontal centre near the crown so a single hanging arm never drags the
+  // pelvis off the spine, then measure the bottom torso span around that axis.
+  const headMids: number[] = []
+  const midX = Math.floor(w * 0.5)
+  for (let y = Math.floor(bustH * 0.12); y < Math.floor(bustH * 0.22); y++) {
+    if (alpha[y * w + midX] <= 128) continue
+    let hl = midX
+    let hr = midX
+    while (hl > 0 && alpha[y * w + hl - 1] > 128) hl--
+    while (hr + 1 < w && alpha[y * w + hr + 1] > 128) hr++
+    if (hr - hl > w * 0.15) headMids.push((hl + hr) * 0.5)
+  }
+  headMids.sort((a, b) => a - b)
+  const rawSpine = headMids.length ? headMids[Math.floor(headMids.length / 2)] : w * 0.5
+  const spineX = Math.max(w * 0.46, Math.min(w * 0.54, rawSpine))
+
   const lefts: number[] = []
   const rights: number[] = []
   for (let y = Math.max(0, bustH - 14); y < bustH - 2; y++) {
@@ -716,147 +754,250 @@ function processPortraitImage(img: HTMLImageElement, target: HTMLCanvasElement) 
   }
   lefts.sort((a, b) => a - b)
   rights.sort((a, b) => a - b)
-  const waistL = lefts.length ? lefts[Math.floor(lefts.length / 2)] : Math.floor(w * 0.22)
-  const waistR = rights.length ? rights[Math.floor(rights.length / 2)] : Math.floor(w * 0.78)
-  const waistCenter = (waistL + waistR) / 2
-  const waistHalf = Math.max(w * 0.2, Math.min(w * 0.34, (waistR - waistL) * 0.45))
+  const waistL = lefts.length ? lefts[Math.floor(lefts.length / 2)] : Math.floor(w * 0.24)
+  const waistR = rights.length ? rights[Math.floor(rights.length / 2)] : Math.floor(w * 0.76)
+  const leftSpan = Math.max(0, spineX - waistL)
+  const rightSpan = Math.max(0, waistR - spineX)
+  // When one arm is raised and the other hangs beside the hip, the narrower side is the true hip.
+  const torsoHalf =
+    Math.abs(leftSpan - rightSpan) > w * 0.05
+      ? Math.min(leftSpan, rightSpan)
+      : (leftSpan + rightSpan) * 0.5
+  const waistCenter = spineX
+  const waistHalf = Math.max(w * 0.19, Math.min(w * 0.31, torsoHalf * 0.92))
 
-  // Blend the bottom 16% of the bust softly into dark noir shadow AND feather its last 18px
-  // of alpha so compositing over the tailored trousers below produces zero horizontal seam.
-  const shadeStart = Math.floor(bustH * 0.84)
-  const featherRows = 18
+  // The portraits carry a warm studio backlight rim. Darken the outer 3px and turn saturated
+  // orange within 10px cool, so the figure reads as lit by the corridor, not pasted in.
+  let edge = new Uint8Array(total)
+  for (let i = 0; i < total; i++) edge[i] = alpha[i] < 250 ? 1 : 0
+  const edgeDist = new Uint8Array(total)
+  for (let pass = 1; pass <= 10; pass++) {
+    const grown = new Uint8Array(edge)
+    for (let y = 1; y < bustH - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x
+        if (edge[i]) continue
+        if (edge[i - 1] || edge[i + 1] || edge[i - w] || edge[i + w]) {
+          grown[i] = 1
+          edgeDist[i] = pass
+        }
+      }
+    }
+    edge = grown
+  }
+
+  // Proportions: the portraits are cropped at the upper hip, ~3.5 head-heights below the crown,
+  // and painted broad (shoulders ~2.8 heads). Shrink the bust and give it 4.3 heads of leg so the
+  // figure stands ~8 heads tall with trousers as wide as the hips they hang from.
+  const pxm = h / 1.92
+  const s = 0.9
+  const legH = Math.round(bustH * 0.24 * s * 4.3)
+  const floorY = h - 4
+  const bustBottom = floorY - legH
+  const bustTop = bustBottom - bustH * s
+  const ox = (w - w * s) / 2
+  const cx = ox + waistCenter * s
+  const hipHalf = Math.min(0.185 * pxm, Math.max(0.15 * pxm, waistHalf * s * 0.95))
+
+  // Ease the bottom 12% of the bust into the trouser tone. Beside the hips the hem fades out over
+  // a rounded corner; over the hips it stays opaque and the trousers continue underneath.
+  const shadeStart = Math.floor(bustH * 0.88)
+  const hipL = waistCenter - hipHalf / s
+  const hipR = waistCenter + hipHalf / s
+  const featherRows = 14
   for (let y = 0; y < bustH; y++) {
     const shadeT = y > shadeStart ? (y - shadeStart) / Math.max(1, bustH - shadeStart) : 0
-    const shadeMix = Math.pow(shadeT, 1.5) * 0.82
+    const shadeMix = Math.pow(shadeT, 1.5) * 0.55
     const botDist = bustH - 1 - y
-    const botAlpha = botDist < featherRows ? botDist / featherRows : 1
     for (let x = 0; x < w; x++) {
       const i = y * w + x
       const p = i * 4
-      if (shadeMix > 0) {
-        d[p] = Math.round(d[p] * (1 - shadeMix) + 14 * shadeMix)
-        d[p + 1] = Math.round(d[p + 1] * (1 - shadeMix) + 17 * shadeMix)
-        d[p + 2] = Math.round(d[p + 2] * (1 - shadeMix) + 23 * shadeMix)
+      const lum = d[p] * 0.3 + d[p + 1] * 0.55 + d[p + 2] * 0.15
+      if (alpha[i] < 250 || (edgeDist[i] && edgeDist[i] <= 3)) {
+        const k = alpha[i] < 250 ? 0.5 : 0.5 + edgeDist[i] * 0.14
+        d[p] = Math.round((d[p] * 0.4 + lum * 0.6) * k)
+        d[p + 1] = Math.round((d[p + 1] * 0.4 + lum * 0.6) * k)
+        d[p + 2] = Math.round((d[p + 2] * 0.4 + lum * 0.6) * k * 1.08)
+      } else if (edgeDist[i] && d[p] > 40 && d[p] - d[p + 2] > d[p] * 0.5) {
+        d[p] = Math.round(lum * 0.7)
+        d[p + 1] = Math.round(lum * 0.76)
+        d[p + 2] = Math.round(lum * 0.86)
       }
-      d[p + 3] = Math.round(alpha[i] * botAlpha)
+      const outside = x < hipL ? hipL - x : x > hipR ? x - hipR : 0
+      const localShade =
+        outside > 16 ? shadeMix * Math.max(0.25, 1 - (outside - 16) / 36) : shadeMix
+      if (localShade > 0) {
+        d[p] = Math.round(d[p] * (1 - localShade) + 24 * localShade)
+        d[p + 1] = Math.round(d[p + 1] * (1 - localShade) + 27 * localShade)
+        d[p + 2] = Math.round(d[p + 2] * (1 - localShade) + 34 * localShade)
+      }
+      const rows = outside > 0 ? featherRows + Math.min(24, outside * 0.5) : 3
+      d[p + 3] = Math.round(alpha[i] * Math.min(1, botDist / rows))
     }
   }
 
-  // Paint full-proportion dark tailored trousers + dress shoes FIRST, then composite the
-  // feathered bust on top so the waist transition is completely seamless.
   const bustCanvas = document.createElement('canvas')
   bustCanvas.width = w
   bustCanvas.height = bustH
   const bustCtx = bustCanvas.getContext('2d')
   if (bustCtx) bustCtx.putImageData(bustData, 0, 0)
 
-  ctx.clearRect(0, 0, w, h)
-  ctx.save()
-  const hipY = bustH - 22
-  const inseamY = bustH + Math.round(extH * 0.14)
-  const kneeY = bustH + Math.round(extH * 0.5)
-  const ankleY = h - 26
-  const hipHalf = waistHalf * 1.02
-  const kneeOuter = waistHalf * 0.78
-  const kneeInner = Math.max(9, waistHalf * 0.09)
-  const ankleOuter = waistHalf * 0.62
-  const ankleInner = Math.max(14, waistHalf * 0.14)
-
-  const legGrad = ctx.createLinearGradient(0, hipY, 0, h)
-  legGrad.addColorStop(0, 'rgba(16, 19, 25, 0.99)')
-  legGrad.addColorStop(0.55, 'rgba(13, 16, 22, 0.99)')
-  legGrad.addColorStop(0.9, 'rgba(10, 12, 17, 0.98)')
-  legGrad.addColorStop(1, 'rgba(7, 9, 13, 0.85)')
-
-  ctx.fillStyle = legGrad
-  ctx.beginPath()
-  ctx.moveTo(waistCenter - hipHalf, hipY)
-  ctx.lineTo(waistCenter + hipHalf, hipY)
-  ctx.quadraticCurveTo(
-    waistCenter + hipHalf * 0.96,
-    inseamY + (kneeY - inseamY) * 0.35,
-    waistCenter + kneeOuter,
-    kneeY,
-  )
-  ctx.lineTo(waistCenter + ankleOuter, ankleY)
-  ctx.lineTo(waistCenter + ankleInner, ankleY)
-  ctx.lineTo(waistCenter + kneeInner, kneeY)
-  ctx.quadraticCurveTo(waistCenter + kneeInner * 0.4, inseamY + 12, waistCenter, inseamY)
-  ctx.quadraticCurveTo(waistCenter - kneeInner * 0.4, inseamY + 12, waistCenter - kneeInner, kneeY)
-  ctx.lineTo(waistCenter - ankleInner, ankleY)
-  ctx.lineTo(waistCenter - ankleOuter, ankleY)
-  ctx.lineTo(waistCenter - kneeOuter, kneeY)
-  ctx.quadraticCurveTo(
-    waistCenter - hipHalf * 0.96,
-    inseamY + (kneeY - inseamY) * 0.35,
-    waistCenter - hipHalf,
-    hipY,
-  )
-  ctx.closePath()
-  ctx.fill()
-
-  // Subtle tailored vertical front-crease lighting on each trouser leg.
-  for (const side of [-1, 1]) {
-    const topX = waistCenter + side * waistHalf * 0.46
-    const midX = waistCenter + side * ((kneeOuter + kneeInner) / 2)
-    const botX = waistCenter + side * ((ankleOuter + ankleInner) / 2)
-    const sheen = ctx.createLinearGradient(
-      midX - waistHalf * 0.2,
-      kneeY,
-      midX + waistHalf * 0.2,
+  const hipY = bustBottom - 30
+  const crotchY = bustBottom + 0.08 * pxm
+  const kneeY = bustBottom + legH * 0.5
+  const ankleY = floorY - 0.07 * pxm
+  const kneeOuter = hipHalf * 0.8
+  const ankleOuter = hipHalf * 0.66
+  const kneeInner = 0.006 * pxm
+  const ankleInner = 0.028 * pxm
+  const legPath = (side: number) => {
+    const X = (dx: number) => cx + side * dx
+    const p = new Path2D()
+    p.moveTo(X(0), hipY)
+    p.lineTo(X(hipHalf), hipY)
+    p.bezierCurveTo(
+      X(hipHalf * 1.03),
+      crotchY + 20,
+      X(kneeOuter * 1.06),
+      kneeY - 90,
+      X(kneeOuter),
       kneeY,
     )
-    sheen.addColorStop(0, 'rgba(0, 0, 0, 0)')
-    sheen.addColorStop(0.5, 'rgba(64, 76, 96, 0.22)')
-    sheen.addColorStop(1, 'rgba(0, 0, 0, 0)')
-    ctx.strokeStyle = sheen
-    ctx.lineWidth = Math.max(14, waistHalf * 0.28)
-    ctx.lineCap = 'round'
+    p.quadraticCurveTo(X(kneeOuter * 0.97), (kneeY + ankleY) / 2, X(ankleOuter), ankleY + 10)
+    p.quadraticCurveTo(X((ankleOuter + ankleInner) / 2), ankleY + 16, X(ankleInner), ankleY + 8)
+    p.quadraticCurveTo(X(kneeInner * 1.6), (kneeY + ankleY) / 2, X(kneeInner), kneeY)
+    p.bezierCurveTo(X(kneeInner), kneeY - 100, X(2), crotchY + 20, X(0), crotchY)
+    p.closePath()
+    return p
+  }
+
+  ctx.clearRect(0, 0, w, h)
+  ctx.lineCap = 'round'
+  const r = rng(Math.round(waistCenter * 31 + waistHalf))
+  for (const side of [-1, 1]) {
+    // Leather shoe seen from the front, drawn first so the trouser break falls over its top.
+    const shoeCx = cx + (side * (ankleInner + ankleOuter)) / 2 + side * 5
+    const shoeW = (ankleOuter - ankleInner) * 0.6 + 4
+    const shoeTop = ankleY - 4
+    ctx.save()
+    ctx.translate(shoeCx, 0)
+    const leather = ctx.createLinearGradient(0, shoeTop, 0, floorY)
+    leather.addColorStop(0, '#15181d')
+    leather.addColorStop(1, '#08090c')
+    ctx.fillStyle = leather
     ctx.beginPath()
-    ctx.moveTo(topX, bustH + 6)
-    ctx.quadraticCurveTo(midX, kneeY, botX, ankleY - 6)
+    ctx.moveTo(-shoeW * 0.6, shoeTop)
+    ctx.bezierCurveTo(-shoeW * 0.95, shoeTop + 8, -shoeW * 1.1, floorY - 6, -shoeW * 0.8, floorY)
+    ctx.lineTo(shoeW * 0.8, floorY)
+    ctx.bezierCurveTo(shoeW * 1.1, floorY - 6, shoeW * 0.95, shoeTop + 8, shoeW * 0.6, shoeTop)
+    ctx.closePath()
+    ctx.fill()
+    const toe = ctx.createRadialGradient(
+      side * 2,
+      floorY - 11,
+      1,
+      side * 2,
+      floorY - 11,
+      shoeW * 0.55,
+    )
+    toe.addColorStop(0, 'rgba(175,182,198,0.3)')
+    toe.addColorStop(1, 'rgba(175,182,198,0)')
+    ctx.fillStyle = toe
+    ctx.fillRect(-shoeW, shoeTop, shoeW * 2, floorY - shoeTop)
+    ctx.fillStyle = 'rgba(80,84,94,0.5)'
+    ctx.fillRect(-shoeW * 0.78, floorY - 3, shoeW * 1.56, 1.5)
+    ctx.restore()
+
+    const leg = legPath(side)
+    ctx.save()
+    ctx.clip(leg)
+    // Base cloth: lit thigh falling into floor-level occlusion.
+    const down = ctx.createLinearGradient(0, hipY, 0, floorY)
+    down.addColorStop(0, '#282d37')
+    down.addColorStop(0.5, '#20242d')
+    down.addColorStop(1, '#14171d')
+    ctx.fillStyle = down
+    ctx.fillRect(0, hipY, w, floorY - hipY)
+    // Cylinder shading: dark inner seam and outer flank, soft front highlight off-centre.
+    const across = ctx.createLinearGradient(cx, 0, cx + side * hipHalf, 0)
+    across.addColorStop(0, 'rgba(4,5,8,0.6)')
+    across.addColorStop(0.22, 'rgba(4,5,8,0.08)')
+    across.addColorStop(0.5, 'rgba(150,160,180,0.09)')
+    across.addColorStop(0.8, 'rgba(4,5,8,0.15)')
+    across.addColorStop(1, 'rgba(4,5,8,0.6)')
+    ctx.fillStyle = across
+    ctx.fillRect(0, hipY, w, floorY - hipY)
+    // Shadow cast by the jacket hem onto the trouser tops.
+    const hem = ctx.createLinearGradient(0, bustBottom - 6, 0, bustBottom + 40)
+    hem.addColorStop(0, 'rgba(0,0,0,0.55)')
+    hem.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = hem
+    ctx.fillRect(0, bustBottom - 6, w, 46)
+    // Painterly vertical brush grain.
+    for (let i = 0; i < 60; i++) {
+      const x = cx + side * r() * hipHalf
+      const y0 = hipY + r() * (floorY - hipY) * 0.85
+      ctx.strokeStyle =
+        r() < 0.5 ? `rgba(120,130,150,${0.025 + r() * 0.04})` : `rgba(0,0,0,${0.05 + r() * 0.06})`
+      ctx.lineWidth = 2 + r() * 4
+      ctx.beginPath()
+      ctx.moveTo(x, y0)
+      ctx.lineTo(x + (r() - 0.5) * 4, y0 + 40 + r() * 140)
+      ctx.stroke()
+    }
+    // Soft diagonal folds: drag lines from the inner thigh to the knee, a break above the shoe.
+    const fold = (x0: number, y0: number, x1: number, y1: number, bend: number, a: number) => {
+      for (const [lw, col] of [
+        [9, `rgba(0,0,0,${a * 0.35})`],
+        [4, `rgba(0,0,0,${a})`],
+      ] as const) {
+        ctx.strokeStyle = col
+        ctx.lineWidth = lw
+        ctx.beginPath()
+        ctx.moveTo(cx + side * x0, y0)
+        ctx.quadraticCurveTo(cx + side * (x0 + x1) * 0.5, (y0 + y1) / 2 + bend, cx + side * x1, y1)
+        ctx.stroke()
+      }
+      ctx.strokeStyle = `rgba(150,160,180,${a * 0.25})`
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(cx + side * x0, y0 - 6)
+      ctx.quadraticCurveTo(
+        cx + side * (x0 + x1) * 0.5,
+        (y0 + y1) / 2 + bend - 6,
+        cx + side * x1,
+        y1 - 6,
+      )
+      ctx.stroke()
+    }
+    fold(hipHalf * 0.15, crotchY + 10, hipHalf * 0.55, kneeY - 60, 6, 0.18)
+    fold(kneeInner, kneeY - 6, kneeOuter * 0.7, kneeY + 10, -4, 0.14)
+    fold(ankleInner + 4, ankleY - 18, ankleOuter - 6, ankleY - 10, 6, 0.28)
+    ctx.restore()
+    // Faint cool rim on the outer flank only, matching the dimmed bust edge.
+    ctx.strokeStyle = 'rgba(120,135,160,0.1)'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(cx + side * (hipHalf - 1), bustBottom + 10)
+    ctx.bezierCurveTo(
+      cx + side * hipHalf,
+      crotchY + 20,
+      cx + side * kneeOuter * 1.04,
+      kneeY - 90,
+      cx + side * (kneeOuter - 1),
+      kneeY,
+    )
+    ctx.quadraticCurveTo(
+      cx + side * kneeOuter * 0.96,
+      (kneeY + ankleY) / 2,
+      cx + side * (ankleOuter - 1),
+      ankleY + 8,
+    )
     ctx.stroke()
   }
 
-  // Grounded matte leather dress shoes angled gently outward onto the floor shadow.
-  for (const side of [-1, 1]) {
-    const innerX = waistCenter + side * (ankleInner - 2)
-    const outerX = waistCenter + side * (ankleOuter + 10)
-    const shoeCx = (innerX + outerX) / 2
-    const shoeRx = Math.abs(outerX - innerX) * 0.56
-    ctx.save()
-    ctx.translate(shoeCx, ankleY + 11)
-    ctx.rotate(side * 0.12)
-    ctx.fillStyle = 'rgba(8, 10, 14, 0.98)'
-    ctx.beginPath()
-    ctx.ellipse(0, 0, shoeRx, 12, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = 'rgba(104, 118, 140, 0.16)'
-    ctx.beginPath()
-    ctx.ellipse(side * 2, -3, shoeRx * 0.52, 4, 0, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.restore()
-  }
-
-  // Subtle warm-cool rim along the outer trouser contour matching the upper portrait rim light.
-  const rimGrad = ctx.createLinearGradient(0, bustH, 0, ankleY)
-  rimGrad.addColorStop(0, 'rgba(218, 168, 92, 0.18)')
-  rimGrad.addColorStop(0.45, 'rgba(140, 155, 178, 0.09)')
-  rimGrad.addColorStop(1, 'rgba(90, 104, 124, 0.03)')
-  ctx.strokeStyle = rimGrad
-  ctx.lineWidth = 2.2
-  ctx.beginPath()
-  ctx.moveTo(waistCenter - hipHalf + 2, bustH)
-  ctx.lineTo(waistCenter - kneeOuter + 2, kneeY)
-  ctx.lineTo(waistCenter - ankleOuter + 2, ankleY)
-  ctx.moveTo(waistCenter + hipHalf - 2, bustH)
-  ctx.lineTo(waistCenter + kneeOuter - 2, kneeY)
-  ctx.lineTo(waistCenter + ankleOuter - 2, ankleY)
-  ctx.stroke()
-  ctx.restore()
-
-  // Composite the seamlessly feathered upper portrait over the trouser top.
-  ctx.drawImage(bustCanvas, 0, 0)
+  // Composite the scaled bust over the trouser tops.
+  ctx.drawImage(bustCanvas, ox, bustTop, w * s, bustH * s)
 }
 
 /** Loads a painted portrait .webp and keys out its dark slate backdrop into a clean
