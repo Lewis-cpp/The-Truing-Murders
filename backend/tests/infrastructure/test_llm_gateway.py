@@ -26,6 +26,7 @@ def settings(monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://llm.invalid/v1")
     monkeypatch.setenv("LLM_MODEL", "fake-model")
     monkeypatch.setenv("LLM_API_KEY", "test-secret-key")
+    monkeypatch.setenv("LLM_RESPONSE_FORMAT", "json_schema")
     return Settings()
 
 
@@ -86,6 +87,33 @@ def test_success_parses_text_usage_and_sends_the_documented_request(settings):
     assert schema["schema"]["required"] == ["text"]
     assert schema["schema"]["additionalProperties"] is False
     assert "test-secret-key" not in repr(result)
+
+
+def test_json_object_mode_still_requires_exactly_one_text_field(settings):
+    settings.llm_response_format = "json_object"
+    replies = iter(['{"text": "我一直在休息区。"}', '{"text": "在休息区。", "mood": "calm"}'])
+    llm, recorder = gateway(
+        settings, lambda r: httpx2.Response(200, json=completion(next(replies)))
+    )
+    assert llm.generate(call()).text == "我一直在休息区。"
+    rejected = llm.generate(call())
+    assert (rejected.text, rejected.error_code) == (None, "PROTOCOL_INVALID")
+    body = json.loads(recorder.requests[0].content)
+    assert body["response_format"] == {"type": "json_object"}
+
+
+def test_json_object_mode_sends_earlier_replies_as_json(settings):
+    settings.llm_response_format = "json_object"
+    llm, recorder = gateway(
+        settings, lambda r: httpx2.Response(200, json=completion('{"text": "是上下级。"}'))
+    )
+    history = (*MESSAGES, {"role": "assistant", "content": "我在休息区。"}, MESSAGES[1])
+    llm.generate(LLMCall(messages=history, max_output_tokens=400, deadline=time.monotonic() + 5))
+    sent = json.loads(recorder.requests[0].content)["messages"]
+    assert sent[2] == {"role": "assistant", "content": '{"text": "我在休息区。"}'}
+    assert [m["content"] for i, m in enumerate(sent) if i != 2] == [
+        m["content"] for i, m in enumerate(history) if i != 2
+    ]
 
 
 @pytest.mark.parametrize(

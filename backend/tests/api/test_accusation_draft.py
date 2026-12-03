@@ -1,13 +1,9 @@
 """v0.3 acceptance: accusation drafts, incomplete submissions and the frozen result."""
 
 import pytest
-from player import CORRECT, EMPTY_DRAFT, Player
+from player import CORRECT, EMPTY_DRAFT, Player, error_code
 
 pytestmark = [pytest.mark.api, pytest.mark.integration]
-
-
-def code(response) -> str:
-    return response.json()["error"]["code"]
 
 
 @pytest.fixture
@@ -21,7 +17,7 @@ def player(client):
 
 def test_draft_only_in_accusation(player):
     response = player.save_draft(EMPTY_DRAFT)
-    assert (response.status_code, code(response)) == (409, "ACTION_NOT_ALLOWED")
+    assert (response.status_code, error_code(response)) == (409, "ACTION_NOT_ALLOWED")
 
 
 def test_partial_draft_is_saved_kept_and_replayed(player):
@@ -69,7 +65,7 @@ def test_draft_references_are_checked(player, change, status, error):
     player.accuse()
     version = player.version
     response = player.save_draft({**EMPTY_DRAFT, **change})
-    assert (response.status_code, code(response)) == (status, error)
+    assert (response.status_code, error_code(response)) == (status, error)
     assert player.load()["session"]["state_version"] == version
 
 
@@ -77,7 +73,7 @@ def test_draft_needs_every_field(player):
     player.accuse()
     partial = {k: v for k, v in EMPTY_DRAFT.items() if k != "explanation"}
     response = player.save_draft(partial)
-    assert (response.status_code, code(response)) == (422, "VALIDATION_ERROR")
+    assert (response.status_code, error_code(response)) == (422, "VALIDATION_ERROR")
 
 
 @pytest.mark.parametrize(
@@ -98,7 +94,7 @@ def test_incomplete_submission_is_rejected_and_keeps_the_game_open(player, chang
         **change,
     }
     response = player.submit(content)
-    assert (response.status_code, code(response)) == (422, "ACCUSATION_INCOMPLETE")
+    assert (response.status_code, error_code(response)) == (422, "ACCUSATION_INCOMPLETE")
     assert player.load()["session"]["phase"] == "ACCUSATION"
 
 
@@ -116,7 +112,7 @@ def test_submission_freezes_the_draft_and_cannot_repeat(player):
     assert closed.json()["data"]["content"] == submitted
     assert player.load()["accusation_draft"] == submitted
     again = player.submit(submitted)
-    assert (again.status_code, code(again)) == (409, "ACCUSATION_ALREADY_SUBMITTED")
+    assert (again.status_code, error_code(again)) == (409, "ACCUSATION_ALREADY_SUBMITTED")
     late = player.save_draft(EMPTY_DRAFT)
-    assert (late.status_code, code(late)) == (409, "ACTION_NOT_ALLOWED")
+    assert (late.status_code, error_code(late)) == (409, "ACTION_NOT_ALLOWED")
     assert player.get("/accusation").json()["data"]["content"] == submitted

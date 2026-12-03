@@ -5,6 +5,7 @@ import { useGameStore } from '../../stores/game'
 import type { EvidenceView } from '../../api/types'
 
 const game = useGameStore()
+const KINDS: Record<string, string> = { DIGITAL: '电子', PHYSICAL: '物证', DOCUMENT: '文书' }
 const selectedId = ref<string | null>(null)
 const selected = computed(
   () => game.view?.evidence.find((item) => item.evidence_id === selectedId.value) ?? null,
@@ -39,12 +40,23 @@ function close() {
           >
             {{ item.evidence_id }} · {{ item.name }}
           </button>
+          <ElTag size="small" type="info">{{ KINDS[item.kind] ?? item.kind }}</ElTag>
           <ElTag size="small" :type="item.credibility === 'VERIFIED' ? 'success' : 'warning'">
             {{ item.credibility === 'VERIFIED' ? '已核验' : '未核验' }}
           </ElTag>
           <ElTag v-if="item.key_badge" size="small" type="danger">关键</ElTag>
         </li>
       </ul>
+    </ElCard>
+    <ElCard v-if="selected" header="证据详情">
+      <div data-testid="evidence-detail" ref="detailEl" tabindex="-1">
+        <h3>{{ selected.evidence_id }} · {{ selected.name }}</h3>
+        <p>{{ selected.content }}</p>
+        <p class="source">来源：{{ selected.source.label }}</p>
+        <ElButton size="small" data-testid="close-evidence-detail" @click="close">
+          关闭详情
+        </ElButton>
+      </div>
     </ElCard>
     <ElCard header="证词记录">
       <ElEmpty
@@ -64,16 +76,6 @@ function close() {
         <p>{{ info.content }}</p>
       </article>
     </ElCard>
-    <ElCard v-if="selected" header="证据详情">
-      <div data-testid="evidence-detail" ref="detailEl" tabindex="-1">
-        <h3>{{ selected.evidence_id }} · {{ selected.name }}</h3>
-        <p>{{ selected.content }}</p>
-        <p class="source">来源：{{ selected.source.label }}</p>
-        <ElButton size="small" data-testid="close-evidence-detail" @click="close">
-          关闭详情
-        </ElButton>
-      </div>
-    </ElCard>
   </div>
 </template>
 
@@ -83,6 +85,12 @@ function close() {
   padding: 0;
   display: grid;
   gap: 8px;
+}
+.bag li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .entry {
   border: none;
@@ -97,7 +105,7 @@ function close() {
   margin-top: 12px;
 }
 .source {
-  color: var(--tm-text-muted, #5f6672);
+  color: var(--tm-text-muted);
   font-size: 12px;
 }
 </style>

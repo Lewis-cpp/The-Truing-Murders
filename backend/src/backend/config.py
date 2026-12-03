@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,6 +29,9 @@ class Settings(BaseSettings):
     llm_base_url: str = ""
     llm_model: str = ""
     llm_api_key: SecretStr = SecretStr("")
+    # json_object for providers without structured outputs (e.g. DeepSeek); the reply is
+    # validated as exactly {"text": ...} either way.
+    llm_response_format: Literal["json_schema", "json_object"] = "json_schema"
     llm_timeout_seconds: float = 30.0
     llm_max_input_tokens: int = 4000
     llm_max_output_tokens: int = 400

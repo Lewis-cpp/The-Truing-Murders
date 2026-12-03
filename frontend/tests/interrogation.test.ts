@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { ElOption, ElPopconfirm, ElSelect } from 'element-plus'
+import { ElPopconfirm } from 'element-plus'
 import GameView from '../src/views/GameView.vue'
 import { useGameStore } from '../src/stores/game'
 import type { KnownInformation, NpcView, SessionView } from '../src/api/types'
@@ -136,6 +136,22 @@ describe('interrogation', () => {
     wrapper.unmount()
   })
 
+  it('marks each reply as acted by the model or fixed', async () => {
+    const acted = conversation(2, '昨晚呢？', '（推了推眼镜）在休息区。')
+    acted.generation_status = 'COMPLETED'
+    acted.fallback_reason = null
+    acted.messages[1].origin = 'LLM'
+    stubFetch({
+      ...base,
+      'GET /api/v1/sessions/current': views(interrogation()),
+      [log]: () => conversationPage([conversation(1, '你好', '晚上好。'), acted]),
+    })
+    const wrapper = await mountView()
+    const badges = wrapper.findAll('.origin-badge').map((badge) => badge.text())
+    expect(badges).toEqual(['固定回复', 'AI 演绎'])
+    wrapper.unmount()
+  })
+
   it('points out a contradiction between this NPC’s testimony and held evidence', async () => {
     const view = interrogation()
     view.known_information = [
@@ -160,14 +176,16 @@ describe('interrogation', () => {
       },
     })
     const wrapper = await mountView()
-    expect(button(wrapper, '指出矛盾').attributes('disabled')).toBeDefined()
-    const [cited, against] = wrapper.findAllComponents(ElSelect)
-    const citable = cited.findAllComponents(ElOption).map((option) => option.props('value'))
-    expect(citable).toEqual(['K03'])
-    cited.vm.$emit('update:modelValue', 'K03')
-    against.vm.$emit('update:modelValue', 'E03')
-    await flushPromises()
-    await button(wrapper, '指出矛盾').trigger('click')
+    await wrapper.get('[data-testid="move-contradict"]').trigger('click')
+    const strike = () => wrapper.get('[data-testid="submit-contradiction"]')
+    expect(strike().attributes('disabled')).toBeDefined()
+    const citable = wrapper
+      .findAll('[data-testid^="cite-testimony-"]')
+      .map((card) => card.attributes('data-testid'))
+    expect(citable).toEqual(['cite-testimony-K03'])
+    await wrapper.get('[data-testid="cite-testimony-K03"] input').setValue()
+    await wrapper.get('[data-testid="cite-evidence-E03"] input').setValue()
+    await strike().trigger('click')
     await flushPromises()
     expect(requests).toEqual([{ body: { knowledge_id: 'K03', evidence_id: 'E03' }, version: '5' }])
     expect(wrapper.find('[role="status"] .el-alert--success').text()).toContain('矛盾成立')
@@ -414,6 +432,9 @@ describe('outdated page', () => {
     await wrapper.get('[data-testid="present-E03"]').trigger('click')
     await flushPromises()
 
+    // Restarting lives in the settings modal since the v3.0 HUD.
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    await flushPromises()
     await wrapper.get('[data-testid="restart-game"]').trigger('click')
     await wrapper.get('[data-testid="confirm-restart"]').trigger('click')
     await flushPromises()

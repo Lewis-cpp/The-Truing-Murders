@@ -12,15 +12,12 @@ from backend.domain.models import (
     NPCState,
     Phase,
 )
-from backend.domain.rules import chains_of, lie_by_id, present
+from backend.domain.rules import present
+from backend.resources import resource_path
 
 
 def default_case_path() -> Path:
-    # Editable checkout and packaged wheel both carry the same versioned resource.
-    package = Path(__file__).resolve().parents[1] / "case_data/case_001/v1/case.json"
-    if package.is_file():
-        return package
-    return Path(__file__).resolve().parents[3] / "assets/cases/case_001/v1/case.json"
+    return resource_path("cases/case_001/v1/case.json")
 
 
 def _unique(values, label: str) -> set[str]:
@@ -31,7 +28,7 @@ def _unique(values, label: str) -> set[str]:
 
 
 def _require_dependency(dep, evidence_ids: set[str], label: str) -> None:
-    if not (set(dep.all_of) | set(dep.any_of)) <= evidence_ids:
+    if not dep.ids <= evidence_ids:
         raise ValueError(f"{label}引用了不存在的证据。")
 
 
@@ -110,7 +107,7 @@ def validate_case(case: Case) -> None:
             raise ValueError("可审讯人物必须配置初始压力与信任。")
         if character.personality is None or character.speech_style is None:
             raise ValueError("可审讯人物必须配置性格与说话风格。")
-        if not chains_of(case, character.id) and character.default_reply is None:
+        if not case.chains_of(character.id) and character.default_reply is None:
             raise ValueError("没有谎言链的可审讯人物必须配置默认回复。")
     for choice in case.suspects:
         if choice.id not in characters or not characters[choice.id].interrogatable:
@@ -136,26 +133,20 @@ def validate_case(case: Case) -> None:
     admitted_refs: dict[str, str] = {}
     effects_by_npc: dict[str, set[str]] = {}
     for lie in case.lies:
-        if not (lie.counterevidence.all_of or lie.counterevidence.any_of):
+        if not lie.counterevidence.ids:
             raise ValueError("谎言层必须具有反证硬门槛。")
         if lie.admission_pressure_min is None and lie.admission_trust_min is None:
             raise ValueError("谎言层必须显式启用至少一条心理门槛。")
-        knowledge = knowledge_map.get(lie.admitted_knowledge_id)
-        if knowledge is None or knowledge.disclosure != "ADMITTED":
+        admitted = knowledge_map.get(lie.admitted_knowledge_id)
+        if admitted is None or admitted.disclosure != "ADMITTED":
             raise ValueError("承认必须披露一条 ADMITTED 知识。")
-        if lie.npc_id not in knowledge.known_by:
+        if lie.npc_id not in admitted.known_by:
             raise ValueError("承认知识的说话人必须在该知识的 known_by 中。")
         if lie.admitted_knowledge_id in admitted_refs:
             raise ValueError("每条 ADMITTED 知识必须被恰好一层引用。")
         admitted_refs[lie.admitted_knowledge_id] = lie.id
-        layer_refs = (
-            set(lie.counterevidence.all_of)
-            | set(lie.counterevidence.any_of)
-            | set(lie.admission_presented.all_of)
-            | set(lie.admission_presented.any_of)
-        )
         effect_ids = _unique((effect.evidence_id for effect in lie.effects), "层内效果证据")
-        if not set(effect_ids) <= layer_refs:
+        if not set(effect_ids) <= lie.materials:
             raise ValueError("效果证据必须是本层反证或承认材料之一。")
         seen = effects_by_npc.setdefault(lie.npc_id, set())
         if seen & set(effect_ids):
@@ -171,9 +162,10 @@ def validate_case(case: Case) -> None:
 
     # 7. Every chain must be able to reach a full admission from the worst trust of 0.
     for chain in case.lie_chains:
-        character = characters[chain.npc_id]
+        pressure = characters[chain.npc_id].initial_pressure
+        assert pressure is not None  # checked above for every interrogatable character
         npc = NPCState(
-            character.initial_pressure,
+            pressure,
             0,
             {lie_id: LieStage.UNBROKEN for lie_id in chain.lie_ids},
         )
@@ -184,14 +176,7 @@ def validate_case(case: Case) -> None:
             evidence_ids=frozenset(evidence_ids),
         )
         for lie_id in chain.lie_ids:
-            lie = lie_by_id(case, lie_id)
-            materials = (
-                set(lie.counterevidence.all_of)
-                | set(lie.counterevidence.any_of)
-                | set(lie.admission_presented.all_of)
-                | set(lie.admission_presented.any_of)
-            )
-            for evidence_id in sorted(materials):
+            for evidence_id in sorted(case.lie(lie_id).materials):
                 state = present(case, state, chain.npc_id, evidence_id)
         if not all(
             state.npcs[chain.npc_id].lies[lie_id] == LieStage.ADMITTED for lie_id in chain.lie_ids
@@ -201,13 +186,13 @@ def validate_case(case: Case) -> None:
     # 8. Topics.
     topics_by_knowledge: dict[str, str] = {}
     for topic in case.interrogation.topics:
-        character = characters.get(topic.npc_id)
-        if character is None or not character.interrogatable:
+        owner = characters.get(topic.npc_id)
+        if owner is None or not owner.interrogatable:
             raise ValueError("话题必须属于可审讯人物。")
-        knowledge = knowledge_map.get(topic.knowledge_id)
-        if knowledge is None or knowledge.disclosure != "ASKED":
+        asked = knowledge_map.get(topic.knowledge_id)
+        if asked is None or asked.disclosure != "ASKED":
             raise ValueError("话题必须登记一条 ASKED 知识。")
-        if topic.npc_id not in knowledge.known_by:
+        if topic.npc_id not in asked.known_by:
             raise ValueError("话题的说话人必须在该知识的 known_by 中。")
         if topic.knowledge_id in topics_by_knowledge:
             raise ValueError("每条 ASKED 知识必须恰好有一个话题。")
@@ -223,8 +208,8 @@ def validate_case(case: Case) -> None:
     )
     verified = {e.id for e in case.evidence if e.credibility == "VERIFIED"}
     for contradiction in case.interrogation.contradictions:
-        knowledge = knowledge_map.get(contradiction.knowledge_id)
-        if knowledge is None or knowledge.disclosure == "PUBLIC":
+        testimony = knowledge_map.get(contradiction.knowledge_id)
+        if testimony is None or testimony.disclosure == "PUBLIC":
             raise ValueError("矛盾必须引用一条私有证词。")
         if knowledge_speaker(case, contradiction.knowledge_id) != contradiction.npc_id:
             raise ValueError("矛盾的证词说话人必须是该人物。")

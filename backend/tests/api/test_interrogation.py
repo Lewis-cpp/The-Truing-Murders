@@ -4,7 +4,7 @@ import uuid
 import pytest
 from conftest import ORIGIN
 from fastapi.testclient import TestClient
-from player import CASE_VERSION, Player
+from player import CASE_VERSION, Player, error_code
 from sqlalchemy import select, text
 
 from backend.application.case import default_case_path
@@ -12,10 +12,6 @@ from backend.application.catalog import import_case
 from backend.infrastructure.database.models import GameEventLog, NpcState
 
 pytestmark = [pytest.mark.api, pytest.mark.integration]
-
-
-def error_code(response) -> str:
-    return response.json()["error"]["code"]
 
 
 def outcome(response) -> dict:

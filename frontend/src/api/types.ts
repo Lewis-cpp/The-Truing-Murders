@@ -1,5 +1,10 @@
 // Public DTOs from backend/src/backend/api/schemas/responses.py. Only player-visible fields.
 
+/** Rounds still waiting for the model (the backend's PENDING_STATUSES); the page polls them. */
+export function isPendingRound(round: { generation_status: string }): boolean {
+  return round.generation_status === 'PREPARING' || round.generation_status === 'GENERATING'
+}
+
 export type Phase =
   'INVESTIGATION' | 'INTERROGATION' | 'DEEP_INVESTIGATION' | 'ACCUSATION' | 'REVIEW' | 'FINISHED'
 
@@ -188,7 +193,7 @@ export interface SessionView {
   relationships: RelationshipGraph
   timeline: TimelineView
   accusation_options: AccusationOptions
-  accusation_draft: AccusationContent | null
+  accusation_draft: AccusationContent
   pending_conversations: unknown[]
 }
 

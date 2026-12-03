@@ -24,7 +24,8 @@ jobs:
       - run: uv sync --locked --python 3.12
       - run: uv run --offline ruff format --check src tests
       - run: uv run --offline ruff check src tests
-      - run: uv run --offline pytest -q tests/domain tests/application tests/test_cli.py
+      - run: uv run --offline mypy
+      - run: uv run --offline pytest -q tests/domain tests/application tests/test_cli.py tests/test_architecture.py tests/test_frontend_contract.py
 
   database:
     runs-on: ubuntu-latest

@@ -20,7 +20,13 @@ watch(
   () => stage.dossier,
   (now, before) => {
     if (now && !before) {
-      returnTo = document.activeElement as HTMLElement | null
+      // Opened from the 3D view (nothing focused): closing lands on the HUD's dossier button,
+      // so the next Tab moves on through the HUD instead of reopening the drawer.
+      const active = document.activeElement as HTMLElement | null
+      returnTo =
+        active && active !== document.body
+          ? active
+          : document.querySelector<HTMLElement>('[data-testid="dossier-evidence"]')
       void nextTick(() => el.value?.focus())
     } else if (!now && before) {
       if (returnTo?.isConnected) returnTo.focus()
@@ -48,6 +54,7 @@ watch(
           <ElButton
             v-for="tab in tabs"
             :key="tab.id"
+            :data-testid="tab.id === 'evidence' ? undefined : `dossier-${tab.id}`"
             :type="stage.dossier === tab.id ? 'primary' : undefined"
             :aria-pressed="stage.dossier === tab.id"
             @click="stage.dossier = tab.id"

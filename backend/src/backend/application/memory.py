@@ -9,14 +9,17 @@ of this round. No internal IDs, no other person's private text, no truth.
 import hashlib
 import json
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from backend.domain import rules
 from backend.domain.evidence import current_statement
 from backend.domain.models import Case, GameState
 from backend.domain.state_machine import emotion, evading
+from backend.infrastructure.database.repositories.conversation_repository import HistoryRound
+from backend.resources import resource_path
 
-PROMPT_VERSION = "npc-1"
+PROMPT_VERSION = "npc-4"
 
 # emotion() -> the wording the template uses for the current mood.
 EMOTION_STYLE = {
@@ -26,18 +29,6 @@ EMOTION_STYLE = {
     "PRESSURED": "动摇",
     "EVADING": "回避",
 }
-
-
-@dataclass(frozen=True)
-class HistoryRound:
-    conversation_seq: int
-    npc_id: str
-    player_text: str
-    npc_text: str
-    status: str  # COMPLETED / FALLBACK / STALE / PREPARING / GENERATING
-    memory_epoch: int = 0
-    player_message_id: str = ""
-    npc_message_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,11 +78,7 @@ class ContextOverBudget(Exception):
 
 
 def default_template_path() -> Path:
-    # Editable checkout and packaged wheel both carry the same versioned resource.
-    package = Path(__file__).resolve().parents[1] / "prompt_data/npc_system.v1.txt"
-    if package.is_file():
-        return package
-    return Path(__file__).resolve().parents[3] / "assets/prompts/npc_system.v1.txt"
+    return resource_path("prompts/npc_system.v4.txt")
 
 
 def estimate_tokens(messages) -> int:
@@ -103,26 +90,13 @@ def _canonical(messages) -> str:
     return json.dumps(list(messages), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
-def authorization_fingerprint(case: Case, state: GameState, npc_id: str) -> str:
-    """sha256 of this person's authorization boundary: the current statement (computed
-    as if not evading), their own disclosed knowledge ids and the evidence shown to
-    them and still held. Pressure, trust, mood and evasion deliberately do not count."""
-    npc = state.npcs[npc_id]
-    payload = {
-        "statement": current_statement(case, state, npc_id, ignore_evasion=True),
-        "knowledge_ids": sorted(rules.citable_testimony(case, state, npc_id)),
-        "evidence_ids": sorted(npc.presented & state.evidence_ids),
-    }
-    text = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def message_hash(message_id: str, speaker: str, content: str, validity: str = "VALID") -> str:
     return hashlib.sha256(f"{message_id}|{speaker}|{content}|{validity}".encode()).hexdigest()
 
 
 def _excerpt(kind: str, text: str) -> str:
-    full = _KIND_PREFIX[kind] + text
+    # One line per item: a newline in player text must not forge a "你曾回答：" line.
+    full = _KIND_PREFIX[kind] + " ".join(text.split())
     return full if len(full) <= _EXCERPT_LIMIT else full[:_EXCERPT_LIMIT] + "…"
 
 
@@ -247,24 +221,12 @@ def summary_from_json(payload) -> MemorySummary | None:
         return None
 
 
-def build_context(
-    case: Case,
-    state: GameState,
-    npc_id: str,
-    history: list[HistoryRound],
-    player_text: str,
-    fixed_reply: str,
-    budget: ContextBudget | None = None,
-    *,
-    memory_epoch: int | None = None,
-    summary: MemorySummary | None = None,
-) -> AuthorizedContext:
-    budget = budget or ContextBudget()
-    character = next(c for c in case.characters if c.id == npc_id)
+def authorized_lines(case: Case, state: GameState, npc_id: str) -> tuple[list[str], list[str]]:
+    """What this person may draw on this round, minus the round result; also used by
+    the reply check to tell authorized times and words from invented ones."""
     npc = state.npcs[npc_id]
     lines: list[str] = []
     refs: list[str] = []
-
     lines.append(f"- 当前说法：{current_statement(case, state, npc_id)}")
     for knowledge in case.knowledge:
         if knowledge.disclosure == "PUBLIC":
@@ -281,6 +243,25 @@ def build_context(
         if evidence.id in presented and evidence.id in held:
             lines.append(f"- 证据《{evidence.title}》：{evidence.content}")
             refs.append(evidence.id)
+    return lines, refs
+
+
+def build_context(
+    case: Case,
+    state: GameState,
+    npc_id: str,
+    history: list[HistoryRound],
+    player_text: str,
+    fixed_reply: str,
+    budget: ContextBudget | None = None,
+    *,
+    memory_epoch: int | None = None,
+    summary: MemorySummary | None = None,
+) -> AuthorizedContext:
+    budget = budget or ContextBudget()
+    character = case.character(npc_id)
+    npc = state.npcs[npc_id]
+    lines, refs = authorized_lines(case, state, npc_id)
     lines.append(f"- 本轮结果：{fixed_reply}")
 
     system_text = _system_template().format(
@@ -351,11 +332,6 @@ def _mood(case: Case, npc) -> str:
     return "EVADING" if evading(case, npc) else emotion(npc)
 
 
-_TEMPLATE_CACHE: dict[Path, str] = {}
-
-
+@cache
 def _system_template() -> str:
-    path = default_template_path()
-    if path not in _TEMPLATE_CACHE:
-        _TEMPLATE_CACHE[path] = path.read_text(encoding="utf-8")
-    return _TEMPLATE_CACHE[path]
+    return default_template_path().read_text(encoding="utf-8")

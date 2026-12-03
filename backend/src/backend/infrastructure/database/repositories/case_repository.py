@@ -7,6 +7,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from backend.domain.evidence import knowledge_speaker
 from backend.domain.models import Case
 from backend.infrastructure.database.models import (
     CaseTemplate,
@@ -19,17 +20,6 @@ from backend.infrastructure.database.models import (
     Scene,
     TimelineEvent,
 )
-
-
-def knowledge_speaker_of(case: Case, knowledge_id: str) -> str | None:
-    """ASKED knowledge is spoken by its topic's NPC, ADMITTED by the layer that reveals it."""
-    topic = next((t for t in case.interrogation.topics if t.knowledge_id == knowledge_id), None)
-    if topic is not None:
-        return topic.npc_id
-    lie = next((lie for lie in case.lies if lie.admitted_knowledge_id == knowledge_id), None)
-    if lie is not None:
-        return lie.npc_id
-    return None
 
 
 class CaseRepository:
@@ -159,7 +149,7 @@ class CaseRepository:
                 CharacterSecret(
                     template_id=template_id,
                     secret_id=knowledge.id,
-                    character_id=knowledge_speaker_of(case, knowledge.id),
+                    character_id=knowledge_speaker(case, knowledge.id),
                     content=knowledge.content,
                     known_by_json=list(knowledge.known_by),
                     assertion_kind="TESTIMONY",

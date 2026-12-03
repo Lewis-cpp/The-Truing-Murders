@@ -63,8 +63,7 @@ def evading(case: Case, npc: NPCState) -> bool:
 
 def admission_progress(case: Case, state: GameState, npc_id: str) -> str:
     npc = state.npcs[npc_id]
-    character = next(c for c in case.characters if c.id == npc_id)
-    core = character.core_lie_ids
+    core = case.character(npc_id).core_lie_ids
     if core and all(npc.lies.get(lie_id) == LieStage.ADMITTED for lie_id in core):
         return "CONFESSION"
     if any(stage == LieStage.ADMITTED for stage in npc.lies.values()):

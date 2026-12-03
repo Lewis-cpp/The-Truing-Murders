@@ -10,6 +10,10 @@ v1.0 的规格实现与本地自动化验收已完成，包含全案玩法、关
 开发计划、规格与交付记录可从 Git 历史和已有版本标签查看。
 真实模型通关与评测、玩家试用和案件预期的真人复核尚未完成。
 
+v2.0 正在 `feat/v2-week1-stage` 分支推进（尚未合入 main）：网页端改为单一 AVG 舞台——
+暗色主题、侧边侦探卷宗抽屉、序章、雨声与音效，以及第一人称 3D 漫游研究所楼层
+（见[网页版操作](#网页版操作)）。后端规则、接口与存档协议不变，3D 只是同一套 API 的新前端。
+
 四个可审讯角色共用同一套模型生成：各自的知识、历史、秘密和承认状态互相隔离，
 长对话、切换角色和重开都不会污染事实；每人的记忆按"授权段"推进——说法、可说知识或出示材料
 变化时，旧段历史退出模型上下文，承认等核心事实每轮由授权内容重建。额度用尽后自动转为固定回复
@@ -35,6 +39,51 @@ v0.2 的案件切片已退役：`slice.json` 从仓库删除，
 
 仓库分为两个独立子项目：`backend/`（Python、FastAPI、数据库）和 `frontend/`（Vue、Vite）。
 各自带依赖、锁文件和命令，以下命令均在对应子目录内执行。
+
+## 试玩网页版
+
+需要 Docker、Python 3.12（uv）和 Node.js 24。数据库与后端在终端一，前端在终端二；
+首次安装的细节见[开发环境](#开发环境)。
+
+```bash
+git clone https://github.com/Lewis-cpp/The-Truing-Murders.git
+cd The-Truing-Murders
+git switch feat/v2-week1-stage   # v2.0 舞台界面；main 上是 v1.0 工作台
+
+# 终端一
+cd backend
+cp .env.example .env
+uv sync --locked
+docker compose up -d --wait
+uv run alembic upgrade head
+uv run python -m backend.import_case assets/cases/case_001/v1/case.json
+uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir src/backend
+
+# 终端二
+cd frontend
+npm ci
+npm run dev
+```
+
+打开 [http://127.0.0.1:5173](http://127.0.0.1:5173)。默认是固定回复模式，不需要模型密钥；
+要体验模型演绎见[启用模型](#启用模型)。不想装 Docker 和 Node.js 时用下面的命令行版。
+
+### 网页版操作
+
+| 按键 | 作用 |
+| --- | --- |
+| 点击画面 | 进入第一人称（锁定鼠标）；`Esc` 释放后仍可拖拽环顾、单击交互 |
+| `W` `A` `S` `D` / `Shift` | 移动 / 快走 |
+| `E` | 与准星对准的人物、门或线索交互 |
+| `Tab` | 打开或关闭侦探卷宗（证据、嫌疑人、案件板） |
+| `M` | 平面图与勘查记录，可传送到已开放房间 |
+| `T` | 开关手电筒 |
+| `1`–`9` | 查看对应序号的证据 |
+| `F` | 满足条件后进入指控 |
+
+设置里可切换画质（电影 / 性能）、调整鼠标灵敏度、手电筒和静音。没有 WebGL 的环境
+（旧显卡、测试环境）不渲染 3D，改用平面图勘查列表，玩法不受影响。
+`frontend/vite.fx-preview.config.ts` 是开发用的背景氛围预览页，不属于游戏流程。
 
 ## 先玩全案命令行
 
@@ -86,7 +135,8 @@ submit
 ```bash
 uv run --offline ruff format --check src tests
 uv run --offline ruff check src tests
-uv run --offline pytest -q tests/domain tests/application tests/test_cli.py
+uv run --offline mypy
+uv run --offline pytest -q tests/domain tests/application tests/test_cli.py tests/test_architecture.py tests/test_frontend_contract.py
 ```
 
 全案的人工评分与路径预期在 `backend/tests/data/expected/full_case_verdicts.json` 和
@@ -115,7 +165,7 @@ uv run --offline pytest -q tests/domain tests/application tests/test_cli.py
 | PostgreSQL | 18；当前固定镜像为 18.6 | 开发库 `truing`、测试库 `truing_test` |
 
 Python 和前端的具体依赖版本分别固定在 `backend/uv.lock` 和 `frontend/package-lock.json`。
-前端当前使用 Element Plus、Pinia 与 ECharts；单页工作台尚不需要 Vue Router。
+前端当前使用 Element Plus、Pinia、ECharts 与 Three.js（3D 漫游）；单页应用尚不需要 Vue Router。
 数据库镜像使用摘要固定，升级补丁版本时需要显式更新 `backend/compose.yaml` 中的摘要并重新验证。
 
 安装 uv 可参考 [uv 官方安装说明](https://docs.astral.sh/uv/getting-started/installation/)。
@@ -219,6 +269,8 @@ LLM_MODEL=（供应商与模型名）
 LLM_API_KEY=（密钥，只存于 .env）
 ```
 
+- 服务商不支持结构化输出（`json_schema`，如 DeepSeek）时设 `LLM_RESPONSE_FORMAT=json_object`；
+  两种模式下回复都必须恰好是 `{"text": ...}`，否则按无效输出回退。
 - `LLM_ENABLED=true` 但 `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` 缺任一项，后端启动直接失败，不静默降级。
 - 硬预算（整局不变）：单局调用 `LLM_SESSION_CALL_LIMIT=60`、单局 token `LLM_SESSION_TOKEN_LIMIT=200000`；
   单轮时限 `LLM_TIMEOUT_SECONDS=30`，输出上限 400 token。额度用尽后只返回固定回复，重试返回 429。
@@ -321,6 +373,7 @@ uv run alembic upgrade head
 uv run python -m backend.import_case assets/cases/case_001/v1/case.json
 ```
 
+迁移 `0004` 增加模型调用记录与生成字段，`0005` 增加记忆授权段与摘要。
 规则执行版本升为 `full-1` 后，旧的 `2-slice` 及更早存档原样保留，但不能继续。
 页面会提示存档无法读取并显示案件列表；玩家确认后，新局取代它成为当前存档。
 注意：`alembic downgrade 0002` 会丢弃全案静态新增列与 `lie_chain`、`relationship`、
@@ -396,6 +449,10 @@ cat backup-2026-11-02.dump | docker compose -f backend/deploy/compose.yaml exec 
 │   └── Dockerfile
 └── frontend/
     ├── src/                      # Vue 页面、组件、状态与 API 客户端
+    │   ├── components/stage/     # 舞台、卷宗抽屉、序章与设置
+    │   ├── components/explore/   # 3D 世界宿主、HUD、平面图与检视浮层
+    │   └── world3d/              # Three.js 引擎、场景构建、瞄准、声场与后处理
+    ├── public/                   # 立绘、场景图与 CC0 音频
     ├── tests/                    # 组件与页面行为检查
     ├── package.json
     └── package-lock.json

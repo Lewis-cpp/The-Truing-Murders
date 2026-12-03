@@ -17,4 +17,30 @@ export default defineConfig(
     files: ['src/**/*.{ts,vue}', 'tests/**/*.ts'],
     languageOptions: { globals: globals.browser },
   },
+  // Architecture: api/client.ts is the only module that talks to the backend (idempotency
+  // keys, uncertain-outcome lookups); components reach it only through the game store.
+  {
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/api/client.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'fetch', message: 'Use src/api/client.ts.' },
+        { name: 'XMLHttpRequest', message: 'Use src/api/client.ts.' },
+      ],
+    },
+  },
+  {
+    files: ['src/components/**/*.{ts,vue}', 'src/views/**/*.{ts,vue}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['**/api/client'], message: 'Components go through the game store.' },
+          ],
+        },
+      ],
+    },
+  },
 )

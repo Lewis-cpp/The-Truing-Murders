@@ -6,6 +6,7 @@ from backend.domain.models import (
     Case,
     GameError,
     GameState,
+    LieChain,
     LieStage,
     Verdict,
 )
@@ -78,6 +79,11 @@ def validate_draft(case: Case, state: GameState, draft: AccusationDraft) -> None
     _check_links(draft.evidence_links, draft.steps, draft.cited_evidence_ids)
 
 
+def current_layer(chain: LieChain, stages) -> str | None:
+    """The first layer of the chain not yet admitted; None once every layer is admitted."""
+    return next((lie_id for lie_id in chain.lie_ids if stages[lie_id] != LieStage.ADMITTED), None)
+
+
 def current_statement(
     case: Case, state: GameState, npc_id: str, *, ignore_evasion: bool = False
 ) -> str:
@@ -88,57 +94,18 @@ def current_statement(
     npc = state.npcs[npc_id]
     if not ignore_evasion and evading(case, npc):
         return case.interrogation.evade_reply
-    chains = [chain for chain in case.lie_chains if chain.npc_id == npc_id]
+    chains = case.chains_of(npc_id)
     if not chains:
-        character = next(c for c in case.characters if c.id == npc_id)
-        return character.default_reply or ""
+        return case.character(npc_id).default_reply or ""
     lines = []
     for chain in chains:
-        current = next((lid for lid in chain.lie_ids if npc.lies[lid] != LieStage.ADMITTED), None)
-        lie = next(lie for lie in case.lies if lie.id == (current or chain.lie_ids[-1]))
+        current = current_layer(chain, npc.lies)
+        lie = case.lie(current or chain.lie_ids[-1])
         if current is None:
             lines.append(lie.statements.admitted)
         else:
             lines.append(getattr(lie.statements, npc.lies[current].value.lower()))
     return "\n".join(lines)
-
-
-FIXED_SUMMARIES = {
-    "TOPIC_ALREADY_ASKED": "这个问题已经问过，证词仍在记录中。",
-    "TESTIMONY_RECORDED": "证词已记录（未经核验）。",
-    "ADMISSION_RECORDED": "承认已记录（未经独立核验的证词）。",
-    "LIE_BROKEN": "谎言已击破。",
-    "ALREADY_PRESENTED": "已经出示过，未重复增加收益。",
-    "EVIDENCE_RECORDED": "出示已记录。",
-    "CONTRADICTION_ALREADY_POINTED": "这个矛盾已经指出过，不会重复产生效果。",
-}
-
-
-def outcome_text(
-    case: Case,
-    code: str,
-    before: GameState,
-    after: GameState,
-    label: str,
-    reply: str,
-    npc_name: str,
-    leave: str = "结束审讯",
-) -> tuple[str, str, str]:
-    """(reason code, summary, reply) for an outcome code. `label` is the move's own words for
-    codes without a fixed summary. Costs are described, never shown as numbers."""
-    policy = case.interrogation
-    if code == "NPC_EVADING":
-        return code, f"{npc_name}在回避，暂时问不出什么；{leave}后再来。", policy.evade_reply
-    if code == "EVASION_STARTED":
-        summary = f"{label}连续的无关操作让{npc_name}开始回避；{leave}后再来。"
-        return "NPC_EVADING", summary, policy.evade_reply
-    if code == "IRRELEVANT_MOVE":
-        after_npc = after.npcs[after.active_npc_id] if after.active_npc_id else None
-        before_npc = before.npcs[before.active_npc_id] if before.active_npc_id else None
-        if after_npc is not None and before_npc is not None and after_npc.trust < before_npc.trust:
-            label += f"{npc_name}对你更戒备了。"
-        return code, label, policy.irrelevant_reply
-    return code, FIXED_SUMMARIES.get(code, label), reply
 
 
 def fixed_review(case: Case, verdict: Verdict) -> str:

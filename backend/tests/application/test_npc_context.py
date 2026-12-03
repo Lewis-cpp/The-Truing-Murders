@@ -8,19 +8,20 @@ import json
 import re
 
 import pytest
+from support.states import investigated
 
 from backend.application.case import load_case
 from backend.application.memory import (
     AuthorizedContext,
     ContextBudget,
     ContextOverBudget,
-    HistoryRound,
     build_context,
     estimate_tokens,
 )
 from backend.domain import rules
 from backend.domain.evidence import current_statement
 from backend.domain.state_machine import transition
+from backend.infrastructure.database.repositories.conversation_repository import HistoryRound
 
 pytestmark = [pytest.mark.unit, pytest.mark.agent]
 
@@ -37,13 +38,6 @@ def speaker(knowledge) -> str | None:
     if knowledge.disclosure == "ADMITTED":
         return next(lie.npc_id for lie in CASE.lies if lie.admitted_knowledge_id == knowledge.id)
     return None
-
-
-def investigated():
-    state = rules.new_game(CASE)
-    for index in range(1, 13):
-        state = rules.investigate(CASE, state, f"A{index:02d}")
-    return state
 
 
 def everything_disclosed():
@@ -113,7 +107,7 @@ def test_never_truth_numbers_scoring_or_internal_ids(npc_id):
         npc = state.npcs[npc_id]
         assert f"压力{npc.pressure}" not in text.replace(" ", "")
         assert not INTERNAL_ID.search(system(ctx)), INTERNAL_ID.search(system(ctx))
-        assert ctx.prompt_version == "npc-1"
+        assert ctx.prompt_version == "npc-4"
 
 
 def test_shen_yan_before_any_admission():

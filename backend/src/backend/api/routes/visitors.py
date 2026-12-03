@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from backend.api.dependencies import COOKIE_NAME, Game, Origin
+from backend.api.dependencies import COOKIE_NAME, Origin, Service
 from backend.api.schemas.requests import EmptyRequest
 from backend.api.schemas.responses import VisitorView
 
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/v1", tags=["visitors"])
     dependencies=[Origin],
     responses={200: {"model": VisitorView, "description": "已有凭据，复用访问者"}},
 )
-def ensure_visitor(request: Request, game: Game, _body: EmptyRequest) -> JSONResponse:
+def ensure_visitor(request: Request, game: Service, _body: EmptyRequest) -> JSONResponse:
     access = game.ensure_visitor(request.cookies.get(COOKIE_NAME))
     view = VisitorView(current_session_id=access.current_session_id).model_dump(mode="json")
     response = JSONResponse(view, status_code=200 if access.new_token is None else 201)

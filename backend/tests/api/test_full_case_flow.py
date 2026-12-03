@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from conftest import make_client
-from player import CORRECT, NO_CONFESSION_ORDER, Player, content_from
+from player import CORRECT, NO_CONFESSION_ORDER, Player, content_from, error_code
 
 pytestmark = [pytest.mark.api, pytest.mark.integration]
 
@@ -13,10 +13,6 @@ EXPECTED = Path(__file__).resolve().parents[1] / "data/expected"
 PATHS = json.loads((EXPECTED / "full_case_paths.json").read_text(encoding="utf-8"))
 VERDICTS = json.loads((EXPECTED / "full_case_verdicts.json").read_text(encoding="utf-8"))
 PUBLIC_CODE = {"EVASION_STARTED": "NPC_EVADING"}
-
-
-def code(response) -> str:
-    return response.json()["error"]["code"]
 
 
 def test_no_confession_path_scores_full_marks(client):
@@ -83,7 +79,7 @@ def run_path(player, steps):
         else:
             response = player.contradict(step["knowledge"], step["evidence"])
         if "error" in expect:
-            assert code(response) == expect["error"], step
+            assert error_code(response) == expect["error"], step
             continue
         assert response.status_code in (200, 201), (step, response.text)
         body = response.json()
@@ -155,9 +151,9 @@ def test_victim_cannot_be_interrogated_and_unknown_npcs_are_hidden(client):
     player = Player(client)
     player.start()
     victim = player.talk("VICTIM")
-    assert (victim.status_code, code(victim)) == (409, "NPC_UNAVAILABLE")
+    assert (victim.status_code, error_code(victim)) == (409, "NPC_UNAVAILABLE")
     unknown = player.talk("NPC09")
-    assert (unknown.status_code, code(unknown)) == (404, "NPC_NOT_FOUND")
+    assert (unknown.status_code, error_code(unknown)) == (404, "NPC_NOT_FOUND")
 
 
 def test_progress_survives_a_backend_restart(client, migrated_url, monkeypatch):

@@ -41,6 +41,10 @@ EMPTY_DRAFT = {
 }
 
 
+def error_code(response) -> str:
+    return response.json()["error"]["code"]
+
+
 def content_from(accusation: dict, explanation: str = "") -> dict:
     """Converts a domain-shaped expectation (full_case_verdicts.json) into AccusationContent."""
     return {
