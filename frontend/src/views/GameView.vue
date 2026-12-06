@@ -291,12 +291,18 @@ onUnmounted(() => {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  margin-top: 32px;
+  margin-top: 8px;
   padding-bottom: 84px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-items: start;
+}
+
+@media (max-width: 1119px) {
+  .board-workspace {
+    margin-top: 52px;
+  }
 }
 
 @media (min-width: 1120px) {
