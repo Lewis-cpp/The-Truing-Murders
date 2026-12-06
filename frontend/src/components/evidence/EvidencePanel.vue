@@ -740,6 +740,7 @@ function markAvatarFailed(charId: string) {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
+  isolation: isolate;
 }
 
 .nav-arrow {
@@ -774,7 +775,6 @@ function markAvatarFailed(charId: string) {
 
 .parchment-card {
   position: relative;
-  z-index: 1;
   background-color: var(--tm-parchment);
   color: var(--tm-ink);
   border: 1px solid var(--tm-parchment-edge);

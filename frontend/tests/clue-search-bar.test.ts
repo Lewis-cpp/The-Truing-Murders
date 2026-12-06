@@ -452,4 +452,53 @@ describe('InterrogationPanel split-view linkage & guardrails', () => {
     expect(wrapper.get('[data-testid="toggle-clue-pane"]').attributes('aria-expanded')).toBe('true')
     wrapper.unmount()
   })
+
+  it('ignores Enter during IME composition and submits on regular Enter', async () => {
+    const view = seededSession()
+    const sentMessages: unknown[] = []
+    stubFetch({
+      'POST /api/v1/visitors': () => json(200, { current_session_id: view.session.session_id }),
+      'GET /api/v1/cases': () => json(200, { items: [caseSummary] }),
+      'GET /api/v1/sessions/current': () =>
+        json(200, { current_session_id: view.session.session_id, session: view }),
+      [`GET ${sessionPath}/npcs/NPC01/conversations?limit=20`]: () => conversationPage([]),
+      [`POST ${sessionPath}/npcs/NPC01/conversations`]: (init) => {
+        sentMessages.push(JSON.parse(String(init?.body ?? '{}')))
+        return json(201, {
+          request_id: 'r2',
+          session_id: view.session.session_id,
+          business_status: 'COMMITTED',
+          state_changed: true,
+          state_version_before: 5,
+          result_state_version: 6,
+          phase_after: 'INTERROGATION',
+          saved_at: '2026-10-12T00:00:00Z',
+          data: { conversation_id: 'c1' },
+          conversation: null,
+        })
+      },
+    })
+
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const game = useGameStore(pinia)
+    await game.init()
+
+    const wrapper = mount(InterrogationPanel, {
+      global: { plugins: [pinia] },
+      attachTo: document.body,
+    })
+    await flushPromises()
+
+    const input = wrapper.get('[data-testid="chat-input"]')
+    await input.setValue('昨晚你在哪？')
+    await input.trigger('keyup', { key: 'Enter', isComposing: true })
+    await flushPromises()
+    expect(sentMessages).toEqual([])
+
+    await input.trigger('keyup', { key: 'Enter', isComposing: false })
+    await flushPromises()
+    expect(sentMessages).toEqual([{ message: '昨晚你在哪？' }])
+    wrapper.unmount()
+  })
 })
