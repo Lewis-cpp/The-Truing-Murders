@@ -243,11 +243,17 @@ describe('EvidencePanel (Crimaster 3-tier Clue Search Bar)', () => {
     await detail().trigger('keydown', { key: 'ArrowLeft' })
     expect(detail().text()).toContain('沾灰铜镇纸')
 
-    // Every button has an accessible name
+    // Every button has an accessible name, polaroid filters rely on visible text (WCAG 2.5.3),
+    // and generic spans carry no prohibited aria-label.
     for (const btn of wrapper.findAll('button')) {
       const name = btn.text().trim() || btn.attributes('aria-label') || ''
       expect(name.length, btn.html()).toBeGreaterThan(0)
     }
+    for (const filterBtn of wrapper.findAll('.polaroid-filter')) {
+      expect(filterBtn.attributes('aria-label')).toBeUndefined()
+      expect(filterBtn.text()).toContain('条线索')
+    }
+    expect(wrapper.get('.card-counter').attributes('aria-label')).toBeUndefined()
     wrapper.unmount()
   })
 

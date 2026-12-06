@@ -373,7 +373,7 @@ function markAvatarFailed(charId: string) {
           <footer class="card-foot">
             <div class="card-source">
               <span>来源：{{ selected.source.label }}</span>
-              <span class="card-counter" aria-label="当前证物序号">
+              <span class="card-counter" title="当前证物序号">
                 {{ selectedIndex + 1 }} / {{ filteredEvidence.length }}
               </span>
             </div>
@@ -634,7 +634,6 @@ function markAvatarFailed(charId: string) {
         }"
         :data-testid="`clue-filter-${char.id}`"
         :aria-pressed="selectedFilter === char.id"
-        :aria-label="`筛选 ${char.name}，${char.count} 条线索`"
         @click="selectFilter(char.id)"
       >
         <span
@@ -645,7 +644,7 @@ function markAvatarFailed(charId: string) {
           {{ char.roleLabel }}
         </span>
 
-        <span class="polaroid-count">{{ char.count }}</span>
+        <span class="polaroid-count">{{ char.count }}<span class="sr-only"> 条线索</span></span>
 
         <span class="polaroid-photo" aria-hidden="true">
           <svg
