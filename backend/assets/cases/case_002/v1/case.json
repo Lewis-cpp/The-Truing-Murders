@@ -1,0 +1,740 @@
+{
+  "schema_version": 3,
+  "scope": "full_case",
+  "case_id": "case_002",
+  "version": "1-full",
+  "rules_version": "full-1",
+  "title": "夜行列车",
+  "synopsis": "风雪夜行的K79次列车穿过隧道群后，押运顾问韩铮死在1号软卧包厢，宋代青釉执壶不翼而飞。查明凶手、凶器、动机与作案经过。",
+  "introduction": "K79次夜间列车，发车当晚。22:30至23:10列车穿行长风峡隧道群，中途未停靠。23:20驶出隧道后，乘务长顾言前往1号软卧车厢唤醒文博押运顾问韩铮，发现韩铮倒在甲字包厢铺位旁身亡，桌上的N42押运箱锁扣敞开。三名相关人员仍在车上：列车乘务长顾言、随车文物修复师温静、古董商乘客裴牧。你受托核对车上记录与物证，查明凶手、凶器、动机与作案经过。",
+  "review_status": "pending_human_review",
+  "timeline_origin_label": "发车当日 00:00",
+  "show_key_badges": false,
+  "characters": [
+    {
+      "id": "NPC01",
+      "name": "顾言",
+      "role": "列车乘务长",
+      "public_identity": "K79次列车乘务长，负责1至3号车厢的夜间巡检、风挡门禁与到点唤醒。",
+      "personality": "爱惜工龄、怕背处分，遇事习惯拿铁路规章搪塞。",
+      "speech_style": "语速偏快，常带铁路行话，爱说“按行车规程”。",
+      "interrogatable": true,
+      "initial_pressure": 15,
+      "initial_trust": 40,
+      "core_lie_ids": ["L01"],
+      "default_reply": null
+    },
+    {
+      "id": "NPC02",
+      "name": "温静",
+      "role": "随车文物修复师",
+      "public_identity": "铭远拍卖行合作修复师，随车负责N42宋代青釉执壶的温湿度养护与入库前复检。",
+      "personality": "外表温雅沉静，实则心高气傲，被逼近底线时言辞冷硬。",
+      "speech_style": "细声慢语，讲究器物用词，常说“器物不会骗人”。",
+      "interrogatable": true,
+      "initial_pressure": 20,
+      "initial_trust": 40,
+      "core_lie_ids": ["L02"],
+      "default_reply": null
+    },
+    {
+      "id": "NPC03",
+      "name": "裴牧",
+      "role": "古董商乘客",
+      "public_identity": "津门古董商，在2号餐车后方包座乘车，曾多次向拍卖行打听并求购N42青釉执壶。",
+      "personality": "精明世故、好摆排场，谈起买卖滴水不漏，极力撇清命案干系。",
+      "speech_style": "慢条斯理，爱盘算利弊，常说“做我们这一行的”。",
+      "interrogatable": true,
+      "initial_pressure": 10,
+      "initial_trust": 45,
+      "core_lie_ids": [],
+      "default_reply": "做我们这一行的最讲规矩，没凭没据的话我可不乱接。"
+    },
+    {
+      "id": "VICTIM",
+      "name": "韩铮",
+      "role": "文博押运顾问",
+      "public_identity": "特聘文博押运顾问，受铭远拍卖行委托在1号软卧车厢甲字包厢押运N42青釉执壶，当晚遇害。",
+      "personality": null,
+      "speech_style": null,
+      "interrogatable": false,
+      "initial_pressure": null,
+      "initial_trust": null,
+      "core_lie_ids": [],
+      "default_reply": null
+    }
+  ],
+  "scenes": [
+    {
+      "id": "CAR_01",
+      "name": "1号软卧车厢",
+      "description": "甲字包厢门外拉着警戒绳，铺位边摆着现场封存物证袋，桌上的N42押运箱锁扣敞开。车厢前部通往机车方向的端门贴有铅封，后部连接2号餐车的风挡门旁装有独立刷卡记录仪。",
+      "unlock": { "all_of": [], "any_of": [] },
+      "actions": [
+        {
+          "id": "A01",
+          "label": "调阅风挡门禁与端门铅封记录",
+          "evidence_id": "E01",
+          "requires": { "all_of": [], "any_of": [] }
+        },
+        {
+          "id": "A02",
+          "label": "检查铺位旁与现场物证袋",
+          "evidence_id": "E02",
+          "requires": { "all_of": [], "any_of": [] }
+        },
+        {
+          "id": "A03",
+          "label": "核查N42押运箱与内衬夹层",
+          "evidence_id": "E03",
+          "requires": { "all_of": ["E01", "E02"], "any_of": [] }
+        }
+      ]
+    },
+    {
+      "id": "CAR_02",
+      "name": "2号餐车与乘务室",
+      "description": "餐车卡座间留着未撤净的茶具与签单夹，紧邻风挡门的乘务室控制面板上排列着蜂鸣器拨片与校时终端。",
+      "unlock": { "all_of": [], "any_of": ["E01", "E02"] },
+      "actions": [
+        {
+          "id": "A04",
+          "label": "翻阅餐车茶座签单与遗留便笺",
+          "evidence_id": "E04",
+          "requires": { "all_of": [], "any_of": [] }
+        },
+        {
+          "id": "A05",
+          "label": "查阅乘务值班日志与面板拨片",
+          "evidence_id": "E05",
+          "requires": { "all_of": [], "any_of": [] }
+        },
+        {
+          "id": "A06",
+          "label": "核对风挡门禁供电与校时记录",
+          "evidence_id": "E06",
+          "requires": { "all_of": ["E01", "E05"], "any_of": [] }
+        }
+      ]
+    },
+    {
+      "id": "CAR_03",
+      "name": "3号行李车厢",
+      "description": "押运货架旁立着应急工具柜与领用台账，角落里锁着随车文物养护专用的BX-03备品箱。",
+      "unlock": { "all_of": ["E03"], "any_of": [] },
+      "actions": [
+        {
+          "id": "A07",
+          "label": "核对工具架缺位与耗材领用台账",
+          "evidence_id": "E07",
+          "requires": { "all_of": [], "any_of": [] }
+        },
+        {
+          "id": "A08",
+          "label": "开箱比对BX-03备品箱与档案底片",
+          "evidence_id": "E08",
+          "requires": { "all_of": ["E07"], "any_of": [] }
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E01",
+      "title": "风挡门禁刷卡与端门勘验记录",
+      "kind": "DIGITAL",
+      "content": "1号软卧车厢前部端门铅封完好、双层车窗锁死，连接2号餐车的风挡门是唯一出入口。风挡门禁记录显示：22:15至23:20之间，除顾言23:20叫门外，仅有温静的随车养护卡于22:38刷卡进入1号车厢、22:46刷卡返回2号餐车。记录证明到场时段，不单独证明行凶。",
+      "source": "1号软卧风挡门禁终端与端门铅封勘验单",
+      "credibility": "VERIFIED",
+      "is_key": true
+    },
+    {
+      "id": "E02",
+      "title": "钢制检车锤与初检单",
+      "kind": "PHYSICAL",
+      "content": "甲字包厢铺位旁封存的钢制检车锤（钢印JC-14）锤面残留韩铮血迹，形态与颅后致命伤吻合；锤柄防滑槽内检出矿物封护蜡残迹及温静的局部血指印，箱扣旁另有撕裂的丝质内衬手套纤维。初检单注明须结合工具来源与作案动机综合认定。",
+      "source": "甲字包厢现场物证袋与初检单",
+      "credibility": "VERIFIED",
+      "is_key": true
+    },
+    {
+      "id": "E03",
+      "title": "胎体复检移交单与箱内血迹",
+      "kind": "DOCUMENT",
+      "content": "揭开N42押运箱底衬夹层后，发现韩铮22:15独自签署的《紧急胎体复检移交单》复写联，写明执壶釉面开片存疑，次日抵站直接送做X光胎体比对，并特别注明“暂不通知随车修复人员”；该复检单此前从未对外披露。箱内仅缺N42执壶，韩铮的钱包、怀表及其他拍品证书分文未动；箱衬凹槽沾有韩铮血迹，锁扣撬痕由内向外形成，说明执壶是在韩铮遇袭流血后才被取走并伪造外撬痕迹。",
+      "source": "N42押运箱夹层复写联与痕迹勘验单",
+      "credibility": "VERIFIED",
+      "is_key": true
+    },
+    {
+      "id": "E04",
+      "title": "餐车茶座签单与私洽便笺",
+      "kind": "DOCUMENT",
+      "content": "2号餐车3号卡座的D-19号签单显示，裴牧22:05点茶招待韩铮，桌缝留有裴牧手写“N42加价两成私洽”的便笺及韩铮“拍品封存，恕不私议”的拒签批注。同时，吧台续水与结账记录证实裴牧22:36仍在卡座续水、22:48当面结账，案发时段未离开餐车。",
+      "source": "2号餐车签单夹与吧台流水簿",
+      "credibility": "VERIFIED",
+      "is_key": false
+    },
+    {
+      "id": "E05",
+      "title": "乘务值班日志与静默拨片记录",
+      "kind": "DOCUMENT",
+      "content": "乘务室M-079号日志由顾言22:34签字确认设备正常，但面板机械记录显示22:35有人使用乘务长钥匙将风挡门夜间蜂鸣器拨至“手动静默”挡，审批栏空白。按行车规程，擅自静默门禁蜂鸣器属违纪操作。",
+      "source": "2号餐车乘务室日志与控制面板",
+      "credibility": "VERIFIED",
+      "is_key": false
+    },
+    {
+      "id": "E06",
+      "title": "风挡门禁供电与校时核验单",
+      "kind": "DIGITAL",
+      "content": "系统核验显示22:35至22:50风挡蜂鸣器确系手动静默而非隧道电磁干扰，但该拨片仅关闭乘务室扬声器，不影响风挡门刷卡锁舌。门禁主机由独立锂电池供电，全程未断电且与列车母钟偏差小于1秒，证实E01中22:38进入、22:46离开的记录真实可靠，且顾言的乘务卡在23:20前未进过1号车厢。",
+      "source": "门禁独立电源与母钟校时报告",
+      "credibility": "VERIFIED",
+      "is_key": true
+    },
+    {
+      "id": "E07",
+      "title": "工具架缺位与耗材领用台账",
+      "kind": "DOCUMENT",
+      "content": "3号行李车厢应急工具柜缺少一把钢印编号JC-14的钢制检车锤；旁侧台账记录温静于21:40签领矿物封护蜡、丝质内衬手套，并独持专用养护箱BX-03的钥匙。",
+      "source": "3号行李车厢工具清点表与领用台账",
+      "credibility": "VERIFIED",
+      "is_key": false
+    },
+    {
+      "id": "E08",
+      "title": "藏匿的高仿青釉执壶与底片核对单",
+      "kind": "PHYSICAL",
+      "content": "在温静独管上锁的BX-03备品箱底层查获气泡膜包裹的“N42青釉执壶”，圈足粘有1号车厢押运箱的染血绒布纤维。与拍卖行封存的宋代原器X光档案底片比对后，确认该壶胎体含现代电窑烧结气泡与底部配重铅块，系发车前已被调包的高仿赝品。",
+      "source": "BX-03备品箱查获物与X光档案底片比对单",
+      "credibility": "VERIFIED",
+      "is_key": true
+    }
+  ],
+  "knowledge": [
+    {
+      "id": "K01",
+      "content": "韩铮受铭远拍卖行委托在1号软卧甲字包厢押运N42宋代青釉执壶；温静持有随车养护卡，可通行1至3号车厢。",
+      "known_by": ["NPC01", "NPC02", "NPC03"],
+      "disclosure": "PUBLIC"
+    },
+    {
+      "id": "K02",
+      "content": "顾言承认22:35至22:50违规用钥匙将风挡蜂鸣器拨至手动静默，只因想在乘务室偷懒歇息、怕背处分才谎称电磁干扰；他称自己在23:20前未进过1号软卧车厢。",
+      "known_by": ["NPC01"],
+      "disclosure": "ADMITTED"
+    },
+    {
+      "id": "K03",
+      "content": "温静承认发车前已用高仿品调包N42青釉执壶；为阻止次日胎体复检败露，她趁列车进隧道刷卡潜入1号车厢，用钢制检车锤袭击韩铮，取走箱内仿品藏进BX-03备品箱并伪造撬痕。此条为供述，仍需物证印证。",
+      "known_by": ["NPC02"],
+      "disclosure": "ADMITTED"
+    },
+    {
+      "id": "K04",
+      "content": "温静说：“没有，我进隧道前就回3号车厢了；不过听说他今晚临时写了胎体复检单，大概只是例行抽查。”",
+      "known_by": ["NPC02"],
+      "disclosure": "ASKED"
+    },
+    {
+      "id": "K05",
+      "content": "顾言说：“23:20出隧道后我按点去1号车厢甲字包厢叫门，推门看见韩顾问倒在铺位旁，就立刻退出来锁闭车厢报了乘警。”",
+      "known_by": ["NPC01"],
+      "disclosure": "ASKED"
+    },
+    {
+      "id": "K06",
+      "content": "顾言说：“进长风峡隧道后信号杂，风挡蜂鸣器是受电磁干扰自动失灵的，我在值班台没动过面板。”",
+      "known_by": ["NPC01"],
+      "disclosure": "ASKED"
+    },
+    {
+      "id": "K07",
+      "content": "裴牧说：“我整晚都在餐车自己卡座喝茶看报，压根没找韩顾问谈过什么私下转让。”",
+      "known_by": ["NPC03"],
+      "disclosure": "ASKED"
+    },
+    {
+      "id": "K08",
+      "content": "裴牧说：“22:35过后温修复师拎着工具包从餐车过道往1号车厢风挡门那边去了，神色挺急，连招呼都没打。”",
+      "known_by": ["NPC03"],
+      "disclosure": "ASKED"
+    },
+    {
+      "id": "K09",
+      "content": "K79次列车22:30至23:10穿行长风峡隧道群，中途未停靠；23:20韩铮在甲字包厢被发现遇害。",
+      "known_by": ["NPC01", "NPC02", "NPC03"],
+      "disclosure": "PUBLIC"
+    }
+  ],
+  "lies": [
+    {
+      "id": "L01",
+      "npc_id": "NPC01",
+      "counterevidence": { "all_of": ["E05"], "any_of": [] },
+      "admission_presented": { "all_of": ["E05", "E06"], "any_of": [] },
+      "admission_pressure_min": 60,
+      "admission_trust_min": null,
+      "statements": {
+        "unbroken": "进隧道后我一直守在乘务室值班台，风挡蜂鸣器是受电磁干扰自动失灵的，我没有动过开关。",
+        "broken": "值班日志上的签字确实是我的，但面板开关那几分钟的事我现在不想解释。",
+        "admitted": "是我违规关了风挡蜂鸣器，想在乘务室偷懒歇一刻钟，怕背处分才推说电磁干扰；但我没进过1号车厢。"
+      },
+      "admitted_knowledge_id": "K02",
+      "effects": [
+        { "evidence_id": "E05", "pressure": 25, "trust": 0 },
+        { "evidence_id": "E06", "pressure": 25, "trust": 0 }
+      ]
+    },
+    {
+      "id": "L02",
+      "npc_id": "NPC02",
+      "counterevidence": { "all_of": ["E01"], "any_of": [] },
+      "admission_presented": { "all_of": ["E01", "E02", "E08"], "any_of": [] },
+      "admission_pressure_min": 85,
+      "admission_trust_min": null,
+      "statements": {
+        "unbroken": "22:30进隧道前我就回3号行李车厢清点备品了，之后没去过1号软卧车厢，更没碰过韩铮的押运箱。",
+        "broken": "风挡门记录和我的说法确实对不上，但那几分钟的事我现在不会解释。",
+        "admitted": "我怕调包青釉执壶的事在明早胎体复检时败露，趁进隧道刷卡进了1号车厢，用钢制检车锤袭击了韩铮，再取走仿品藏进BX-03备品箱伪装成劫掠。"
+      },
+      "admitted_knowledge_id": "K03",
+      "effects": [
+        { "evidence_id": "E01", "pressure": 25, "trust": -5 },
+        { "evidence_id": "E02", "pressure": 20, "trust": 0 },
+        { "evidence_id": "E08", "pressure": 25, "trust": 0 }
+      ]
+    }
+  ],
+  "lie_chains": [
+    { "id": "CH01", "npc_id": "NPC01", "lie_ids": ["L01"] },
+    { "id": "CH02", "npc_id": "NPC02", "lie_ids": ["L02"] }
+  ],
+  "interrogation": {
+    "irrelevant_trust": -5,
+    "evade_after": 2,
+    "irrelevant_reply": "按规矩说事，你拿这个问我有什么用？",
+    "evade_reply": "你老拿不相干的东西兜圈子，这会儿我没什么好说的了。",
+    "topics": [
+      {
+        "id": "Q01",
+        "npc_id": "NPC01",
+        "label": "风挡蜂鸣器为什么没响？",
+        "reply": "进长风峡隧道后信号杂，风挡蜂鸣器是受电磁干扰自动失灵的，我在值班台没动过面板。",
+        "knowledge_id": "K06"
+      },
+      {
+        "id": "Q02",
+        "npc_id": "NPC01",
+        "label": "你是怎么发现韩铮遇害的？",
+        "reply": "23:20出隧道后我按点去1号车厢甲字包厢叫门，推门看见韩顾问倒在铺位旁，就立刻退出来锁闭车厢报了乘警。",
+        "knowledge_id": "K05"
+      },
+      {
+        "id": "Q03",
+        "npc_id": "NPC02",
+        "label": "韩铮今晚找你谈过执壶复检吗？",
+        "reply": "没有，我进隧道前就回3号车厢了；不过听说他今晚临时写了胎体复检单，大概只是例行抽查。",
+        "knowledge_id": "K04"
+      },
+      {
+        "id": "Q04",
+        "npc_id": "NPC03",
+        "label": "你今晚私下找过韩铮谈执壶吗？",
+        "reply": "我整晚都在餐车自己卡座喝茶看报，压根没找韩顾问谈过什么私下转让。",
+        "knowledge_id": "K07"
+      },
+      {
+        "id": "Q05",
+        "npc_id": "NPC03",
+        "label": "进隧道后你在餐车见过谁走动？",
+        "reply": "22:35过后温修复师拎着工具包从餐车过道往1号车厢风挡门那边去了，神色挺急，连招呼都没打。",
+        "knowledge_id": "K08"
+      }
+    ],
+    "contradictions": [
+      {
+        "id": "C01",
+        "npc_id": "NPC02",
+        "knowledge_id": "K04",
+        "evidence_id": "E03",
+        "pressure": 15,
+        "trust": 0,
+        "reply": "……我是顺口猜的。他这一路总盯着釉面看，我以为他迟早会写复检单。",
+        "explanation": "胎体复检移交单是韩铮22:15独自签署并封入箱底夹层的，明确注明暂不通知随车修复人员；温静若未进过甲字包厢，不可能事先知道复检单的存在。"
+      },
+      {
+        "id": "C02",
+        "npc_id": "NPC01",
+        "knowledge_id": "K06",
+        "evidence_id": "E05",
+        "pressure": 10,
+        "trust": 0,
+        "reply": "……日志是我签的，那只是进隧道前的例行巡检。",
+        "explanation": "乘务值班日志与面板机械记录显示22:35有人用乘务长钥匙将风挡蜂鸣器拨至手动静默，与顾言“受电磁干扰自动失灵”的说法不符。"
+      },
+      {
+        "id": "C03",
+        "npc_id": "NPC03",
+        "knowledge_id": "K07",
+        "evidence_id": "E04",
+        "pressure": 15,
+        "trust": 0,
+        "reply": "……茶是我请的，价也是我开的，可他一口回绝后就回1号车厢了，我总不至于为一桩不成的买卖害命。",
+        "explanation": "餐车签单与便笺显示裴牧22:05在3号卡座约见韩铮并提出加价两成私洽N42，与他“压根没谈过私下转让”的说法不符。"
+      }
+    ]
+  },
+  "deep_unlock": { "all_of": ["E03"], "any_of": [] },
+  "relationships": [
+    {
+      "id": "R01",
+      "from_id": "NPC01",
+      "to_id": "VICTIM",
+      "type": "乘务交接",
+      "directed": true,
+      "description": "顾言负责1至3号车厢夜间巡检，按约定在驶出隧道群后唤醒韩铮核对交接。",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "PUBLIC",
+      "source_id": null,
+      "reveal_evidence_ids": [],
+      "reveal_knowledge_ids": []
+    },
+    {
+      "id": "R02",
+      "from_id": "NPC02",
+      "to_id": "VICTIM",
+      "type": "随车养护",
+      "directed": false,
+      "description": "温静作为拍卖行合作修复师，随车配合押运顾问韩铮负责N42青釉执壶的途中养护。",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "PUBLIC",
+      "source_id": null,
+      "reveal_evidence_ids": [],
+      "reveal_knowledge_ids": []
+    },
+    {
+      "id": "R03",
+      "from_id": "NPC03",
+      "to_id": "VICTIM",
+      "type": "意向买家",
+      "directed": true,
+      "description": "古董商裴牧与韩铮同乘K79次列车，此前多次向拍卖行打听N42青釉执壶。",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "PUBLIC",
+      "source_id": null,
+      "reveal_evidence_ids": [],
+      "reveal_knowledge_ids": []
+    },
+    {
+      "id": "R04",
+      "from_id": "VICTIM",
+      "to_id": "NPC02",
+      "type": "秘密复检",
+      "directed": true,
+      "description": "韩铮察觉N42釉面异常，签署紧急胎体复检移交单并注明暂不通知随车修复人员。",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "EVIDENCE",
+      "source_id": "E03",
+      "reveal_evidence_ids": ["E03"],
+      "reveal_knowledge_ids": []
+    },
+    {
+      "id": "R05",
+      "from_id": "NPC03",
+      "to_id": "VICTIM",
+      "type": "私洽被拒",
+      "directed": true,
+      "description": "餐车签单与便笺记录裴牧22:05向韩铮提出加价两成私下收购N42，被韩铮当场拒签。",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "EVIDENCE",
+      "source_id": "E04",
+      "reveal_evidence_ids": ["E04"],
+      "reveal_knowledge_ids": []
+    },
+    {
+      "id": "R06",
+      "from_id": "NPC03",
+      "to_id": "NPC02",
+      "type": "过道目击",
+      "directed": true,
+      "description": "裴牧称22:35过后在餐车看见温静拎着工具包急匆匆朝1号软卧车厢风挡门方向走去。",
+      "assertion_kind": "TESTIMONY",
+      "credibility": "UNVERIFIED",
+      "source_kind": "NPC",
+      "source_id": "NPC03",
+      "reveal_evidence_ids": [],
+      "reveal_knowledge_ids": ["K08"]
+    }
+  ],
+  "timeline": [
+    {
+      "id": "T01",
+      "title": "温静签领封护蜡与养护箱钥匙",
+      "description": "台账记录温静21:40签领矿物封护蜡、丝质内衬手套并独持BX-03备品箱钥匙。",
+      "scene_id": "CAR_03",
+      "participant_ids": ["NPC02"],
+      "precision": "EXACT",
+      "start_minutes": 1300,
+      "end_minutes": 1300,
+      "time_label": "21:40",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "EVIDENCE",
+      "source_id": "E07",
+      "reveal_evidence_ids": ["E07"],
+      "reveal_knowledge_ids": [],
+      "conflicts_with": []
+    },
+    {
+      "id": "T02",
+      "title": "裴牧在餐车私洽求购被拒",
+      "description": "裴牧22:05在餐车3号卡座约见韩铮求购N42执壶，被韩铮批注回绝。",
+      "scene_id": "CAR_02",
+      "participant_ids": ["NPC03", "VICTIM"],
+      "precision": "EXACT",
+      "start_minutes": 1325,
+      "end_minutes": 1325,
+      "time_label": "22:05",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "EVIDENCE",
+      "source_id": "E04",
+      "reveal_evidence_ids": ["E04"],
+      "reveal_knowledge_ids": [],
+      "conflicts_with": []
+    },
+    {
+      "id": "T03",
+      "title": "韩铮签署紧急胎体复检移交单",
+      "description": "韩铮22:15独自在甲字包厢签署复检单，决定抵站直交X光胎体比对并暂瞒修复人员。",
+      "scene_id": "CAR_01",
+      "participant_ids": ["VICTIM"],
+      "precision": "EXACT",
+      "start_minutes": 1335,
+      "end_minutes": 1335,
+      "time_label": "22:15",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "EVIDENCE",
+      "source_id": "E03",
+      "reveal_evidence_ids": ["E03"],
+      "reveal_knowledge_ids": [],
+      "conflicts_with": []
+    },
+    {
+      "id": "T04",
+      "title": "列车穿行长风峡隧道群",
+      "description": "K79次列车22:30至23:10连续穿行长风峡隧道群，中途不停靠车站。",
+      "scene_id": null,
+      "participant_ids": [],
+      "precision": "RANGE",
+      "start_minutes": 1350,
+      "end_minutes": 1390,
+      "time_label": "22:30—23:10",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "PUBLIC",
+      "source_id": null,
+      "reveal_evidence_ids": [],
+      "reveal_knowledge_ids": [],
+      "conflicts_with": []
+    },
+    {
+      "id": "T05",
+      "title": "风挡蜂鸣器被手动拨至静默",
+      "description": "面板与供电核验记录显示22:35至22:50风挡蜂鸣器被乘务钥匙手动静默。",
+      "scene_id": "CAR_02",
+      "participant_ids": ["NPC01"],
+      "precision": "RANGE",
+      "start_minutes": 1355,
+      "end_minutes": 1370,
+      "time_label": "22:35—22:50",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "EVIDENCE",
+      "source_id": "E06",
+      "reveal_evidence_ids": ["E06"],
+      "reveal_knowledge_ids": [],
+      "conflicts_with": ["T06"]
+    },
+    {
+      "id": "T06",
+      "title": "顾言称蜂鸣器受电磁干扰失灵",
+      "description": "顾言声称进隧道后风挡蜂鸣器因电磁干扰自动失灵，自己未动过面板。",
+      "scene_id": "CAR_02",
+      "participant_ids": ["NPC01"],
+      "precision": "RANGE",
+      "start_minutes": 1355,
+      "end_minutes": 1370,
+      "time_label": "隧道区间内（顾言的说法）",
+      "assertion_kind": "TESTIMONY",
+      "credibility": "UNVERIFIED",
+      "source_kind": "NPC",
+      "source_id": "NPC01",
+      "reveal_evidence_ids": [],
+      "reveal_knowledge_ids": ["K06"],
+      "conflicts_with": ["T05"]
+    },
+    {
+      "id": "T07",
+      "title": "温静刷卡进出1号软卧车厢",
+      "description": "独立电池供电的风挡门禁记录温静22:38进入1号车厢、22:46返回2号餐车。",
+      "scene_id": "CAR_01",
+      "participant_ids": ["NPC02"],
+      "precision": "RANGE",
+      "start_minutes": 1358,
+      "end_minutes": 1366,
+      "time_label": "22:38—22:46",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "EVIDENCE",
+      "source_id": "E01",
+      "reveal_evidence_ids": ["E01"],
+      "reveal_knowledge_ids": [],
+      "conflicts_with": []
+    },
+    {
+      "id": "T08",
+      "title": "温静供述袭击韩铮并藏匿仿品",
+      "description": "温静承认在门禁记录时段内袭击韩铮并取走高仿执壶藏入备品箱，未说明具体分钟。",
+      "scene_id": "CAR_01",
+      "participant_ids": ["NPC02", "VICTIM"],
+      "precision": "UNKNOWN",
+      "start_minutes": null,
+      "end_minutes": null,
+      "time_label": "门禁记录时段内，具体时间未知",
+      "assertion_kind": "TESTIMONY",
+      "credibility": "UNVERIFIED",
+      "source_kind": "NPC",
+      "source_id": "NPC02",
+      "reveal_evidence_ids": [],
+      "reveal_knowledge_ids": ["K03"],
+      "conflicts_with": []
+    },
+    {
+      "id": "T09",
+      "title": "顾言叫门发现韩铮遇害",
+      "description": "23:20列车驶出隧道群后，顾言前往甲字包厢唤醒韩铮时发现其遇害并报警。",
+      "scene_id": "CAR_01",
+      "participant_ids": ["NPC01", "VICTIM"],
+      "precision": "EXACT",
+      "start_minutes": 1400,
+      "end_minutes": 1400,
+      "time_label": "23:20",
+      "assertion_kind": "FACT",
+      "credibility": "VERIFIED",
+      "source_kind": "PUBLIC",
+      "source_id": null,
+      "reveal_evidence_ids": [],
+      "reveal_knowledge_ids": [],
+      "conflicts_with": []
+    }
+  ],
+  "suspects": [
+    { "id": "NPC01", "label": "顾言 · 列车乘务长" },
+    { "id": "NPC02", "label": "温静 · 随车文物修复师" },
+    { "id": "NPC03", "label": "裴牧 · 古董商乘客" }
+  ],
+  "weapons": [
+    { "id": "W01", "label": "钢制检车锤" },
+    { "id": "W02", "label": "银柄拆信刀" },
+    { "id": "W03", "label": "尼龙捆扎带" }
+  ],
+  "motives": [
+    { "id": "M01", "label": "阻止调包青釉执壶在复检中败露" },
+    { "id": "M02", "label": "强夺N42青釉执壶真品牟利" },
+    { "id": "M03", "label": "掩盖乘务违规静默警报的失职" }
+  ],
+  "process_steps": [
+    { "id": "P_MUTE_ALARM", "label": "事先潜入乘务室关闭风挡蜂鸣器" },
+    { "id": "P_ENTER", "label": "趁列车进隧道刷卡潜入1号软卧车厢" },
+    { "id": "P_STEAL_FIRST", "label": "先撬箱盗壶，被韩铮惊醒后行凶" },
+    { "id": "P_ATTACK", "label": "用钢制检车锤袭击韩铮" },
+    { "id": "P_STAGE", "label": "取走箱内仿品藏入备品箱伪装劫掠" }
+  ],
+  "truth": {
+    "culprit": "NPC02",
+    "weapon": "W01",
+    "motive": "M01",
+    "steps": ["P_ENTER", "P_ATTACK", "P_STAGE"],
+    "explanation": "温静在发车前已用高仿赝品调包编号N42的宋代青釉执壶。案发当晚22:15，押运顾问韩铮察觉釉面异常，独自签署紧急胎体复检移交单，决定次日抵站直接送做X光胎体比对。温静为阻止调包青釉执壶败露，从3号行李车厢取走钢制检车锤，趁列车穿行长风峡隧道群（恰逢顾言偷懒违规静默风挡蜂鸣器）于22:38刷卡潜入1号软卧车厢。22:42，她在甲字包厢用钢制检车锤袭击韩铮；随后取走箱内的高仿执壶、由内向外撬刮锁扣伪装成名器被劫，22:46返回并将仿品藏入BX-03备品箱。独立供电的风挡门禁与校时记录锁定了唯一到场人选，检车锤上的血迹与封护蜡联系了行凶者与凶器，复检移交单、伤后翻箱血迹及藏匿的高仿执壶证明了动机与善后顺序。蜂鸣器静默系顾言违规偷懒所致，裴牧仅在餐车私洽求购被拒，二人均未行凶。"
+  },
+  "scoring": {
+    "correct_min": 85,
+    "partial_min": 30,
+    "wrong_culprit_is_wrong": true,
+    "process_order": "exact",
+    "criteria": [
+      {
+        "id": "C_CULPRIT",
+        "label": "凶手",
+        "kind": "culprit",
+        "points": 30,
+        "step_id": null,
+        "evidence_ids": [],
+        "explanation": "行凶者为温静；选错凶手时总类别直接判错。"
+      },
+      {
+        "id": "C_WEAPON",
+        "label": "凶器",
+        "kind": "weapon",
+        "points": 15,
+        "step_id": null,
+        "evidence_ids": [],
+        "explanation": "致命伤对应钢制检车锤。"
+      },
+      {
+        "id": "C_MOTIVE",
+        "label": "动机",
+        "kind": "motive",
+        "points": 15,
+        "step_id": null,
+        "evidence_ids": [],
+        "explanation": "温静试图阻止调包青釉执壶在次日胎体复检中败露。"
+      },
+      {
+        "id": "C_PROCESS",
+        "label": "过程顺序",
+        "kind": "process",
+        "points": 15,
+        "step_id": null,
+        "evidence_ids": [],
+        "explanation": "必须恰好按刷卡潜入、袭击韩铮、藏匿仿品伪装劫掠的顺序选择步骤，不能加入干扰步骤。"
+      },
+      {
+        "id": "C_ENTRY",
+        "label": "到场依据",
+        "kind": "support",
+        "points": 10,
+        "step_id": "P_ENTER",
+        "evidence_ids": ["E01", "E06"],
+        "explanation": "潜入步骤必须同时关联E01风挡门禁刷卡记录和E06独立供电与校时核验单。"
+      },
+      {
+        "id": "C_ATTACK",
+        "label": "袭击依据",
+        "kind": "support",
+        "points": 10,
+        "step_id": "P_ATTACK",
+        "evidence_ids": ["E02"],
+        "explanation": "袭击步骤必须关联E02钢制检车锤与初检单。"
+      },
+      {
+        "id": "C_STAGE",
+        "label": "善后依据",
+        "kind": "support",
+        "points": 5,
+        "step_id": "P_STAGE",
+        "evidence_ids": ["E03", "E08"],
+        "explanation": "伪装步骤必须同时关联E03胎体复检移交单与箱内血迹、E08藏匿的高仿青釉执壶。"
+      }
+    ]
+  }
+}
