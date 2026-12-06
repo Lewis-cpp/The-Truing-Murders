@@ -26,7 +26,7 @@ describe('game page', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.text()).toContain('停电之夜')
-    expect(wrapper.text()).toContain('开始游戏')
+    expect(wrapper.get('[data-testid="start-game"]').text()).toContain('前往案发现场 >>')
     expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(false)
     wrapper.unmount()
   })
@@ -120,7 +120,7 @@ describe('game page', () => {
 
     const h1s = wrapper.findAll('h1')
     expect(h1s).toHaveLength(1)
-    expect(h1s[0].text()).toBe('选择案件')
+    expect(h1s[0].text()).toBe('悬案卷宗库')
 
     const cards = wrapper.findAll('.case-card')
     expect(cards).toHaveLength(2)
@@ -129,10 +129,9 @@ describe('game page', () => {
 
     await wrapper.get('[data-testid="case-card-case_002"]').trigger('click')
     expect(wrapper.get('[data-testid="case-card-case_002"]').classes()).toContain('selected')
+    expect(wrapper.findAll('[data-testid="start-game"]')).toHaveLength(1)
 
-    await wrapper
-      .get('[data-testid="case-card-case_002"] [data-testid="start-game"]')
-      .trigger('click')
+    await wrapper.get('[data-testid="start-game"]').trigger('click')
     await flushPromises()
     expect(startedCaseId).toBe('case_002')
     wrapper.unmount()
