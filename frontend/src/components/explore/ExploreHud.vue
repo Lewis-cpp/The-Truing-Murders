@@ -458,6 +458,26 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
   border: 1px solid var(--tm-border);
   border-radius: 8px;
 }
+/* In board mode park the evidence quick-peek bar in the open top-bar slot so it never floats
+   across the polaroid relationship board or edge labels. */
+.is-board-mode .hotbar {
+  top: 10px;
+  left: 118px;
+  bottom: auto;
+  z-index: 1350;
+  transform: none;
+  max-width: min(440px, calc(100vw - 760px));
+  padding: 4px 6px;
+  background: color-mix(in srgb, var(--tm-ink) 94%, transparent);
+  backdrop-filter: blur(8px);
+}
+@media (max-width: 1119px) {
+  .is-board-mode .hotbar {
+    top: 64px;
+    left: 14px;
+    max-width: calc(100vw - 28px);
+  }
+}
 .slot {
   position: relative;
   min-width: 48px;

@@ -522,7 +522,6 @@ function enterWorld3d() {
             :data-testid="talkTestId(node.id)"
             :data-board-node="node.id"
             :disabled="!canInterrogate || game.busy"
-            :aria-label="`审讯 ${node.name}（${node.publicIdentity}），当前状态：${stateLabel(node.npc.display_state)}`"
             :style="{
               left: `${node.x}%`,
               top: `${node.y}%`,
@@ -660,8 +659,8 @@ function enterWorld3d() {
   max-width: 100%;
   min-width: 0;
   display: grid;
-  gap: 20px;
-  padding: 20px 22px 28px;
+  gap: 16px;
+  padding: 16px 20px 24px;
   border-radius: 12px;
   border: 1px solid var(--tm-border);
   background-color: var(--tm-cork);
@@ -691,7 +690,7 @@ function enterWorld3d() {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 14px;
+  padding-bottom: 10px;
   border-bottom: 1px solid var(--tm-border);
 }
 
@@ -779,15 +778,15 @@ function enterWorld3d() {
   isolation: isolate;
   display: grid;
   justify-items: center;
-  gap: 10px;
-  padding-top: 8px;
+  gap: 8px;
+  padding-top: 6px;
 }
 
 .briefing-card {
   position: relative;
   box-sizing: border-box;
   width: min(720px, 100%);
-  padding: 16px 20px;
+  padding: 12px 18px;
   background-color: var(--tm-parchment);
   color: var(--tm-ink);
   border: 1px solid var(--tm-parchment-edge);
@@ -825,8 +824,8 @@ function enterWorld3d() {
 .briefing-inner {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  padding: 12px 16px;
+  gap: 6px;
+  padding: 8px 14px;
   border: 1px solid var(--tm-parchment-muted);
   outline: 1px solid var(--tm-parchment-edge);
   outline-offset: 3px;

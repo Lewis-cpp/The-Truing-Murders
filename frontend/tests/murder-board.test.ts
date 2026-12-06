@@ -229,8 +229,10 @@ describe('Phase 2: MurderBoard tactile workspace & polaroid graph', () => {
     expect(board.get('[data-testid="board-edge-R01"]').text()).toBe('上下级')
     expect(board.get('[data-testid="board-edge-R02"]').text()).toBe('项目争执')
 
-    // Portraits use case_001 art and qualitative state labels ONLY (zero numeric scores).
+    // Portraits use case_001 art and qualitative state labels ONLY (zero numeric scores),
+    // and rely on visible button text directly without aria-label mismatch (WCAG 2.5.3).
     const shenYan = board.get('[data-testid="talk-NPC01"]')
+    expect(shenYan.attributes('aria-label')).toBeUndefined()
     expect(shenYan.get('img').attributes('src')).toBe('/art/npc01_shaken.webp')
     expect(shenYan.text()).toContain('动摇')
     expect(shenYan.text()).not.toMatch(/\d/)
@@ -295,7 +297,8 @@ describe('Phase 2: MurderBoard tactile workspace & polaroid graph', () => {
     const { wrapper } = await mountGame(view)
     const stage = useStageStore()
 
-    expect(wrapper.findAll('[data-testid="talk-NPC01"]').length).toBeGreaterThanOrEqual(1)
+    // Exactly one talk-NPC01 exists in the DOM both when dossier is closed and when suspects tab is open (Playwright strict-mode safe).
+    expect(wrapper.findAll('[data-testid="talk-NPC01"]')).toHaveLength(1)
     stage.dossier = 'suspects'
     await flushPromises()
 

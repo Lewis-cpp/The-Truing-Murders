@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ElButton } from 'element-plus'
+import { ElButton, ElTag } from 'element-plus'
+import { stateLabel } from '../../assets/stageManifest'
 import { useGameStore } from '../../stores/game'
 import { useStageStore, type DossierTab } from '../../stores/stage'
 import EvidencePanel from '../evidence/EvidencePanel.vue'
@@ -23,6 +24,9 @@ const tabCounts = computed<Record<DossierTab, number>>(() => ({
   suspects: game.view?.npcs.length ?? 0,
   board: game.view?.timeline.items.length ?? 0,
 }))
+const canInterrogate = computed(
+  () => game.view?.session.available_actions.includes('SET_INTERROGATION') ?? false,
+)
 
 watch(
   () => stage.dossier,
@@ -79,7 +83,25 @@ watch(
         </div>
       </div>
       <div v-show="stage.dossier === 'evidence'"><EvidencePanel /></div>
-      <div v-show="stage.dossier === 'suspects'"><SuspectRoster /></div>
+      <div v-show="stage.dossier === 'suspects'">
+        <SuspectRoster v-if="stage.dossier === 'suspects'" />
+        <!-- Keep npc-list/npc-* state metadata attached while closed without duplicating
+             MurderBoard's data-testid="talk-{npcId}" controls in Playwright strict mode. -->
+        <ul v-else data-testid="npc-list" class="sr-only">
+          <li v-for="npc in game.view?.npcs" :key="npc.npc_id" :data-testid="`npc-${npc.npc_id}`">
+            <span>{{ npc.name }}</span>
+            <ElTag size="small">{{ stateLabel(npc.display_state) }}</ElTag>
+            <ElButton
+              v-if="!npc.is_active"
+              size="small"
+              :disabled="!canInterrogate || game.busy"
+              @click="game.talk(npc.npc_id)"
+            >
+              审讯
+            </ElButton>
+          </li>
+        </ul>
+      </div>
       <div v-show="stage.dossier === 'board'"><CaseBoard /></div>
     </aside>
   </Transition>
