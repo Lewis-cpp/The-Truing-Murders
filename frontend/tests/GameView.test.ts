@@ -27,6 +27,7 @@ describe('game page', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('停电之夜')
     expect(wrapper.text()).toContain('开始游戏')
+    expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(false)
     wrapper.unmount()
   })
 

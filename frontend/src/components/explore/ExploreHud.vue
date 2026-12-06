@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The minimal exploration HUD: three icons top-left, where you are and what to do top-right,
+// The minimal exploration HUD: top-left tool icons (+ 3D board toggle), status capsule top-right,
 // a crosshair, the [E] prompt, a caption line and the evidence hotbar along the bottom.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElButton, ElTag } from 'element-plus'
@@ -21,6 +21,7 @@ const phases: Record<string, string> = {
 }
 const savedAt = computed(() => new Date(session.value.saved_at).toLocaleString('zh-CN'))
 const exploring = computed(() => stage.mode === 'scene')
+const boardMode = computed(() => exploring.value && !stage.world3d)
 const progress = computed(() => {
   const actions = (game.view?.scenes ?? []).flatMap((s) => s.actions)
   return { done: actions.filter((a) => a.completed).length, total: actions.length }
@@ -81,7 +82,7 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
 </script>
 
 <template>
-  <div class="explore-hud">
+  <div class="explore-hud" :class="{ 'is-board-mode': boardMode }">
     <nav class="hud-icons" aria-label="探索工具">
       <button
         type="button"
@@ -91,7 +92,22 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
         title="设置"
         @click="stage.settingsOpen = true"
       >
-        <span aria-hidden="true">⚙</span>
+        <svg
+          class="hud-svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+          />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
       </button>
       <button
         type="button"
@@ -105,7 +121,19 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
         :aria-expanded="stage.dossier !== null"
         @click="stage.toggleDossier(stage.dossier ?? 'evidence')"
       >
-        <span aria-hidden="true">📖</span>
+        <svg
+          class="hud-svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+        </svg>
         <span v-if="game.view?.evidence.length" class="badge">{{ game.view.evidence.length }}</span>
       </button>
       <button
@@ -119,7 +147,49 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
         :aria-expanded="stage.floorplanOpen"
         @click="stage.floorplanOpen = !stage.floorplanOpen"
       >
-        <span aria-hidden="true">🗺</span>
+        <svg
+          class="hud-svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+          <line x1="9" x2="9" y1="3" y2="18" />
+          <line x1="15" x2="15" y1="6" y2="21" />
+        </svg>
+      </button>
+      <button
+        v-if="stage.world3d && stage.viewMode === 'world3d' && exploring"
+        type="button"
+        class="board-return-btn"
+        data-testid="switch-to-board"
+        aria-label="返回案情板"
+        title="返回暗黑软木案情板"
+        @click="stage.setViewMode('board')"
+      >
+        <svg
+          class="hud-svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <rect width="18" height="14" x="3" y="4" rx="2" />
+          <circle cx="8" cy="10" r="1.5" />
+          <circle cx="16" cy="10" r="1.5" />
+          <path d="M9.5 10.5 14.5 10.5" />
+          <path d="M8 14h8" />
+        </svg>
+        <span>返回案情板</span>
       </button>
     </nav>
 
@@ -202,6 +272,8 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
   left: 14px;
   z-index: 1400;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .icon-btn {
@@ -210,15 +282,48 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
   height: 44px;
   display: grid;
   place-items: center;
-  font-size: 1.25rem;
   color: var(--tm-paper);
   background: color-mix(in srgb, var(--tm-surface) 92%, transparent);
   border: 1px solid var(--tm-border);
   border-radius: 8px;
   cursor: pointer;
+  transition:
+    border-color var(--tm-motion-duration),
+    transform var(--tm-motion-duration);
+}
+.icon-btn:hover {
+  border-color: var(--tm-amber);
 }
 .icon-btn[aria-expanded='true'] {
   border-color: var(--tm-amber);
+}
+.hud-svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.board-return-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--tm-ink);
+  background: var(--tm-amber);
+  border: 1px solid var(--tm-amber);
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: var(--tm-shadow-polaroid);
+  transition:
+    transform var(--tm-motion-duration),
+    border-color var(--tm-motion-duration);
+}
+.board-return-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--tm-paper);
 }
 .badge {
   position: absolute;
@@ -243,6 +348,19 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
   justify-items: end;
   text-align: right;
   background: color-mix(in srgb, var(--tm-surface) 94%, transparent);
+}
+.is-board-mode .status {
+  top: 10px;
+  padding: 8px 14px;
+  max-width: min(760px, calc(100vw - 132px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 12px;
+  text-align: left;
+  background: color-mix(in srgb, var(--tm-ink) 94%, transparent);
+  backdrop-filter: blur(8px);
 }
 .status p {
   margin: 0;
@@ -314,17 +432,17 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
   color: var(--tm-crimson-text);
 }
 .hint {
-  bottom: 84px;
+  bottom: 136px;
   color: var(--tm-text-muted);
   font-size: 0.82rem;
 }
 .caption {
-  bottom: 124px;
+  bottom: 176px;
   font-family: 'Songti SC', 'Noto Serif SC', serif;
 }
 .hotbar {
   position: fixed;
-  bottom: 14px;
+  bottom: 76px;
   left: 50%;
   z-index: 1200;
   transform: translateX(-50%);
@@ -343,7 +461,7 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
 .slot {
   position: relative;
   min-width: 48px;
-  height: 40px;
+  height: 44px;
   font: inherit;
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
@@ -355,7 +473,7 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
 }
 .key {
   position: absolute;
-  top: 1px;
+  top: 2px;
   left: 4px;
   font-size: 0.62rem;
   color: var(--tm-amber);
@@ -376,5 +494,22 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
 .peek-title {
   margin: 4px 0 8px;
   font-size: 1.1rem;
+}
+
+@media (max-width: 760px) {
+  .is-board-mode .status {
+    max-width: calc(100vw - 124px);
+    padding: 6px 10px;
+    gap: 4px 8px;
+  }
+  .is-board-mode .saved {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-return-btn:hover {
+    transform: none;
+  }
 }
 </style>
