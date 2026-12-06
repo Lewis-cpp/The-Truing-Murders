@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from backend.api.dependencies import COOKIE_NAME, Origin, Service
+from backend.api.dependencies import COOKIE_NAME, OptionalVisitorId, Origin, Service
 from backend.api.schemas.requests import EmptyRequest
-from backend.api.schemas.responses import VisitorView
+from backend.api.schemas.responses import VisitorRecords, VisitorView
 
 router = APIRouter(prefix="/api/v1", tags=["visitors"])
 
@@ -30,3 +30,8 @@ def ensure_visitor(request: Request, game: Service, _body: EmptyRequest) -> JSON
             max_age=60 * 60 * 24 * 365,
         )
     return response
+
+
+@router.get("/visitors/me/records", response_model=VisitorRecords)
+def visitor_records(visitor: OptionalVisitorId, game: Service) -> dict:
+    return game.visitor_records(visitor)

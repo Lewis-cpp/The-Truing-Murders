@@ -22,6 +22,23 @@ from backend.infrastructure.database.models import (
 )
 
 
+def case_metadata_json(case: Case) -> dict | None:
+    """Serialize optional public catalog metadata, or None when every field is omitted."""
+    if (
+        case.difficulty is None
+        and case.estimated_minutes is None
+        and case.location is None
+        and not case.tags
+    ):
+        return None
+    return {
+        "difficulty": case.difficulty,
+        "estimated_minutes": case.estimated_minutes,
+        "location": case.location,
+        "tags": list(case.tags),
+    }
+
+
 class CaseRepository:
     def __init__(self, db: Session):
         self._db = db
@@ -83,6 +100,7 @@ class CaseRepository:
             show_key_badges=case.show_key_badges,
             deep_unlock_json=case.deep_unlock.model_dump(mode="json"),
             guard_json=guard_json,
+            metadata_json=case_metadata_json(case),
             introduction=case.introduction,
             created_at=now,
         )
@@ -260,6 +278,7 @@ class CaseRepository:
         relationships = rows(Relationship, Relationship.sort_order, Relationship.relationship_id)
         timeline = rows(TimelineEvent, TimelineEvent.sort_order, TimelineEvent.timeline_event_id)
 
+        meta = template.metadata_json or {}
         definition = {
             "schema_version": template.definition_schema_version,
             "scope": template.definition_scope,
@@ -272,6 +291,10 @@ class CaseRepository:
             "review_status": template.review_status,
             "timeline_origin_label": template.timeline_origin_label,
             "show_key_badges": template.show_key_badges,
+            "difficulty": meta.get("difficulty"),
+            "estimated_minutes": meta.get("estimated_minutes"),
+            "location": meta.get("location"),
+            "tags": list(meta.get("tags") or []),
             "characters": [
                 {
                     "id": c.character_id,

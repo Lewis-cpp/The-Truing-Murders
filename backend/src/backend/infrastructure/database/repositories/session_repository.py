@@ -77,6 +77,19 @@ class EventInput:
     presented_evidence_id: str | None = None
 
 
+@dataclass(frozen=True)
+class VisitorRecordRow:
+    session_id: uuid.UUID
+    case_id: str
+    title: str
+    verdict_category: str
+    score: Decimal
+    max_score: Decimal
+    closed_at: datetime | None
+    finished_at: datetime | None
+    submitted_at: datetime
+
+
 def comparable(state: GameState) -> GameState:
     """Business state without bookkeeping fields, for deciding whether anything changed."""
     return GameState(
@@ -139,6 +152,46 @@ class SessionRepository:
 
     def template(self, row: GameSession) -> CaseTemplate:
         return self._db.get_one(CaseTemplate, row.template_id)
+
+    def list_finished_records(self, visitor_id: uuid.UUID) -> list[VisitorRecordRow]:
+        """Closed or finished sessions for this visitor that have an accusation verdict."""
+        order_ts = func.coalesce(
+            GameSession.finished_at, GameSession.closed_at, AccusationRow.submitted_at
+        )
+        rows = self._db.execute(
+            select(
+                GameSession.session_id,
+                CaseTemplate.case_id,
+                CaseTemplate.title,
+                AccusationRow.verdict_category,
+                AccusationRow.score,
+                AccusationRow.max_score,
+                GameSession.closed_at,
+                GameSession.finished_at,
+                AccusationRow.submitted_at,
+            )
+            .join(AccusationRow, AccusationRow.session_id == GameSession.session_id)
+            .join(CaseTemplate, CaseTemplate.template_id == GameSession.template_id)
+            .where(
+                GameSession.visitor_id == visitor_id,
+                GameSession.phase.in_((Phase.REVIEW.value, Phase.FINISHED.value)),
+            )
+            .order_by(order_ts.desc(), GameSession.session_id.desc())
+        ).all()
+        return [
+            VisitorRecordRow(
+                session_id=row.session_id,
+                case_id=row.case_id,
+                title=row.title,
+                verdict_category=row.verdict_category,
+                score=row.score,
+                max_score=row.max_score,
+                closed_at=row.closed_at,
+                finished_at=row.finished_at,
+                submitted_at=row.submitted_at,
+            )
+            for row in rows
+        ]
 
     def create(
         self,

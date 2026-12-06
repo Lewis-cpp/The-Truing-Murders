@@ -60,6 +60,10 @@ class CaseTemplate(Base):
             "guard_json IS NULL OR jsonb_typeof(guard_json) = 'object'",
             name="guard_json",
         ),
+        CheckConstraint(
+            "metadata_json IS NULL OR jsonb_typeof(metadata_json) = 'object'",
+            name="metadata_json",
+        ),
         Index("ix_case_template_status_published_at", "status", "published_at"),
     )
 
@@ -86,6 +90,7 @@ class CaseTemplate(Base):
     show_key_badges: Mapped[bool | None] = mapped_column(Boolean)
     deep_unlock_json: Mapped[dict | None] = mapped_column(JSONB)
     guard_json: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    metadata_json: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

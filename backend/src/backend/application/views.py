@@ -1,6 +1,7 @@
 """Player-visible projections. Allowlists only: never serialize the case, rules or ORM rows."""
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from backend.application.generation import retry_allowed
 from backend.domain.evidence import current_statement, knowledge_speaker
@@ -18,7 +19,10 @@ from backend.infrastructure.database.repositories.conversation_repository import
     PENDING_STATUSES,
     ConversationRepository,
 )
-from backend.infrastructure.database.repositories.session_repository import SavedGame
+from backend.infrastructure.database.repositories.session_repository import (
+    SavedGame,
+    VisitorRecordRow,
+)
 
 INVESTIGATING = {Phase.INVESTIGATION, Phase.DEEP_INVESTIGATION}
 # Each API command, in the order clients see them, with the phases that accept it. The
@@ -47,6 +51,78 @@ PUBLIC_LABEL = "案件公开信息"
 
 def iso(value) -> str | None:
     return value.isoformat().replace("+00:00", "Z") if value else None
+
+
+def case_summary_view(template: CaseTemplate) -> dict:
+    """Strictly public catalog metadata for lobby cards; never includes truth or rules."""
+    meta = template.metadata_json or {}
+    return {
+        "case_id": template.case_id,
+        "case_version": template.version,
+        "title": template.title,
+        "synopsis": template.synopsis,
+        "difficulty": meta.get("difficulty"),
+        "estimated_minutes": meta.get("estimated_minutes"),
+        "location": meta.get("location"),
+        "tags": list(meta.get("tags") or []),
+    }
+
+
+def score_rating(score: Decimal, max_score: Decimal) -> str:
+    """Derive S/A/B/C rating from exact score/max_score ratio."""
+    if max_score <= 0:
+        return "C"
+    scaled = score * 100
+    if scaled >= max_score * 90:
+        return "S"
+    if scaled >= max_score * 75:
+        return "A"
+    if scaled >= max_score * 60:
+        return "B"
+    return "C"
+
+
+def format_score(value: Decimal) -> str:
+    """Format whole numbers without trailing zeros ('90') while preserving fractional decimals."""
+    normalized = value.normalize()
+    if normalized == normalized.to_integral_value():
+        return str(int(normalized))
+    return format(normalized, "f")
+
+
+def visitor_records_view(rows: list[VisitorRecordRow]) -> dict:
+    """Aggregate public verdict records for a visitor without exposing truth or answers."""
+    records = [
+        {
+            "session_id": str(row.session_id),
+            "case_id": row.case_id,
+            "title": row.title,
+            "verdict_category": row.verdict_category,
+            "score": format_score(row.score),
+            "max_score": format_score(row.max_score),
+            "rating": score_rating(row.score, row.max_score),
+            "finished_at": iso(row.finished_at or row.closed_at),
+        }
+        for row in rows
+    ]
+    solved_count = sum(1 for row in rows if row.verdict_category == "CORRECT")
+    best: VisitorRecordRow | None = None
+    if rows:
+        best = max(
+            rows,
+            key=lambda row: (
+                row.score / row.max_score if row.max_score > 0 else Decimal(0),
+                row.score,
+            ),
+        )
+    return {
+        "solved_count": solved_count,
+        "total_finished": len(records),
+        "best_score": format_score(best.score) if best is not None else None,
+        "best_max_score": format_score(best.max_score) if best is not None else None,
+        "best_rating": score_rating(best.score, best.max_score) if best is not None else None,
+        "records": records,
+    }
 
 
 def _granting_scene(case: Case, evidence_id: str) -> str:

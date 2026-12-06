@@ -10,6 +10,10 @@
   "review_status": "pending_human_review",
   "timeline_origin_label": "发车当日 00:00",
   "show_key_badges": false,
+  "difficulty": 3,
+  "estimated_minutes": 30,
+  "location": "K79次列车",
+  "tags": ["2D本格", "AI审讯", "列车密室"],
   "characters": [
     {
       "id": "NPC01",

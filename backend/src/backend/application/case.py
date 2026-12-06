@@ -369,8 +369,13 @@ def _canonical(value):
     return value
 
 
+# Optional public presentation metadata lives alongside the template without changing
+# content_hash so pre-0007 published hashes remain valid and backfillable.
+_CATALOG_METADATA_KEYS: set[str] = {"difficulty", "estimated_minutes", "location", "tags"}
+
+
 def content_hash(case: Case) -> str:
     """SHA-256 of the canonical definition: sorted keys and ID sets, ordered steps kept."""
-    data = _canonical(case.model_dump(mode="json"))
+    data = _canonical(case.model_dump(mode="json", exclude=_CATALOG_METADATA_KEYS))
     text = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()

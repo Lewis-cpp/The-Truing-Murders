@@ -188,12 +188,17 @@ class GameService:
             visitor = repository.add_visitor(hash_token(new_token), now)
             return VisitorAccess(visitor.visitor_id, None, new_token)
 
+    def resolve_visitor(self, token: str | None) -> uuid.UUID | None:
+        if not token:
+            return None
+        with self._sessions() as db:
+            visitor = SessionRepository(db).find_visitor(hash_token(token))
+            return visitor.visitor_id if visitor is not None else None
+
     def authenticate(self, token: str | None) -> uuid.UUID:
-        if token:
-            with self._sessions() as db:
-                visitor = SessionRepository(db).find_visitor(hash_token(token))
-                if visitor is not None:
-                    return visitor.visitor_id
+        found = self.resolve_visitor(token)
+        if found is not None:
+            return found
         raise ApiProblem("VISITOR_AUTH_REQUIRED", "访问凭据缺失或已失效，请刷新页面。")
 
     # Reads use one REPEATABLE READ snapshot so a view never mixes two commits.
@@ -207,16 +212,18 @@ class GameService:
         with self._read() as db:
             return {
                 "items": [
-                    {
-                        "case_id": t.case_id,
-                        "case_version": t.version,
-                        "title": t.title,
-                        "synopsis": t.synopsis,
-                    }
+                    views.case_summary_view(t)
                     for t in CaseRepository(db).list_published()
                     if is_supported(t)
                 ]
             }
+
+    def visitor_records(self, visitor_id: uuid.UUID | None) -> dict:
+        if visitor_id is None:
+            return views.visitor_records_view([])
+        with self._read() as db:
+            rows = SessionRepository(db).list_finished_records(visitor_id)
+            return views.visitor_records_view(rows)
 
     def _load_owned(
         self, db: Session, visitor_id: uuid.UUID, session_id: uuid.UUID, lock: bool = False

@@ -241,6 +241,10 @@ class Case(Definition):
     review_status: Literal["pending_human_review", "approved"]
     timeline_origin_label: Text
     show_key_badges: bool
+    difficulty: Annotated[int, Field(ge=1, le=5)] | None = None
+    estimated_minutes: Annotated[int, Field(ge=1)] | None = None
+    location: Text | None = None
+    tags: tuple[Text, ...] = ()
     characters: tuple[Character, ...]
     scenes: tuple[Scene, ...]
     evidence: tuple[Evidence, ...]
