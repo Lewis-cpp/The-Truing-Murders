@@ -404,9 +404,8 @@ h1 {
   background-color: var(--tm-tape);
   background-image: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--tm-parchment) 22%, transparent) 0%,
-    transparent 55%,
-    color-mix(in srgb, var(--tm-ink) 12%, transparent) 100%
+    color-mix(in srgb, var(--tm-parchment) 24%, transparent) 0%,
+    transparent 62%
   );
   color: var(--tm-ink);
   font-size: 0.78rem;
