@@ -10,6 +10,7 @@ import {
   PROPS,
   ROOMS,
   SPAWN,
+  WORLD_CASE_ID,
   doorRect,
   inRect,
   moveWithCollision,
@@ -48,6 +49,10 @@ function walk(
 }
 
 describe('floorplan', () => {
+  it('pins the 3D floor to case_001 only', () => {
+    expect(WORLD_CASE_ID).toBe('case_001')
+  })
+
   it('places twelve props, six of each kind, inside their own rooms', () => {
     expect(PROPS.map((p) => p.actionId)).toEqual(
       Array.from({ length: 12 }, (_, i) => `A${String(i + 1).padStart(2, '0')}`),

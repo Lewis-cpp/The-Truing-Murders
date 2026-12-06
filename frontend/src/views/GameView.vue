@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { ElAlert, ElButton, ElSkeleton } from 'element-plus'
 import { useAudio } from '../composables/useAudio'
 import { useGameStore } from '../stores/game'
 import { useStageStore } from '../stores/stage'
+import { WORLD_CASE_ID } from '../world3d/floorplan'
 import StartPanel from '../components/game/StartPanel.vue'
 import ReviewPanel from '../components/game/ReviewPanel.vue'
 import InterrogationPanel from '../components/interrogation/InterrogationPanel.vue'
@@ -22,6 +23,10 @@ import SettingsModal from '../components/stage/SettingsModal.vue'
 const game = useGameStore()
 const stage = useStageStore()
 const audio = useAudio()
+
+// Lobby without an active session uses case_001's 3D floor as its live cover (known limitation).
+const has3d = computed(() => !game.view || game.view.session.case_id === WORLD_CASE_ID)
+const caseKey = computed(() => game.view?.session.case_id ?? WORLD_CASE_ID)
 
 function unlockAudio() {
   audio.unlock()
@@ -70,7 +75,7 @@ onUnmounted(() => {
   <main class="game" :class="{ 'is-3d': stage.world3d }">
     <!-- The live 3D floor is the stage; the painted backdrop stands in without WebGL. -->
     <StageBackdrop v-if="!stage.world3d" />
-    <InstituteWorld3D />
+    <InstituteWorld3D v-if="has3d" :key="caseKey" />
     <ExploreHud v-if="game.view" />
 
     <div class="alerts">

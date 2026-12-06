@@ -642,4 +642,115 @@ describe('InstituteWorld3D / GameView 2D fallback UI', () => {
     expect(wrapper.get('#floorplan').isVisible()).toBe(true)
     wrapper.unmount()
   })
+
+  it('unmounts 3D on switching case_001 -> case_002 and remounts cleanly on switching back to case_001', async () => {
+    createRafHarness()
+    stubBrowserWebgl(true)
+
+    const case2Summary = {
+      case_id: 'case_002',
+      case_version: '1',
+      title: '夜行卧铺',
+      synopsis: '列车包厢命案。',
+    }
+    const view1 = sessionView({
+      session_id: '00000000-0000-4000-8000-000000000101',
+      case_id: 'case_001',
+      state_version: 2,
+    })
+    const view2 = sessionView({
+      session_id: '00000000-0000-4000-8000-000000000202',
+      case_id: 'case_002',
+      case_version: '1',
+      title: '夜行卧铺',
+      state_version: 2,
+    })
+    view2.scenes = [
+      {
+        scene_id: 'CAR_01',
+        name: '一号软卧车厢',
+        description: '包厢走廊。',
+        visited: false,
+        actions: [
+          {
+            action_id: 'A01',
+            label: '检查卧铺行李架',
+            completed: false,
+            enabled: true,
+            disabled_reason: null,
+          },
+        ],
+      },
+    ]
+    const view1Back = sessionView({
+      session_id: '00000000-0000-4000-8000-000000000303',
+      case_id: 'case_001',
+      state_version: 2,
+    })
+
+    let current = view1
+    let carInvestigations = 0
+    stubFetch({
+      'POST /api/v1/visitors': () => json(201, { current_session_id: current.session.session_id }),
+      'GET /api/v1/cases': () => json(200, { items: [caseSummary, case2Summary] }),
+      'GET /api/v1/sessions/current': () =>
+        json(200, { current_session_id: current.session.session_id, session: current }),
+      'POST /api/v1/sessions': (init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { case_id: string }
+        current = body.case_id === 'case_002' ? view2 : view1Back
+        return json(201, { result_state_version: 2, data: current })
+      },
+      [`POST /api/v1/sessions/${view2.session.session_id}/scenes/CAR_01/investigations`]: () => {
+        carInvestigations += 1
+        return json(201, { result_state_version: 3, data: {} })
+      },
+    })
+
+    const wrapper = mount(GameView, { attachTo: document.body })
+    await flushPromises()
+    const stage = useStageStore()
+
+    // 1. case_001 mounts 3D engine and sets world3d = true; floorplan uses 3D eyebrow/label.
+    expect(stage.world3d).toBe(true)
+    expect(wrapper.find('canvas.world3d').exists()).toBe(true)
+    expect(mockState.posts).toHaveLength(1)
+    expect(wrapper.get('#floorplan').attributes('aria-label')).toBe('研究所平面图 · 勘查记录')
+    expect(wrapper.get('#floorplan .eyebrow').text()).toBe('研究所平面图 · 勘查记录')
+
+    // 2. Switch case_001 -> case_002 via settings modal: 3D engine disposes and unmounts cleanly.
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="switch-case-case_002"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-switch-case_002"]').trigger('click')
+    await flushPromises()
+
+    expect(stage.world3d).toBe(false)
+    expect(stage.webglFallback).toBeNull()
+    expect(wrapper.find('canvas.world3d').exists()).toBe(false)
+    expect(mockState.posts[0].dispose).toHaveBeenCalledTimes(1)
+    expect(mockState.worldDisposeCount).toBe(1)
+    expect(wrapper.find('.backdrop').exists()).toBe(true)
+    expect(wrapper.find('.backdrop img.art').exists()).toBe(false)
+    expect(wrapper.get('#floorplan').classes()).toContain('inline')
+    expect(wrapper.get('#floorplan').attributes('aria-label')).toBe('勘查记录')
+
+    // Direct 2D investigation works immediately in case_002.
+    await wrapper.get('[data-testid="action-A01"]').trigger('click')
+    await flushPromises()
+    expect(carInvestigations).toBe(1)
+
+    // 3. Switch case_002 -> case_001: fresh 3D engine mounts and renders with no leftover state.
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="switch-case-case_001"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-switch-case_001"]').trigger('click')
+    await flushPromises()
+
+    expect(stage.world3d).toBe(true)
+    expect(wrapper.find('canvas.world3d').exists()).toBe(true)
+    expect(mockState.posts).toHaveLength(2)
+    expect(wrapper.find('.backdrop').exists()).toBe(false)
+    expect(wrapper.get('#floorplan').attributes('aria-label')).toBe('研究所平面图 · 勘查记录')
+    wrapper.unmount()
+  })
 })

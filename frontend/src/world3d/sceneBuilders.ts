@@ -13,6 +13,7 @@ import {
   ROOMS,
   WALL_T,
   WALLS,
+  WORLD_CASE_ID,
   inRect,
   type Box3,
   type DoorSpec,
@@ -924,7 +925,7 @@ function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
   shadow.position.y = 0.008
   placeholder.add(shadow)
 
-  const initialUrl = portraitFor(anchor.npcId, 'CALM')
+  const initialUrl = portraitFor(WORLD_CASE_ID, anchor.npcId, 'CALM')
   const initialMap = initialUrl ? portraitCutoutTexture(initialUrl) : null
   // Full-height grounded plane (width 0.75m, height 1.92m matching 512x1311 extended cutout):
   // shoes rest on y = 0.00m inside the contact shadow, waist ~0.92m, eyes ~1.63m (level with camera).

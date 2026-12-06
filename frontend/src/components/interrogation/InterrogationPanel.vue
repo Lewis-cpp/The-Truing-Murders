@@ -39,7 +39,9 @@ function isPending(round: { generation_status: string }): boolean {
 }
 
 const portrait = computed(() =>
-  active.value ? portraitFor(active.value.npc_id, active.value.display_state) : null,
+  active.value
+    ? portraitFor(game.view?.session.case_id, active.value.npc_id, active.value.display_state)
+    : null,
 )
 const portraitFailed = ref(false)
 watch(portrait, () => {

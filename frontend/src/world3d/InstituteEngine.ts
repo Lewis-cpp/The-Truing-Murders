@@ -11,6 +11,7 @@ import {
   PROPS,
   ROOMS,
   SPAWN,
+  WORLD_CASE_ID,
   doorRect,
   rainProximity,
   regionAt,
@@ -246,7 +247,7 @@ export class InstituteEngine {
       const state = npcStateMap.get(id)
       rig.group.visible = state !== undefined
       if (state !== undefined) {
-        rig.setPortrait(portraitFor(id, state), state === 'EVADING')
+        rig.setPortrait(portraitFor(WORLD_CASE_ID, id, state), state === 'EVADING')
       }
     }
     const actionMap = new Map(actions.map((a) => [a.actionId, a]))

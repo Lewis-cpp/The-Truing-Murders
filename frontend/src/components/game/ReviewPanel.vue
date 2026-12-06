@@ -12,7 +12,7 @@ const categories = {
   INCORRECT: { text: '错误', type: 'danger', seal: '误判结案' },
 } as const
 const verdict = computed(() => review.value.accusation.verdict)
-const endingArt = computed(() => endingArtFor(verdict.value.category))
+const endingArt = computed(() => endingArtFor(game.view?.session.case_id, verdict.value.category))
 const artFailed = ref(false)
 watch(endingArt, () => {
   artFailed.value = false

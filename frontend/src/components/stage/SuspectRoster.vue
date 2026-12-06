@@ -9,8 +9,9 @@ const actions = computed(() => game.view?.session.available_actions ?? [])
 const failed = reactive<Record<string, boolean>>({})
 
 function avatar(npcId: string, displayState: string): string | null {
-  if (failed[npcId]) return null
-  return portraitFor(npcId, displayState)
+  const caseId = game.view?.session.case_id
+  if (!caseId || failed[`${caseId}:${npcId}`]) return null
+  return portraitFor(caseId, npcId, displayState)
 }
 </script>
 
@@ -29,7 +30,7 @@ function avatar(npcId: string, displayState: string): string | null {
             :src="avatar(npc.npc_id, npc.display_state)!"
             alt=""
             decoding="async"
-            @error="failed[npc.npc_id] = true"
+            @error="failed[`${game.view?.session.case_id}:${npc.npc_id}`] = true"
           />
           <span v-else class="initial">{{ npc.name.slice(0, 1) }}</span>
         </span>

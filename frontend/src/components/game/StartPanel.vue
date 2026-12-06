@@ -1,10 +1,38 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { ElButton, ElEmpty, ElPopconfirm } from 'element-plus'
+import type { CaseSummary } from '../../api/types'
 import { useGameStore } from '../../stores/game'
 import { useStageStore } from '../../stores/stage'
 
 const game = useGameStore()
 const stage = useStageStore()
+const chosenKey = ref<string | null>(null)
+
+function keyOf(item: CaseSummary): string {
+  return `${item.case_id}:${item.case_version}`
+}
+
+const selectedKey = computed(() => {
+  if (chosenKey.value && game.cases.some((c) => keyOf(c) === chosenKey.value)) {
+    return chosenKey.value
+  }
+  return game.cases[0] ? keyOf(game.cases[0]) : null
+})
+
+watch(
+  () => game.cases,
+  (list) => {
+    if (list.length && (!chosenKey.value || !list.some((c) => keyOf(c) === chosenKey.value))) {
+      chosenKey.value = keyOf(list[0])
+    }
+  },
+  { immediate: true },
+)
+
+function selectCase(item: CaseSummary) {
+  chosenKey.value = keyOf(item)
+}
 </script>
 
 <template>
@@ -13,38 +41,60 @@ const stage = useStageStore()
   <div v-if="stage.world3d" class="lobby-scrim" aria-hidden="true" />
   <section class="stage-lobby" :class="{ live: stage.world3d }" aria-label="开始调查">
     <div class="lobby-card tm-panel">
-      <p class="eyebrow">{{ stage.world3d ? 'THE TRUING MURDERS · 雨夜现场' : '选择案件' }}</p>
-      <ElEmpty v-if="!game.cases.length" description="尚无已发布案件，请先在后端导入案件。" />
-      <div v-for="item in game.cases" :key="`${item.case_id}-${item.case_version}`" class="case">
-        <h1 class="case-title">{{ item.title }}</h1>
-        <p class="synopsis">{{ item.synopsis }}</p>
-        <div class="lobby-actions">
-          <ElPopconfirm
-            v-if="game.unsupported"
-            title="新的一局会成为当前存档；无法读取的旧存档仍会保留。确定开始？"
-            confirm-button-text="开始"
-            cancel-button-text="取消"
-            @confirm="game.start(item)"
-          >
-            <template #reference>
-              <ElButton type="primary" data-testid="start-game" :loading="game.busy">
-                开始新的一局
-              </ElButton>
-            </template>
-          </ElPopconfirm>
-          <ElButton
-            v-else
-            type="primary"
-            data-testid="start-game"
-            :loading="game.busy"
-            @click="game.start(item)"
-          >
-            开始游戏
-          </ElButton>
-          <ElButton data-testid="open-settings" @click="stage.settingsOpen = true">
-            音画设置
-          </ElButton>
+      <header class="lobby-head">
+        <div>
+          <p class="eyebrow">
+            {{ stage.world3d ? 'THE TRUING MURDERS · 雨夜现场' : 'THE TRUING MURDERS' }}
+          </p>
+          <h1 class="lobby-title">选择案件</h1>
         </div>
+        <ElButton size="small" data-testid="open-settings" @click="stage.settingsOpen = true">
+          音画设置
+        </ElButton>
+      </header>
+      <ElEmpty v-if="!game.cases.length" description="尚无已发布案件，请先在后端导入案件。" />
+      <div v-else class="case-list">
+        <article
+          v-for="item in game.cases"
+          :key="keyOf(item)"
+          class="case-card"
+          :class="{ selected: selectedKey === keyOf(item) }"
+          :data-testid="`case-card-${item.case_id}`"
+          @click="selectCase(item)"
+        >
+          <h2 class="case-title">{{ item.title }}</h2>
+          <p class="synopsis">{{ item.synopsis }}</p>
+          <div class="lobby-actions">
+            <ElPopconfirm
+              v-if="game.unsupported"
+              title="新的一局会成为当前存档；无法读取的旧存档仍会保留。确定开始？"
+              confirm-button-text="开始"
+              cancel-button-text="取消"
+              @confirm="game.start(item)"
+            >
+              <template #reference>
+                <ElButton
+                  type="primary"
+                  data-testid="start-game"
+                  :data-case-id="item.case_id"
+                  :loading="game.busy"
+                >
+                  开始新的一局
+                </ElButton>
+              </template>
+            </ElPopconfirm>
+            <ElButton
+              v-else
+              type="primary"
+              data-testid="start-game"
+              :data-case-id="item.case_id"
+              :loading="game.busy"
+              @click="game.start(item)"
+            >
+              开始游戏
+            </ElButton>
+          </div>
+        </article>
       </div>
     </div>
   </section>
@@ -82,16 +132,46 @@ const stage = useStageStore()
 .lobby-card {
   box-sizing: border-box;
   width: 100%;
-  max-width: 500px;
+  max-width: 560px;
   padding: 20px 24px;
 }
+.lobby-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.lobby-title {
+  margin: 4px 0 0;
+  font-size: clamp(1.4rem, 2.6vw, 1.85rem);
+}
+.case-list {
+  display: grid;
+  gap: 12px;
+}
+.case-card {
+  padding: 14px 16px;
+  border: 1px solid var(--tm-border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tm-ink) 55%, var(--tm-surface));
+  cursor: pointer;
+  transition:
+    border-color var(--tm-motion-duration),
+    box-shadow var(--tm-motion-duration);
+}
+.case-card.selected {
+  border-color: var(--tm-amber);
+}
 .case-title {
-  margin: 6px 0 8px;
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  margin: 0 0 6px;
+  font-family: 'Songti SC', 'Noto Serif SC', serif;
+  font-size: clamp(1.15rem, 2.2vw, 1.4rem);
 }
 .synopsis {
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   color: var(--tm-text-muted);
+  font-size: 0.92rem;
 }
 .lobby-actions {
   display: flex;

@@ -394,6 +394,9 @@ onBeforeUnmount(() => {
   engine = null
   stage.world3d = false
   stage.webglFallback = null
+  stage.pointerLocked = false
+  stage.target = null
+  stage.openDoors = []
 })
 </script>
 

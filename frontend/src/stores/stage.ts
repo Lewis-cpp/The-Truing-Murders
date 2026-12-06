@@ -113,11 +113,19 @@ export const useStageStore = defineStore('stage', () => {
       : (scenes[0]?.scene_id ?? null)
   })
 
-  const regionLabel = computed(
-    () =>
+  const regionLabel = computed(() => {
+    if (!world3d.value) {
+      return (
+        game.view?.scenes.find((s) => s.scene_id === sceneId.value)?.name ??
+        game.view?.session.title ??
+        ''
+      )
+    }
+    return (
       game.view?.scenes.find((s) => s.scene_id === region.value)?.name ??
-      REGION_LABELS[region.value],
-  )
+      REGION_LABELS[region.value]
+    )
+  })
 
   /** Anything that needs a free cursor and stops the walk, keyed by reason. */
   const overlays = computed(() => ({
