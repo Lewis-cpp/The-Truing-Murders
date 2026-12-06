@@ -9,6 +9,7 @@ exception messages, and model output carries no write path into game state.
 import json
 import logging
 import math
+import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -20,6 +21,12 @@ logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_REPLY_CHARS = 1200
+
+# Process-level outbound LLM call counter and runtime kill switch, shared across all
+# LLMGateway instances in this process and synchronized across worker threads.
+_GLOBAL_QUOTA_LOCK = threading.Lock()
+_GLOBAL_CALL_COUNT = 0
+_GLOBAL_KILL_SWITCH = False
 
 NPC_REPLY_SCHEMA = {
     "type": "object",
@@ -121,6 +128,10 @@ class LLMGateway:
     def __init__(self, settings, transport: httpx2.BaseTransport | None = None):
         self._model = settings.llm_model
         self._api_key = settings.llm_api_key.get_secret_value()
+        self._global_call_limit = max(0, int(getattr(settings, "llm_global_call_limit", 1000)))
+        self._kill_switch = bool(getattr(settings, "llm_kill_switch", False))
+        self._close_lock = threading.Lock()
+        self._closed = False
         self._response_format = (
             {
                 "type": "json_schema",
@@ -134,6 +145,72 @@ class LLMGateway:
         self._client = httpx2.Client(
             base_url=settings.llm_base_url, transport=transport, follow_redirects=False
         )
+
+    @classmethod
+    def global_call_count(cls) -> int:
+        """Total outbound LLM calls reserved across all gateways in this process."""
+        with _GLOBAL_QUOTA_LOCK:
+            return _GLOBAL_CALL_COUNT
+
+    @classmethod
+    def is_kill_switch_enabled(cls) -> bool:
+        """Whether the process-wide runtime kill switch is currently active."""
+        with _GLOBAL_QUOTA_LOCK:
+            return _GLOBAL_KILL_SWITCH
+
+    @classmethod
+    def set_kill_switch(cls, enabled: bool) -> None:
+        """Toggle the process-wide runtime LLM kill switch."""
+        global _GLOBAL_KILL_SWITCH
+        with _GLOBAL_QUOTA_LOCK:
+            _GLOBAL_KILL_SWITCH = bool(enabled)
+
+    @classmethod
+    def reset_global_quota(cls) -> None:
+        """Reset process-wide call count and runtime kill switch (for tests)."""
+        global _GLOBAL_CALL_COUNT, _GLOBAL_KILL_SWITCH
+        with _GLOBAL_QUOTA_LOCK:
+            _GLOBAL_CALL_COUNT = 0
+            _GLOBAL_KILL_SWITCH = False
+
+    @property
+    def is_closed(self) -> bool:
+        return self._closed
+
+    @property
+    def global_call_limit(self) -> int:
+        return self._global_call_limit
+
+    def remaining_global_calls(self) -> int:
+        with _GLOBAL_QUOTA_LOCK:
+            if self._kill_switch or _GLOBAL_KILL_SWITCH:
+                return 0
+            return max(0, self._global_call_limit - _GLOBAL_CALL_COUNT)
+
+    def is_budget_available(self) -> bool:
+        return self.remaining_global_calls() > 0
+
+    def _try_reserve_global_call(self) -> bool:
+        """Atomically check kill switch and reserve one process-wide outbound call slot."""
+        global _GLOBAL_CALL_COUNT
+        with _GLOBAL_QUOTA_LOCK:
+            if self._kill_switch or _GLOBAL_KILL_SWITCH:
+                return False
+            if _GLOBAL_CALL_COUNT >= self._global_call_limit:
+                return False
+            _GLOBAL_CALL_COUNT += 1
+            return True
+
+    def close(self) -> None:
+        """Close the underlying HTTP client. Safe to call repeatedly or concurrently."""
+        with self._close_lock:
+            if self._closed:
+                return
+            self._closed = True
+            try:
+                self._client.close()
+            except Exception as error:  # noqa: BLE001 - shutdown cleanup must not raise
+                logger.warning("LLM client close failed: %s", type(error).__name__)
 
     def _messages(self, messages) -> list:
         if self._response_format["type"] == "json_schema":
@@ -153,9 +230,13 @@ class LLMGateway:
         started = time.monotonic()
         sent = False
         try:
+            if self._closed:
+                return self._result(started, error_code="UNAVAILABLE", sent=False)
             remaining = call.deadline - started
             if remaining <= 0:
                 return self._result(started, error_code="TIMEOUT", sent=False)
+            if not self._try_reserve_global_call():
+                return self._result(started, error_code="GENERATION_BUDGET_EXHAUSTED", sent=False)
             timeout = httpx2.Timeout(
                 connect=min(3.0, remaining),
                 pool=min(1.0, remaining),

@@ -7,6 +7,7 @@ import { useGameStore } from './game'
 
 export type DossierTab = 'evidence' | 'suspects' | 'board'
 export type StageMode = 'lobby' | 'scene' | 'interrogation' | 'accusation' | 'review'
+export type WebglFallbackReason = 'lost' | 'failed'
 
 const EXPLORE_KEY = 'tm-explore-settings'
 
@@ -72,6 +73,7 @@ export const useStageStore = defineStore('stage', () => {
   // 3D exploration. `world3d` turns true only once the engine is actually rendering;
   // without WebGL the floorplan survey list is the whole stage.
   const world3d = ref(false)
+  const webglFallback = ref<WebglFallbackReason | null>(null)
   const pointerLocked = ref(false)
   const floorplanOpen = ref(false)
   const region = ref<RegionId>('S01')
@@ -207,6 +209,7 @@ export const useStageStore = defineStore('stage', () => {
     prologueOpen,
     settingsOpen,
     world3d,
+    webglFallback,
     pointerLocked,
     floorplanOpen,
     region,

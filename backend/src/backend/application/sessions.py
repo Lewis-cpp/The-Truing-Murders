@@ -19,8 +19,12 @@ from backend.application import views
 from backend.application.catalog import CaseCatalog, is_supported
 from backend.application.errors import ApiProblem
 from backend.application.generation import (
+    ZOMBIE_RECOVERY_GRACE_SECONDS,
     GenerationRuntime,
     SessionBudget,
+    gateway_budget_available,
+    is_zombie_round,
+    recover_expired_rounds,
     retry_allowed,
     run_generation_task,
 )
@@ -143,19 +147,25 @@ class GameService:
         sessions: sessionmaker[Session],
         catalog: CaseCatalog | None = None,
         generation: Callable[[], GenerationRuntime | None] | None = None,
+        zombie_grace_seconds: float = ZOMBIE_RECOVERY_GRACE_SECONDS,
     ):
         self._sessions = sessions
         self._catalog = catalog or CaseCatalog()
         # Read per request from app.state; never captured at startup.
         self._generation_provider = generation
+        self._zombie_grace = timedelta(seconds=max(0.0, zombie_grace_seconds))
 
     def _generation(self) -> GenerationRuntime | None:
         return self._generation_provider() if self._generation_provider else None
 
-    @staticmethod
-    def _generation_available(db, row) -> bool:
-        """Whether the frozen session budget still admits another model call."""
-        return SessionBudget.of(row).admits(ConversationRepository(db).usage(row.session_id))
+    def _generation_available(self, db, row) -> bool:
+        """Whether the frozen session budget and process-wide gateway budget admit a call."""
+        if not SessionBudget.of(row).admits(ConversationRepository(db).usage(row.session_id)):
+            return False
+        runtime = self._generation()
+        if runtime is not None and runtime.gateway is not None:
+            return gateway_budget_available(runtime.gateway)
+        return True
 
     def _submit_task(self, response: CommandResponse) -> CommandResponse:
         if response.task is not None:
@@ -231,36 +241,62 @@ class GameService:
         return db.get_one(Visitor, visitor_id).current_session_id == session_id
 
     def session_view(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            rounds = ConversationRepository(db)
-            repository, row, template, case, saved = self._load_owned(db, visitor_id, session_id)
-            return views.session_view(
-                case,
-                template,
-                saved,
-                self._is_current(db, visitor_id, row.session_id),
-                views.pending_summaries(rounds, session_id),
-                self._generation_available(db, row),
-            )
+        recovered = False
+        while True:
+            with self._read() as db:
+                rounds = ConversationRepository(db)
+                repository, row, template, case, saved = self._load_owned(
+                    db, visitor_id, session_id
+                )
+                now = datetime.now(UTC)
+                if not recovered and any(
+                    is_zombie_round(item, now, self._zombie_grace)
+                    for item in rounds.pending_rounds(session_id)
+                ):
+                    needs_recovery = True
+                else:
+                    return views.session_view(
+                        case,
+                        template,
+                        saved,
+                        self._is_current(db, visitor_id, row.session_id),
+                        views.pending_summaries(rounds, session_id),
+                        self._generation_available(db, row),
+                    )
+            if needs_recovery:
+                recover_expired_rounds(self._sessions, session_id, grace=self._zombie_grace)
+                recovered = True
 
     def current_session(self, visitor_id: uuid.UUID) -> dict:
-        with self._read() as db:
-            rounds = ConversationRepository(db)
-            current = db.get_one(Visitor, visitor_id).current_session_id
-            if current is None:
-                return {"current_session_id": None, "session": None}
-            repository, row, template, case, saved = self._load_owned(db, visitor_id, current)
-            return {
-                "current_session_id": str(current),
-                "session": views.session_view(
-                    case,
-                    template,
-                    saved,
-                    True,
-                    views.pending_summaries(rounds, current),
-                    self._generation_available(db, row),
-                ),
-            }
+        recovered = False
+        while True:
+            with self._read() as db:
+                rounds = ConversationRepository(db)
+                current = db.get_one(Visitor, visitor_id).current_session_id
+                if current is None:
+                    return {"current_session_id": None, "session": None}
+                repository, row, template, case, saved = self._load_owned(db, visitor_id, current)
+                now = datetime.now(UTC)
+                if not recovered and any(
+                    is_zombie_round(item, now, self._zombie_grace)
+                    for item in rounds.pending_rounds(current)
+                ):
+                    needs_recovery = True
+                else:
+                    return {
+                        "current_session_id": str(current),
+                        "session": views.session_view(
+                            case,
+                            template,
+                            saved,
+                            True,
+                            views.pending_summaries(rounds, current),
+                            self._generation_available(db, row),
+                        ),
+                    }
+            if needs_recovery:
+                recover_expired_rounds(self._sessions, current, grace=self._zombie_grace)
+                recovered = True
 
     def _resource(self, visitor_id: uuid.UUID, session_id: uuid.UUID, project) -> dict:
         """One read-only projection of an owned save, in the shared response envelope."""
@@ -381,43 +417,68 @@ class GameService:
         limit: int,
         before_seq: int | None,
     ) -> dict:
-        with self._read() as db:
-            rounds = ConversationRepository(db)
-            repository, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
-            self._check_npc(case, npc_id)
-            rows, next_before_seq = rounds.list_conversations(session_id, npc_id, limit, before_seq)
-            is_current = self._is_current(db, visitor_id, session_id)
-            items = [
-                views.conversation_view(rounds, conversation, request, saved.state, is_current)
-                for conversation, request in rows
-            ]
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": {"items": items, "next_before_seq": next_before_seq},
-            }
+        recovered = False
+        while True:
+            with self._read() as db:
+                rounds = ConversationRepository(db)
+                repository, _, _, case, saved = self._load_owned(db, visitor_id, session_id)
+                self._check_npc(case, npc_id)
+                rows, next_before_seq = rounds.list_conversations(
+                    session_id, npc_id, limit, before_seq
+                )
+                now = datetime.now(UTC)
+                if not recovered and any(
+                    is_zombie_round(conversation, now, self._zombie_grace)
+                    for conversation, _ in rows
+                ):
+                    needs_recovery = True
+                else:
+                    is_current = self._is_current(db, visitor_id, session_id)
+                    items = [
+                        views.conversation_view(
+                            rounds, conversation, request, saved.state, is_current
+                        )
+                        for conversation, request in rows
+                    ]
+                    return {
+                        "session_id": str(session_id),
+                        "state_version": saved.state.version,
+                        "data": {"items": items, "next_before_seq": next_before_seq},
+                    }
+            if needs_recovery:
+                recover_expired_rounds(self._sessions, session_id, grace=self._zombie_grace)
+                recovered = True
 
     def conversation_detail(
         self, visitor_id: uuid.UUID, session_id: uuid.UUID, conversation_id: uuid.UUID
     ) -> dict:
-        with self._read() as db:
-            rounds = ConversationRepository(db)
-            repository, _, _, _, saved = self._load_owned(db, visitor_id, session_id)
-            found = rounds.find_conversation(session_id, conversation_id)
-            if found is None:
-                raise ApiProblem("CONVERSATION_NOT_FOUND", "没有找到该对话轮次。")
-            conversation, request = found
-            return {
-                "session_id": str(session_id),
-                "state_version": saved.state.version,
-                "data": views.conversation_view(
-                    rounds,
-                    conversation,
-                    request,
-                    saved.state,
-                    self._is_current(db, visitor_id, session_id),
-                ),
-            }
+        recovered = False
+        while True:
+            with self._read() as db:
+                rounds = ConversationRepository(db)
+                repository, _, _, _, saved = self._load_owned(db, visitor_id, session_id)
+                found = rounds.find_conversation(session_id, conversation_id)
+                if found is None:
+                    raise ApiProblem("CONVERSATION_NOT_FOUND", "没有找到该对话轮次。")
+                conversation, request = found
+                now = datetime.now(UTC)
+                if not recovered and is_zombie_round(conversation, now, self._zombie_grace):
+                    needs_recovery = True
+                else:
+                    return {
+                        "session_id": str(session_id),
+                        "state_version": saved.state.version,
+                        "data": views.conversation_view(
+                            rounds,
+                            conversation,
+                            request,
+                            saved.state,
+                            self._is_current(db, visitor_id, session_id),
+                        ),
+                    }
+            if needs_recovery:
+                recover_expired_rounds(self._sessions, session_id, grace=self._zombie_grace)
+                recovered = True
 
     # Idempotency helpers
 
@@ -687,7 +748,9 @@ class GameService:
         dispatch_with: GenerationRuntime | None = None
         if runtime is not None and runtime.mode_for(decision.generation_npc) == "READY":
             budget = SessionBudget.of(row)
-            if budget.admits(rounds.usage(row.session_id)):
+            if budget.admits(rounds.usage(row.session_id)) and gateway_budget_available(
+                runtime.gateway
+            ):
                 pending_deadline = now + timedelta(seconds=budget.timeout_seconds)
                 dispatch_with = runtime
             else:
@@ -907,7 +970,9 @@ class GameService:
                 if runtime is None or runtime.gateway is None:
                     raise ApiProblem("REPLY_RETRY_NOT_ALLOWED", "当前没有可用的生成通道。")
                 budget = SessionBudget.of(row)
-                if not budget.admits(rounds.usage(session_id)):
+                if not budget.admits(rounds.usage(session_id)) or not gateway_budget_available(
+                    runtime.gateway
+                ):
                     raise ApiProblem(
                         "GENERATION_BUDGET_EXHAUSTED",
                         "本局的生成额度已用完，只能使用固定回复。",

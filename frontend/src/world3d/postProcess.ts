@@ -74,11 +74,15 @@ export function createPostPipeline(
     }
   }
   const size = renderer.getSize(new THREE.Vector2())
+  size.set(Math.max(1, size.x), Math.max(1, size.y))
   const composer = new EffectComposer(renderer)
-  composer.addPass(new RenderPass(scene, camera))
+  const renderPass = new RenderPass(scene, camera)
+  composer.addPass(renderPass)
   // High threshold so only true emissive screens, LEDs and alarm lamps bloom cleanly.
-  composer.addPass(new UnrealBloomPass(size, 0.28, 0.42, 1.15))
-  composer.addPass(new OutputPass())
+  const bloom = new UnrealBloomPass(size, 0.28, 0.42, 1.15)
+  composer.addPass(bloom)
+  const output = new OutputPass()
+  composer.addPass(output)
   const grade = new ShaderPass(CinematicGradeShader)
   composer.addPass(grade)
   return {
@@ -88,7 +92,13 @@ export function createPostPipeline(
       grade.uniforms.uFlash.value = flash
       composer.render()
     },
-    setSize: (w, h) => composer.setSize(w, h),
-    dispose: () => composer.dispose(),
+    setSize: (w, h) => composer.setSize(Math.max(1, w), Math.max(1, h)),
+    dispose() {
+      bloom.dispose()
+      output.dispose()
+      grade.dispose()
+      renderPass.dispose()
+      composer.dispose()
+    },
   }
 }

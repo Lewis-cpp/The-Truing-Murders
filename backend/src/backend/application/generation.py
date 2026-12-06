@@ -6,10 +6,13 @@ into game state. Every task step re-checks that the round is still the current
 one before writing (v0.4 spec section 6).
 """
 
+import concurrent.futures
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -70,6 +73,11 @@ FALLBACK_REASONS = {
 RETRYABLE_REASONS = {"MODEL_TIMEOUT", "MODEL_UNAVAILABLE", "MODEL_RATE_LIMITED"}
 RETRYABLE_INTERNAL = {"PROTOCOL_INVALID", "TRUNCATED"}
 MAX_ATTEMPTS = 3
+# Grace window past generation_deadline_at before polling or the background reaper
+# treats a pending round as an orphaned zombie. Gives a live worker time to finish
+# settling MODEL_TIMEOUT while recovering before the frontend stops polling (4 * 1.5s).
+ZOMBIE_RECOVERY_GRACE_SECONDS = 3.0
+ZOMBIE_REAPER_INTERVAL_SECONDS = 15.0
 
 
 @dataclass(frozen=True)
@@ -125,21 +133,100 @@ class GenerationRuntime:
         return "READY"
 
 
+def close_gateway(gateway: object | None) -> None:
+    """Close a gateway's HTTP client if it exposes close(); safe for None and test doubles."""
+    if gateway is None:
+        return
+    close = getattr(gateway, "close", None)
+    if not callable(close):
+        return
+    try:
+        close()
+    except Exception:  # noqa: BLE001 - teardown must never fail on gateway close
+        logger.warning("Failed to close LLM gateway during shutdown", exc_info=True)
+
+
+def gateway_budget_available(gateway: object | None) -> bool:
+    """Whether a gateway still has process-level/global budget available.
+
+    Returns True when gateway is None or is a test double without `is_budget_available()`.
+    """
+    if gateway is None:
+        return True
+    check = getattr(gateway, "is_budget_available", None)
+    if not callable(check):
+        return True
+    return bool(check())
+
+
 class ThreadDispatcher:
     """Bounded in-process dispatcher; tests replace it with a manual one."""
 
     def __init__(self, max_workers: int):
-        from concurrent.futures import ThreadPoolExecutor
-
         self._executor = ThreadPoolExecutor(
             max_workers=max(1, max_workers), thread_name_prefix="llm"
         )
+        self._lock = threading.Lock()
+        self._pending: set[Future[None]] = set()
+        self._closed = False
 
     def submit(self, task: Callable[[], None]) -> None:
-        self._executor.submit(task)
+        with self._lock:
+            if self._closed:
+                return
+            future = self._executor.submit(task)
+            self._pending.add(future)
+        future.add_done_callback(self._discard)
 
-    def shutdown(self, wait: bool = False) -> None:
-        self._executor.shutdown(wait=wait)
+    def _discard(self, future: Future[None]) -> None:
+        with self._lock:
+            self._pending.discard(future)
+
+    def pending_count(self) -> int:
+        with self._lock:
+            return sum(1 for future in self._pending if not future.done())
+
+    def shutdown(
+        self,
+        wait: bool = True,
+        *,
+        timeout: float | None = None,
+        cancel_futures: bool = False,
+        on_timeout: Callable[[], None] | None = None,
+        settle_timeout: float = 0.0,
+    ) -> bool:
+        """Stop accepting new tasks and wait (optionally bounded) for active tasks.
+
+        Returns True when all tracked tasks finished before returning.
+        """
+        with self._lock:
+            self._closed = True
+            futures = tuple(self._pending)
+        if cancel_futures:
+            for future in futures:
+                future.cancel()
+        if not wait:
+            self._executor.shutdown(wait=False, cancel_futures=cancel_futures)
+            return not any(not future.done() for future in futures)
+        if timeout is None:
+            self._executor.shutdown(wait=True, cancel_futures=cancel_futures)
+            return True
+        active = {future for future in futures if not future.done()}
+        if active:
+            _, active = concurrent.futures.wait(active, timeout=max(0.0, timeout))
+        if active and on_timeout is not None:
+            on_timeout()
+            if settle_timeout > 0:
+                _, active = concurrent.futures.wait(active, timeout=settle_timeout)
+        if not active:
+            self._executor.shutdown(wait=True, cancel_futures=cancel_futures)
+            return True
+        logger.warning(
+            "Generation dispatcher timed out with %d task(s) still running during shutdown",
+            len(active),
+        )
+        self._executor.shutdown(wait=False, cancel_futures=True)
+        return False
 
 
 def _utcnow() -> datetime:
@@ -203,16 +290,38 @@ class SessionBudget:
         return calls < self.call_limit and tokens < self.token_limit
 
 
-def _context_current(db: Session, conversation: Conversation) -> bool:
+def _lock_session(db: Session, session_id: uuid.UUID) -> GameSession | None:
+    """Acquire the GameSession row lock first to serialize session state and LLM budget."""
+    return db.scalar(
+        select(GameSession).where(GameSession.session_id == session_id).with_for_update()
+    )
+
+
+def _lock_session_for_conversation(db: Session, conversation_id: uuid.UUID) -> GameSession | None:
+    """Resolve the immutable session_id and lock GameSession before reading mutable rows."""
+    session_id = db.scalar(
+        select(Conversation.session_id).where(Conversation.conversation_id == conversation_id)
+    )
+    if session_id is None:
+        return None
+    return _lock_session(db, session_id)
+
+
+def _context_current(
+    db: Session, conversation: Conversation, row: GameSession | None = None
+) -> bool:
     """The round still belongs to the game as it is: same interrogation, same version, and
     the save is still the visitor's current one."""
-    row = db.get_one(GameSession, conversation.session_id)
-    if row.phase != Phase.INTERROGATION or row.active_npc_id != conversation.character_id:
+    session_row = row if row is not None else db.get_one(GameSession, conversation.session_id)
+    if (
+        session_row.phase != Phase.INTERROGATION
+        or session_row.active_npc_id != conversation.character_id
+    ):
         return False
-    if row.state_version != conversation.source_state_version:
+    if session_row.state_version != conversation.source_state_version:
         return False
-    visitor = db.get_one(Visitor, row.visitor_id)
-    return visitor is not None and visitor.current_session_id == row.session_id
+    visitor = db.get_one(Visitor, session_row.visitor_id)
+    return visitor is not None and visitor.current_session_id == session_row.session_id
 
 
 @dataclass(frozen=True)
@@ -354,7 +463,10 @@ def run_generation_task(
 def _degrade_without_attempt(sessions: sessionmaker[Session], conversation_id, reason: str) -> None:
     """Step 1 failure: fall back with the fixed reply, no attempt, no call."""
     with sessions() as db, db.begin():
-        conversation = db.get_one(Conversation, conversation_id)
+        row = _lock_session_for_conversation(db, conversation_id)
+        if row is None:
+            return
+        conversation = db.get(Conversation, conversation_id)
         if conversation is not None and conversation.generation_status == "PREPARING":
             ConversationRepository(db).fallback_round(conversation, reason, None, _utcnow())
 
@@ -367,20 +479,26 @@ def _reserve(
     config: GenerationConfig,
 ) -> tuple[uuid.UUID, datetime] | None:
     """Step 2: re-verify under the session lock, reserve budget, mark GENERATING."""
-    now = _utcnow()
     with sessions() as db, db.begin():
+        # Lock GameSession first (matching GameService._execute lock order) before loading
+        # mutable Conversation or usage rows so concurrent workers cannot race on budgets.
+        row = _lock_session_for_conversation(db, conversation_id)
+        if row is None:
+            return None
+        now = _utcnow()
         repository = ConversationRepository(db)
-        conversation = db.get_one(Conversation, conversation_id)
+        conversation = db.get(Conversation, conversation_id)
         if conversation is None or conversation.generation_status != "PREPARING":
+            return None
+        if not _context_current(db, conversation, row):
+            repository.stale_round(conversation, conversation.active_attempt_id, now)
             return None
         if (
             conversation.generation_deadline_at is not None
-            and now >= (conversation.generation_deadline_at)
-            or not _context_current(db, conversation)
+            and now >= conversation.generation_deadline_at
         ):
-            repository.stale_round(conversation, conversation.active_attempt_id, now)
+            repository.fallback_round(conversation, "GENERATION_INTERRUPTED", None, now)
             return None
-        row = db.get_one(GameSession, conversation.session_id)
         reserved = plan.estimated_input_tokens + plan.max_output_tokens
         if not SessionBudget.of(row).admits(repository.usage(row.session_id), reserved):
             repository.fallback_round(conversation, "GENERATION_BUDGET_EXHAUSTED", None, now)
@@ -433,13 +551,32 @@ def _reserve(
 
 
 def _mark_dispatched(sessions: sessionmaker[Session], attempt_id: uuid.UUID) -> bool:
-    """Step 3: only the winner of the conditional update may call the provider."""
+    """Step 3: only the winner under the session lock may call the provider."""
     with sessions() as db, db.begin():
-        attempt = db.get_one(LlmAttempt, attempt_id)
+        session_id = db.scalar(
+            select(LlmAttempt.session_id).where(LlmAttempt.attempt_id == attempt_id)
+        )
+        if session_id is None:
+            return False
+        row = _lock_session(db, session_id)
+        if row is None:
+            return False
+        now = _utcnow()
+        attempt = db.get(LlmAttempt, attempt_id)
         if attempt is None or attempt.status != "RESERVED":
             return False
+        conversation = db.get(Conversation, attempt.conversation_id)
+        if (
+            conversation is None
+            or conversation.generation_status != "GENERATING"
+            or conversation.active_attempt_id != attempt_id
+        ):
+            attempt.status = "CANCELLED_NOT_SENT"
+            attempt.usage_status = "NOT_SENT"
+            attempt.finished_at = now
+            return False
         attempt.status = "DISPATCHING"
-        attempt.dispatch_started_at = _utcnow()
+        attempt.dispatch_started_at = now
         return True
 
 
@@ -449,14 +586,23 @@ def _settle(
     conversation_id: uuid.UUID,
     attempt_id: uuid.UUID,
     plan: _Plan,
-    result,
+    result: GatewayResult,
 ) -> None:
-    """Steps 5+6: settle usage first, then decide COMPLETED / FALLBACK / STALE."""
-    now = _utcnow()
+    """Steps 5+6: settle usage first under the session lock, then COMPLETED / FALLBACK / STALE."""
+    # Guard validation is pure CPU/in-memory; compute it before taking the DB row lock.
+    rejection = (
+        check_reply(plan.case, plan.state, plan.npc_id, result.text, load_guard())
+        if result.text is not None
+        else None
+    )
     with sessions() as db, db.begin():
+        row = _lock_session_for_conversation(db, conversation_id)
+        if row is None:
+            return
+        now = _utcnow()
         repository = ConversationRepository(db)
-        conversation = db.get_one(Conversation, conversation_id)
-        attempt = db.get_one(LlmAttempt, attempt_id)
+        conversation = db.get(Conversation, conversation_id)
+        attempt = db.get(LlmAttempt, attempt_id)
         if conversation is None or attempt is None:
             return
         if result.usage is not None:
@@ -477,15 +623,11 @@ def _settle(
         still_valid = (
             conversation.active_attempt_id == attempt_id
             and conversation.generation_status == "GENERATING"
-            and _context_current(db, conversation)
+            and _context_current(db, conversation, row)
         )
-        rejection = (
-            check_reply(plan.case, plan.state, plan.npc_id, result.text, load_guard())
-            if result.text is not None
-            else None
-        )
-        expired = conversation.generation_deadline_at is not None and now >= (
-            conversation.generation_deadline_at
+        expired = (
+            conversation.generation_deadline_at is not None
+            and now >= conversation.generation_deadline_at
         )
         if still_valid and not expired and result.text is not None and rejection is None:
             attempt.status = "SUCCEEDED"
@@ -506,12 +648,118 @@ def _settle(
                 now,
             )
             return
-        # The round is no longer the current one: usage is kept, the text is not.
+        # The round is no longer the current one (or already recovered): usage is kept,
+        # the text is not, and an already-terminal or superseded round is never overwritten.
         attempt.status = "SUCCEEDED" if result.error_code is None else "FAILED"
         attempt.validation_status = "STALE"
         attempt.error_code = attempt.error_code or result.error_code
-        if conversation.generation_status in PENDING_STATUSES:
+        if (
+            conversation.generation_status in PENDING_STATUSES
+            and conversation.active_attempt_id == attempt_id
+        ):
             repository.stale_round(conversation, conversation.active_attempt_id, now)
+
+
+def is_zombie_round(
+    conversation: Conversation,
+    now: datetime,
+    grace: timedelta = timedelta(seconds=ZOMBIE_RECOVERY_GRACE_SECONDS),
+) -> bool:
+    """True when a pending round has outlived its deadline plus recovery grace."""
+    return bool(
+        conversation.generation_status in PENDING_STATUSES
+        and conversation.generation_deadline_at is not None
+        and now >= conversation.generation_deadline_at + grace
+    )
+
+
+def recover_expired_rounds(
+    sessions: sessionmaker[Session],
+    session_id: uuid.UUID,
+    *,
+    grace: timedelta = timedelta(seconds=ZOMBIE_RECOVERY_GRACE_SECONDS),
+    now: datetime | None = None,
+) -> int:
+    """Idempotently recover expired/zombie pending rounds for one session under row lock.
+
+    Returns the number of rounds transitioned to a terminal state.
+    """
+    with sessions() as db, db.begin():
+        row = _lock_session(db, session_id)
+        if row is None:
+            return 0
+        current_now = now or _utcnow()
+        repository = ConversationRepository(db)
+        recovered = repository.expire_pending(
+            session_id,
+            current_now,
+            grace=grace,
+            is_context_current=lambda conversation: _context_current(db, conversation, row),
+        )
+    if recovered:
+        logger.info(
+            "Recovered %d expired pending generation round(s) for session %s",
+            recovered,
+            session_id,
+        )
+    return recovered
+
+
+def recover_all_expired_rounds(
+    sessions: sessionmaker[Session],
+    *,
+    grace: timedelta = timedelta(seconds=ZOMBIE_RECOVERY_GRACE_SECONDS),
+    now: datetime | None = None,
+    limit: int = 100,
+) -> int:
+    """Sweep and recover zombie pending rounds across sessions, locking one session at a time."""
+    current_now = now or _utcnow()
+    with sessions() as db:
+        session_ids = ConversationRepository(db).sessions_with_expired_pending(
+            current_now, grace=grace, limit=limit
+        )
+    total = 0
+    for session_id in session_ids:
+        total += recover_expired_rounds(sessions, session_id, grace=grace, now=current_now)
+    return total
+
+
+class ZombieRoundReaper:
+    """Periodic background sweep for orphaned pending rounds left by crashes/restarts."""
+
+    def __init__(
+        self,
+        sessions: sessionmaker[Session],
+        *,
+        interval_seconds: float = ZOMBIE_REAPER_INTERVAL_SECONDS,
+        grace_seconds: float = ZOMBIE_RECOVERY_GRACE_SECONDS,
+    ):
+        self._sessions = sessions
+        self._interval = max(0.05, interval_seconds)
+        self._grace = timedelta(seconds=max(0.0, grace_seconds))
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="llm-zombie-reaper", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        self._stop.set()
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=max(0.0, timeout))
+        self._thread = None
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._interval):
+            try:
+                recover_all_expired_rounds(self._sessions, grace=self._grace)
+            except Exception:  # noqa: BLE001 - background reaper must never crash the process
+                logger.warning("Zombie round reaper sweep failed", exc_info=True)
 
 
 def retry_allowed(

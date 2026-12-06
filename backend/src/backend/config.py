@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import PostgresDsn, SecretStr, model_validator
+from pydantic import Field, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = 400
     llm_session_call_limit: int = 60
     llm_session_token_limit: int = 200000
+    # Process-wide hard cap on outbound LLM calls across all sessions (0 blocks all calls).
+    llm_global_call_limit: int = Field(default=1000, ge=0)
+    # Emergency switch: when true, the gateway blocks all outbound LLM calls with
+    # GENERATION_BUDGET_EXHAUSTED without contacting the upstream provider.
+    llm_kill_switch: bool = False
     llm_concurrency: int = 4
 
     @model_validator(mode="after")
