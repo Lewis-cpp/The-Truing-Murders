@@ -15,6 +15,8 @@ import ExploreHud from '../components/explore/ExploreHud.vue'
 import FloorplanOverlay from '../components/explore/FloorplanOverlay.vue'
 import DeviceInspectOverlay from '../components/explore/DeviceInspectOverlay.vue'
 import PhysicalInspectOverlay from '../components/explore/PhysicalInspectOverlay.vue'
+import MurderBoard from '../components/stage/MurderBoard.vue'
+import DetectiveNotes from '../components/stage/DetectiveNotes.vue'
 import DossierDrawer from '../components/stage/DossierDrawer.vue'
 import DramaticFeedback from '../components/stage/DramaticFeedback.vue'
 import PrologueOverlay from '../components/stage/PrologueOverlay.vue'
@@ -24,19 +26,47 @@ const game = useGameStore()
 const stage = useStageStore()
 const audio = useAudio()
 
-// Lobby without an active session uses case_001's 3D floor as its live cover (known limitation).
-const has3d = computed(() => !game.view || game.view.session.case_id === WORLD_CASE_ID)
+// Decoupled from lobby: 3D only belongs to an active session of WORLD_CASE_ID.
+const has3d = computed(() => Boolean(game.view && game.view.session.case_id === WORLD_CASE_ID))
 const caseKey = computed(() => game.view?.session.case_id ?? WORLD_CASE_ID)
+const showWorld3d = computed(() => has3d.value && stage.viewMode === 'world3d')
+const showBoard = computed(
+  () => stage.mode === 'scene' && (!has3d.value || stage.viewMode === 'board' || !stage.world3d),
+)
+
+const evidenceCount = computed(() => game.view?.evidence.length ?? 0)
+const timelineConflictCount = computed(() => {
+  const seen = new Set<string>()
+  for (const item of game.view?.timeline.items ?? []) {
+    for (const conflict of item.known_conflicts) {
+      seen.add([item.timeline_event_id, conflict.id].sort().join('::'))
+    }
+  }
+  return seen.size
+})
+const canAccuse = computed(
+  () => game.view?.session.available_actions.includes('OPEN_ACCUSATION') ?? false,
+)
 
 function unlockAudio() {
   audio.unlock()
 }
 
-// Starting an interrogation from the roster hands the whole stage to it.
+// Starting an interrogation from the roster or board hands the whole stage to it.
 watch(
   () => game.view?.session.active_npc_id,
   (npcId) => {
-    if (npcId) stage.dossier = null
+    if (npcId) {
+      stage.dossier = null
+      stage.notesOpen = false
+    }
+  },
+)
+
+watch(
+  () => stage.mode,
+  (mode) => {
+    if (mode !== 'scene') stage.notesOpen = false
   },
 )
 
@@ -72,10 +102,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="game" :class="{ 'is-3d': stage.world3d }">
-    <!-- The live 3D floor is the stage; the painted backdrop stands in without WebGL. -->
+  <main class="game" :class="{ 'is-3d': stage.world3d, 'is-board': showBoard }">
+    <!-- The live 3D floor is mounted only for 3D-capable active sessions in world3d viewMode. -->
     <StageBackdrop v-if="!stage.world3d" />
-    <InstituteWorld3D v-if="has3d" :key="caseKey" />
+    <InstituteWorld3D v-if="showWorld3d" :key="caseKey" />
     <ExploreHud v-if="game.view" />
 
     <div class="alerts">
@@ -123,9 +153,129 @@ onUnmounted(() => {
         </div>
       </div>
       <template v-else>
-        <FloorplanOverlay />
+        <div v-if="showBoard" class="board-workspace" :class="{ 'with-notes': stage.notesOpen }">
+          <MurderBoard :has3d="has3d">
+            <template #scenes>
+              <FloorplanOverlay />
+            </template>
+          </MurderBoard>
+          <DetectiveNotes docked />
+        </div>
+        <template v-else>
+          <FloorplanOverlay />
+          <DetectiveNotes />
+        </template>
         <DeviceInspectOverlay />
         <PhysicalInspectOverlay />
+
+        <!-- Persistent Bottom 4-Action Dock -->
+        <nav class="action-dock" data-testid="action-dock" aria-label="案件底部工具栏">
+          <div class="action-dock-inner">
+            <button
+              type="button"
+              class="dock-btn"
+              data-testid="dock-evidence"
+              :aria-pressed="stage.dossier === 'evidence'"
+              @click="stage.toggleDossier('evidence')"
+            >
+              <svg
+                class="dock-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+              </svg>
+              <span>线索搜索栏</span>
+              <span v-if="evidenceCount > 0" class="dock-badge">{{ evidenceCount }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="dock-btn"
+              data-testid="dock-timeline"
+              :aria-pressed="stage.dossier === 'board'"
+              @click="stage.toggleDossier('board')"
+            >
+              <svg
+                class="dock-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+              <span>冲突时间线</span>
+              <span v-if="timelineConflictCount > 0" class="dock-badge is-alert">
+                {{ timelineConflictCount }}处矛盾
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="dock-btn"
+              data-testid="dock-notes"
+              :aria-controls="stage.notesOpen ? 'detective-notes' : undefined"
+              :aria-expanded="stage.notesOpen"
+              :aria-pressed="stage.notesOpen"
+              @click="stage.toggleNotes()"
+            >
+              <svg
+                class="dock-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              <span>{{ stage.notesOpen ? '收起随笔' : '案件随笔' }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="dock-btn is-accusation"
+              data-testid="dock-accusation"
+              :disabled="!canAccuse || game.busy"
+              @click="game.openAccusation()"
+            >
+              <svg
+                class="dock-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+                <path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z" />
+                <path d="M7 21h10" />
+                <path d="M12 3v18" />
+                <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
+              </svg>
+              <span>发起最终指控</span>
+            </button>
+          </div>
+        </nav>
       </template>
       <DossierDrawer />
     </template>
@@ -133,3 +283,155 @@ onUnmounted(() => {
     <SettingsModal />
   </main>
 </template>
+
+<style scoped>
+.board-workspace {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 32px;
+  padding-bottom: 84px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+@media (min-width: 1120px) {
+  .board-workspace.with-notes {
+    grid-template-columns: minmax(0, 1fr) 368px;
+  }
+}
+
+.action-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1250;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--tm-ink) 94%, transparent);
+  border-top: 1px solid var(--tm-border);
+  backdrop-filter: blur(8px);
+}
+
+.action-dock-inner {
+  max-width: 1408px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dock-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--tm-paper);
+  background: var(--tm-cork-elevated);
+  border: 1px solid var(--tm-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    transform var(--tm-motion-duration),
+    border-color var(--tm-motion-duration),
+    box-shadow var(--tm-motion-duration);
+}
+
+.dock-btn:hover:not(:disabled) {
+  border-color: var(--tm-amber);
+  transform: translateY(-1px);
+}
+
+.dock-btn[aria-pressed='true'] {
+  border-color: var(--tm-amber);
+  color: var(--tm-amber);
+  box-shadow: var(--tm-shadow-polaroid);
+}
+
+.dock-btn.is-accusation {
+  background: var(--tm-crimson-solid);
+  border-color: var(--tm-crimson);
+  color: var(--tm-paper);
+}
+
+.dock-btn.is-accusation:hover:not(:disabled) {
+  border-color: var(--tm-paper);
+}
+
+.dock-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dock-icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.dock-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--tm-surface);
+  border: 1px solid var(--tm-border);
+  color: var(--tm-amber);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dock-badge.is-alert {
+  background: var(--tm-crimson-solid);
+  border-color: var(--tm-crimson);
+  color: var(--tm-paper);
+}
+
+@media (max-width: 760px) {
+  .board-workspace {
+    margin-top: 56px;
+    padding-bottom: 16px;
+  }
+
+  .action-dock {
+    position: sticky;
+    margin: 16px -16px -72px;
+    padding: 10px 12px;
+  }
+
+  .action-dock-inner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dock-btn {
+    font-size: 0.84rem;
+    padding: 8px 10px;
+  }
+}
+
+@media (max-height: 500px) {
+  .board-workspace {
+    padding-bottom: 16px;
+  }
+
+  .action-dock {
+    position: sticky;
+    margin: 16px -16px -72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-btn:hover:not(:disabled) {
+    transform: none;
+  }
+}
+</style>

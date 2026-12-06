@@ -1,0 +1,415 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import GameView from '../src/views/GameView.vue'
+import InstituteWorld3D from '../src/components/explore/InstituteWorld3D.vue'
+import MurderBoard from '../src/components/stage/MurderBoard.vue'
+import DetectiveNotes from '../src/components/stage/DetectiveNotes.vue'
+import { useGameStore } from '../src/stores/game'
+import { useStageStore } from '../src/stores/stage'
+import { caseSummary, evidence, json, npc, sessionView, stubFetch } from './fixtures'
+
+beforeEach(() => {
+  localStorage.clear()
+  setActivePinia(createPinia())
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+})
+
+function richView(caseId = 'case_001', overrides: Record<string, unknown> = {}) {
+  const view = sessionView({
+    case_id: caseId,
+    title: caseId === 'case_001' ? '停电之夜' : '夜行列车',
+    phase: 'DEEP_INVESTIGATION',
+    state_version: 5,
+    ...overrides,
+  })
+  view.intro_text = '暴雨停电夜 21:25，现场突发异常。'
+  view.evidence = [
+    evidence({ evidence_id: 'E01', name: '备用门禁记录', content: '21:10 刷卡记录。' }),
+    evidence({ evidence_id: 'E02', name: '配电室日志', content: '手动拉闸时间异常。' }),
+  ]
+  view.npcs = [
+    npc({
+      npc_id: 'NPC01',
+      name: '沈砚',
+      public_identity: '副研究员',
+      display_state: 'PRESSURED',
+    }),
+    npc({
+      npc_id: 'NPC02',
+      name: '许岚',
+      public_identity: '档案管理员',
+      display_state: 'DEFENSIVE',
+    }),
+    npc({
+      npc_id: 'NPC03',
+      name: '周启',
+      public_identity: '值班电工',
+      display_state: 'CALM',
+    }),
+    npc({
+      npc_id: 'NPC04',
+      name: '林澄',
+      public_identity: '研究助理',
+      display_state: 'CALM',
+    }),
+  ]
+  view.relationships = {
+    nodes: [
+      { character_id: 'VICTIM', name: '陆衡', role: '死者', public_identity: '研究所负责人' },
+      { character_id: 'NPC01', name: '沈砚', role: '嫌疑人', public_identity: '副研究员' },
+      { character_id: 'NPC02', name: '许岚', role: '嫌疑人', public_identity: '档案管理员' },
+      { character_id: 'NPC03', name: '周启', role: '嫌疑人', public_identity: '值班电工' },
+      { character_id: 'NPC04', name: '林澄', role: '嫌疑人', public_identity: '研究助理' },
+    ],
+    edges: [
+      {
+        relationship_id: 'R01',
+        from_character_id: 'NPC01',
+        to_character_id: 'VICTIM',
+        relationship_type: '上下级',
+        directed: true,
+        description: '沈砚是陆衡的直接下属。',
+        assertion_kind: 'FACT',
+        source: { kind: 'PUBLIC', id: null, label: '公开资料' },
+        credibility: 'VERIFIED',
+        discovered_at: null,
+        known_conflicts: [],
+      },
+      {
+        relationship_id: 'R02',
+        from_character_id: 'NPC02',
+        to_character_id: 'VICTIM',
+        relationship_type: '项目争执',
+        directed: false,
+        description: '曾因档案归档产生争执。',
+        assertion_kind: 'TESTIMONY',
+        source: { kind: 'NPC', id: 'NPC02', label: '许岚' },
+        credibility: 'UNVERIFIED',
+        discovered_at: '2026-11-01T00:00:00Z',
+        known_conflicts: [],
+      },
+    ],
+  }
+  view.timeline = {
+    origin_label: '案发当日 00:00',
+    items: [
+      {
+        timeline_event_id: 'T01',
+        title: '门禁刷卡记录',
+        description: '备用终端日志。',
+        scene_id: 'S01',
+        participant_ids: ['NPC01'],
+        time_precision: 'EXACT',
+        time_start_minutes: 1274,
+        time_end_minutes: 1274,
+        time_label: '21:14',
+        assertion_kind: 'FACT',
+        source: { kind: 'EVIDENCE', id: 'E01', label: '备用门禁记录' },
+        credibility: 'VERIFIED',
+        discovered_at: '2026-11-01T00:00:00Z',
+        known_conflicts: [{ kind: 'TIMELINE_EVENT', id: 'T02' }],
+      },
+      {
+        timeline_event_id: 'T02',
+        title: '沈砚自述未离开办公室',
+        description: '口供时间不一致。',
+        scene_id: null,
+        participant_ids: ['NPC01'],
+        time_precision: 'RANGE',
+        time_start_minutes: 1270,
+        time_end_minutes: 1280,
+        time_label: '21:10—21:20',
+        assertion_kind: 'TESTIMONY',
+        source: { kind: 'NPC', id: 'NPC01', label: '沈砚' },
+        credibility: 'UNVERIFIED',
+        discovered_at: '2026-11-01T00:00:00Z',
+        known_conflicts: [{ kind: 'TIMELINE_EVENT', id: 'T01' }],
+      },
+    ],
+  }
+  return view
+}
+
+async function mountGame(
+  view: ReturnType<typeof sessionView> | null,
+  extra: Record<string, (init?: RequestInit) => Response> = {},
+) {
+  let current = view
+  const fetchMock = stubFetch({
+    'POST /api/v1/visitors': () =>
+      json(201, { current_session_id: current?.session.session_id ?? null }),
+    'GET /api/v1/cases': () =>
+      json(200, {
+        items: [
+          caseSummary,
+          { case_id: 'case_002', case_version: '1', title: '夜行列车', synopsis: '列车悬案。' },
+        ],
+      }),
+    'GET /api/v1/sessions/current': () =>
+      json(200, { current_session_id: current?.session.session_id ?? null, session: current }),
+    ...extra,
+  })
+  const wrapper = mount(GameView, { attachTo: document.body })
+  await flushPromises()
+  return { wrapper, fetchMock, setView: (next: typeof view) => (current = next) }
+}
+
+describe('Phase 2: Lobby-3D decoupling & stage store coordination', () => {
+  it('never mounts InstituteWorld3D or MurderBoard in the lobby when there is no active session', async () => {
+    const { wrapper } = await mountGame(null)
+    const stage = useStageStore()
+    expect(stage.mode).toBe('lobby')
+    expect(stage.viewMode).toBe('board')
+    expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(false)
+    expect(wrapper.findComponent(MurderBoard).exists()).toBe(false)
+    expect(wrapper.find('[data-testid="action-dock"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('defaults 2D cases to board viewMode, guards setViewMode, and tracks notes in overlays', () => {
+    const game = useGameStore()
+    const stage = useStageStore()
+
+    game.view = richView('case_002')
+    expect(stage.viewMode).toBe('board')
+    stage.setViewMode('world3d')
+    expect(stage.viewMode).toBe('board')
+    stage.toggleViewMode()
+    expect(stage.viewMode).toBe('board')
+
+    game.view = richView('case_001')
+    stage.setViewMode('board')
+    expect(stage.viewMode).toBe('board')
+    stage.toggleViewMode()
+    expect(stage.viewMode).toBe('world3d')
+    stage.floorplanOpen = true
+    stage.pointerLocked = true
+    stage.setViewMode('board')
+    expect(stage.floorplanOpen).toBe(false)
+    expect(stage.pointerLocked).toBe(false)
+
+    expect(stage.overlays.notes).toBe(false)
+    stage.toggleNotes()
+    expect(stage.notesOpen).toBe(true)
+    expect(stage.overlays.notes).toBe(true)
+    stage.toggleNotes(false)
+    expect(stage.notesOpen).toBe(false)
+    expect(stage.overlays.notes).toBe(false)
+  })
+})
+
+describe('Phase 2: MurderBoard tactile workspace & polaroid graph', () => {
+  it('renders briefing card, smart next-step hint, polaroid graph, edge labels, and enters interrogation on suspect click', async () => {
+    const view = richView('case_001')
+    let talkedTo: string | null = null
+    const { wrapper } = await mountGame(view, {
+      [`PUT /api/v1/sessions/${view.session.session_id}/interrogation`]: (init) => {
+        talkedTo = (JSON.parse(String(init?.body ?? '{}')) as { npc_id: string }).npc_id
+        return json(200, { result_state_version: 6, data: {} })
+      },
+    })
+
+    const board = wrapper.get('[data-testid="murder-board"]')
+    expect(board.get('[data-testid="case-briefing"]').text()).toContain('案情简报 · 停电之夜')
+    expect(board.get('[data-testid="case-briefing"]').text()).toContain('暴雨停电夜 21:25')
+    expect(board.get('[data-testid="next-step-hint"]').text()).toContain('1 处矛盾')
+
+    // Prominent 3D entry button is present for case_001.
+    const enter3d = board.get('[data-testid="enter-world3d"]')
+    expect(enter3d.text()).toContain('进入 3D 现场勘查')
+
+    // Victim polaroid + 4 suspect polaroids + SVG strings + edge pills.
+    expect(board.get('[data-testid="board-node-VICTIM"]').text()).toContain('陆衡')
+    expect(board.get('[data-testid="board-node-VICTIM"]').text()).toContain('死者')
+    expect(board.findAll('path.relation-string')).toHaveLength(2)
+    expect(board.get('[data-testid="board-edge-R01"]').text()).toBe('上下级')
+    expect(board.get('[data-testid="board-edge-R02"]').text()).toBe('项目争执')
+
+    // Portraits use case_001 art and qualitative state labels ONLY (zero numeric scores).
+    const shenYan = board.get('[data-testid="talk-NPC01"]')
+    expect(shenYan.get('img').attributes('src')).toBe('/art/npc01_shaken.webp')
+    expect(shenYan.text()).toContain('动摇')
+    expect(shenYan.text()).not.toMatch(/\d/)
+
+    // Clicking a contactable suspect polaroid triggers game.talk(npcId).
+    await shenYan.trigger('click')
+    await flushPromises()
+    expect(talkedTo).toBe('NPC01')
+
+    // Replay prologue button works directly from the briefing card.
+    await board.get('[data-testid="board-replay-prologue"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="prologue-overlay"]').exists()).toBe(true)
+
+    // Scene survey strip is integrated inside MurderBoard without duplicating scene-list.
+    expect(wrapper.findAll('[data-testid="scene-list"]')).toHaveLength(1)
+    expect(board.find('[data-testid="action-A01"]').exists()).toBe(true)
+
+    // Every button on the board & dock has an accessible name.
+    for (const btn of wrapper.findAll('button')) {
+      const accessibleName = btn.text().trim() || btn.attributes('aria-label') || ''
+      expect(accessibleName.length, btn.html()).toBeGreaterThan(0)
+    }
+
+    wrapper.unmount()
+  })
+
+  it('hides the 3D button and renders vintage silhouette SVG fallbacks for portraitless 2D cases', async () => {
+    const view = richView('case_002')
+    view.timeline.items = []
+    view.scenes[0].actions[0].completed = false
+    const { wrapper } = await mountGame(view)
+
+    const board = wrapper.get('[data-testid="murder-board"]')
+    expect(board.find('[data-testid="enter-world3d"]').exists()).toBe(false)
+    expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(false)
+
+    // Suspect polaroids render vintage SVG silhouette with zero case_001 portrait images.
+    const suspect = board.get('[data-testid="talk-NPC01"]')
+    expect(suspect.find('img').exists()).toBe(false)
+    expect(suspect.find('.silhouette-svg').exists()).toBe(true)
+
+    // Smart hint reflects pending scene actions when timeline has no conflicts.
+    expect(board.get('[data-testid="next-step-hint"]').text()).toContain('1 处现场勘查点待调查')
+    wrapper.unmount()
+  })
+
+  it('yields talk-{npcId} testid to SuspectRoster when dossier suspects tab is open to avoid collisions', async () => {
+    const view = richView('case_001')
+    const { wrapper } = await mountGame(view)
+    const stage = useStageStore()
+
+    expect(wrapper.findAll('[data-testid="talk-NPC01"]').length).toBeGreaterThanOrEqual(1)
+    stage.dossier = 'suspects'
+    await flushPromises()
+
+    // Only SuspectRoster holds talk-NPC01 while the suspects tab is active.
+    expect(wrapper.findAll('[data-testid="talk-NPC01"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="board-talk-NPC01"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('Phase 2: DetectiveNotes persistence, evidence chips & keyboard accessibility', () => {
+  it('opens from bottom dock, persists per-session notes in localStorage, inserts evidence citations, and closes on Esc', async () => {
+    const view = richView('case_001')
+    const key = `tm_notes_${view.session.session_id}`
+    localStorage.setItem(key, '初始笔记')
+    const { wrapper } = await mountGame(view)
+    const stage = useStageStore()
+
+    expect(wrapper.find('[data-testid="detective-notes"]').exists()).toBe(false)
+
+    const dockNotes = wrapper.get('[data-testid="dock-notes"]')
+    ;(dockNotes.element as HTMLElement).focus()
+    await dockNotes.trigger('click')
+    await flushPromises()
+
+    const panel = wrapper.get('[data-testid="detective-notes"]')
+    expect(panel.find('label[for="detective-notes-textarea"]').text()).toContain('侦探手记')
+    const textarea = panel.get('[data-testid="notes-textarea"]')
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('初始笔记')
+
+    // Click an evidence chip to insert `[E01 备用门禁记录]` at caret and auto-persist.
+    await panel.get('[data-testid="insert-evidence-E01"]').trigger('click')
+    await flushPromises()
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('初始笔记 [E01 备用门禁记录]')
+    expect(localStorage.getItem(key)).toBe('初始笔记 [E01 备用门禁记录]')
+
+    // Edit text and insert at cursor midpoint.
+    await textarea.setValue('开头结尾')
+    const raw = textarea.element as HTMLTextAreaElement
+    raw.focus()
+    raw.setSelectionRange(2, 2)
+    await textarea.trigger('keyup')
+    await panel.get('[data-testid="insert-evidence-E02"]').trigger('click')
+    await flushPromises()
+    expect(raw.value).toBe('开头 [E02 配电室日志]结尾')
+    expect(localStorage.getItem(key)).toBe('开头 [E02 配电室日志]结尾')
+
+    // Escape closes notes and restores focus.
+    await panel.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(stage.notesOpen).toBe(false)
+    expect(wrapper.find('[data-testid="detective-notes"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(dockNotes.element)
+
+    wrapper.unmount()
+  })
+
+  it('shows empty evidence hint gracefully when no evidence is discovered yet', async () => {
+    const game = useGameStore()
+    const stage = useStageStore()
+    game.view = sessionView({ case_id: 'case_002' })
+    stage.toggleNotes(true)
+
+    const wrapper = mount(DetectiveNotes, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).toContain('尚未发现证物')
+    await wrapper.get('[data-testid="close-notes"]').trigger('click')
+    await flushPromises()
+    expect(stage.notesOpen).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('Phase 2: Bottom 4-Action Dock & 3D/Board mode switching', () => {
+  it('wires all four dock actions and switches cleanly between 3D ExploreHud and MurderBoard', async () => {
+    const view = richView('case_001')
+    let accused = 0
+    const { wrapper } = await mountGame(view, {
+      [`PUT /api/v1/sessions/${view.session.session_id}/accusation-preparation`]: () => {
+        accused += 1
+        return json(200, { result_state_version: 6, data: {} })
+      },
+    })
+    const stage = useStageStore()
+
+    // Ensure zero duplicate open-accusation testids.
+    expect(wrapper.findAll('[data-testid="open-accusation"]')).toHaveLength(1)
+
+    // Dock buttons: evidence, timeline, notes, accusation.
+    await wrapper.get('[data-testid="dock-evidence"]').trigger('click')
+    expect(stage.dossier).toBe('evidence')
+
+    await wrapper.get('[data-testid="dock-timeline"]').trigger('click')
+    expect(stage.dossier).toBe('board')
+    expect(wrapper.get('[data-testid="dock-timeline"]').text()).toContain('1处矛盾')
+
+    await wrapper.get('[data-testid="dock-notes"]').trigger('click')
+    expect(stage.notesOpen).toBe(true)
+
+    // Simulate active 3D mode -> ExploreHud exposes `返回案情板` button that switches back to board.
+    stage.dossier = null
+    stage.notesOpen = false
+    stage.setViewMode('world3d')
+    stage.world3d = true
+    await flushPromises()
+    expect(wrapper.findComponent(MurderBoard).exists()).toBe(false)
+    const backBtn = wrapper.get('[data-testid="switch-to-board"]')
+    expect(backBtn.text()).toContain('返回案情板')
+
+    await backBtn.trigger('click')
+    await flushPromises()
+    expect(stage.viewMode).toBe('board')
+    expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(false)
+    expect(wrapper.findComponent(MurderBoard).exists()).toBe(true)
+
+    // Clicking `进入 3D 现场勘查` switches back to world3d and remounts InstituteWorld3D.
+    await wrapper.get('[data-testid="enter-world3d"]').trigger('click')
+    await flushPromises()
+    expect(stage.viewMode).toBe('world3d')
+    expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(true)
+
+    // Final accusation button on dock triggers accusation flow.
+    await wrapper.get('[data-testid="dock-accusation"]').trigger('click')
+    await flushPromises()
+    expect(accused).toBe(1)
+
+    wrapper.unmount()
+  })
+})
