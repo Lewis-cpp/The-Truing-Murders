@@ -150,6 +150,11 @@ async function ask() {
   if (!game.error) question.value = ''
 }
 
+function onQuestionEnter(event: KeyboardEvent | Event) {
+  if ('isComposing' in event && event.isComposing) return
+  void ask()
+}
+
 function presentEvidence(evidenceId: string) {
   if (!active.value || game.busy || !canPresent.value) return
   return game.present(active.value.npc_id, evidenceId)
@@ -482,7 +487,7 @@ function toggleClues() {
           maxlength="2000"
           placeholder="向当前角色提问"
           aria-label="向当前角色提问"
-          @keyup.enter="ask"
+          @keyup.enter="onQuestionEnter"
         />
         <ElButton
           type="primary"
