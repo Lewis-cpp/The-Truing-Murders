@@ -241,7 +241,6 @@ function toggleClues() {
         class="person"
         :data-pose="poseFor(active.display_state)"
         :data-state="active.display_state"
-        :aria-label="`审讯对象 ${active.name}`"
       >
         <div class="portrait" :class="{ thinking, jolted }" aria-hidden="true">
           <img
