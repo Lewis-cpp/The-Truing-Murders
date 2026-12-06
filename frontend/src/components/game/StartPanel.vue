@@ -590,6 +590,7 @@ onMounted(() => {
 
                     <span
                       class="metric-item stars-group"
+                      role="img"
                       :aria-label="`难度 ${entry.meta.difficulty} / 5 星`"
                     >
                       <svg
@@ -742,11 +743,9 @@ onMounted(() => {
           <div class="briefing-body tm-parchment-card">
             <div class="briefing-head">
               <h2 class="briefing-title">{{ selectedEntry.item.title }}</h2>
-              <div
-                class="briefing-stars"
-                :aria-label="`案件难度 ${selectedEntry.meta.difficulty} / 5 星`"
-              >
-                <span class="briefing-stars-label">难度</span>
+              <div class="briefing-stars">
+                <span class="sr-only">案件难度 {{ selectedEntry.meta.difficulty }} / 5 星</span>
+                <span class="briefing-stars-label" aria-hidden="true">难度</span>
                 <svg
                   v-for="star in 5"
                   :key="star"
@@ -935,7 +934,7 @@ onMounted(() => {
               >
                 <template #reference>
                   <ElButton
-                    type="primary"
+                    type="danger"
                     class="briefing-cta"
                     data-testid="start-game"
                     :data-case-id="selectedEntry.item.case_id"
@@ -947,7 +946,7 @@ onMounted(() => {
               </ElPopconfirm>
               <ElButton
                 v-else
-                type="primary"
+                type="danger"
                 class="briefing-cta"
                 data-testid="start-game"
                 :data-case-id="selectedEntry.item.case_id"
@@ -981,7 +980,7 @@ onMounted(() => {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
   overflow-x: clip;
 }
 
@@ -991,8 +990,8 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 20px;
-  padding: 10px 18px;
+  gap: 10px 18px;
+  padding: 8px 16px;
   background: var(--tm-surface);
   border: 1px solid var(--tm-border);
   border-radius: 8px;
@@ -1572,7 +1571,7 @@ onMounted(() => {
 
 .briefing-banner {
   position: relative;
-  height: 172px;
+  height: 132px;
   overflow: hidden;
 }
 
@@ -1628,7 +1627,7 @@ onMounted(() => {
 
 /* Parchment Briefing Content (flush with torn paper edge, no seam border) */
 .briefing-body {
-  padding: 18px 24px 24px;
+  padding: 14px 20px 18px;
   background-color: var(--tm-parchment);
   color: var(--tm-ink);
   border: 0;
@@ -1636,7 +1635,7 @@ onMounted(() => {
   box-shadow: none;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
 }
 
 .briefing-body :focus-visible,
@@ -1687,10 +1686,10 @@ onMounted(() => {
 .briefing-meta-box {
   position: relative;
   margin: 0;
-  padding: 12px 14px;
+  padding: 8px 12px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
   border: 1.5px solid color-mix(in srgb, var(--tm-parchment-muted) 65%, transparent);
   border-radius: 2px;
   background: color-mix(in srgb, var(--tm-paper) 45%, var(--tm-parchment));
@@ -1723,7 +1722,7 @@ onMounted(() => {
 .briefing-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
 }
 
 .briefing-subhead {
@@ -1760,15 +1759,15 @@ onMounted(() => {
 .polaroid-strip {
   list-style: none;
   margin: 0;
-  padding: 6px 0 2px;
+  padding: 4px 0 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 14px;
+  gap: 12px;
 }
 
 .polaroid-card {
   position: relative;
-  padding: 6px 6px 10px;
+  padding: 5px 5px 7px;
   background: var(--tm-paper);
   border: 1px solid var(--tm-parchment-edge);
   border-radius: 2px;
@@ -1801,7 +1800,7 @@ onMounted(() => {
 }
 
 .polaroid-photo {
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 1 / 1;
   overflow: hidden;
   background: var(--tm-cork-elevated);
   border: 1px solid color-mix(in srgb, var(--tm-ink) 20%, transparent);
@@ -1865,11 +1864,12 @@ onMounted(() => {
 
 /* Primary Briefing CTA */
 .briefing-footer {
-  padding-top: 8px;
+  padding-top: 6px;
   border-top: 1px solid var(--tm-parchment-edge);
 }
 
-.briefing-cta {
+.briefing-cta,
+.briefing-cta.el-button--danger:not(.is-plain) {
   --el-button-bg-color: var(--tm-crimson-solid);
   --el-button-border-color: var(--tm-crimson-ink);
   --el-button-text-color: var(--tm-paper);
@@ -1879,8 +1879,9 @@ onMounted(() => {
   --el-button-active-bg-color: var(--tm-ink);
   --el-button-active-border-color: var(--tm-ink);
   --el-button-active-text-color: var(--tm-paper);
+  color: var(--tm-paper);
   width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   font-size: 1rem;
   font-weight: 700;
   letter-spacing: 0.12em;

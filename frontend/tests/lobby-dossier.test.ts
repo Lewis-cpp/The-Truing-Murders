@@ -405,6 +405,12 @@ describe('StartPanel two-column Dark Noir Dossier Lobby', () => {
       expect(name.length, button.html()).toBeGreaterThan(0)
     }
 
+    // Regression checks for axe-core color-contrast & aria-prohibited-attr fixes (#38)
+    expect(wrapper.get('[data-testid="start-game"]').classes()).toContain('el-button--danger')
+    expect(wrapper.get('.stars-group').attributes('role')).toBe('img')
+    expect(wrapper.get('.briefing-stars').attributes('aria-label')).toBeUndefined()
+    expect(wrapper.get('.briefing-stars .sr-only').text()).toContain('4 / 5 星')
+
     wrapper.unmount()
   })
 })
