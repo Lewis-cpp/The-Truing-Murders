@@ -1,7 +1,7 @@
 // The only module that talks to the backend. Writes carry one Idempotency-Key per user
 // operation; an uncertain outcome is resolved by asking the server, never by assuming.
 
-import type { ActionResult, ApiErrorBody, RequestRecord } from './types'
+import type { ActionResult, ApiErrorBody, RequestRecord, VisitorRecords } from './types'
 
 const TIMEOUT_MS = 10000
 
@@ -66,6 +66,15 @@ export async function ensureVisitor(): Promise<{ current_session_id: string | nu
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
   return parse(response)
+}
+
+/** Best-effort detective career records; returns null cleanly if the endpoint is unavailable. */
+export async function getVisitorRecords(): Promise<VisitorRecords | null> {
+  try {
+    return await get<VisitorRecords>('/api/v1/visitors/me/records')
+  } catch {
+    return null
+  }
 }
 
 export function newWrite(

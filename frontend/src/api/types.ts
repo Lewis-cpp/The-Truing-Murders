@@ -21,6 +21,30 @@ export interface CaseSummary {
   case_version: string
   title: string
   synopsis: string
+  difficulty?: number | null
+  estimated_minutes?: number | null
+  location?: string | null
+  tags?: string[]
+}
+
+export interface VisitorCaseRecord {
+  session_id: string
+  case_id: string
+  title: string
+  verdict_category: string
+  score: string
+  max_score: string
+  rating: string
+  finished_at: string | null
+}
+
+export interface VisitorRecords {
+  solved_count: number
+  total_finished: number
+  best_score: string | null
+  best_max_score: string | null
+  best_rating: string | null
+  records: VisitorCaseRecord[]
 }
 
 export interface SessionSummary {

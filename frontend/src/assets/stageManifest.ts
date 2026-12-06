@@ -1,3 +1,5 @@
+import type { CaseSummary } from '../api/types'
+
 const ART_BASE = `${import.meta.env.BASE_URL}art/`
 
 export type BackdropAtmosphere =
@@ -182,4 +184,124 @@ const endings: Record<string, Record<string, string>> = {
 export function endingArtFor(caseId: string | null | undefined, category: string): string | null {
   if (!caseId) return null
   return endings[caseId]?.[category] ?? null
+}
+
+export type CaseMode = '3d' | '2d'
+
+export interface CaseCharacterPreview {
+  id: string
+  name: string
+  role: string
+  portrait: string | null
+}
+
+export interface CaseDossierMeta {
+  caseId: string
+  caseCode: string
+  coverImage: string | null
+  coverFallback: string
+  location: string
+  difficulty: number
+  estimatedMinutes: number
+  mode: CaseMode
+  tags: string[]
+  characters: CaseCharacterPreview[]
+}
+
+type CaseDefaultMeta = Omit<CaseDossierMeta, 'caseId' | 'caseCode'>
+
+const defaultCaseMeta: CaseDefaultMeta = {
+  coverImage: null,
+  coverFallback:
+    'radial-gradient(ellipse 48% 42% at 68% 30%, color-mix(in srgb, var(--tm-paper) 12%, transparent), transparent 72%), linear-gradient(165deg, var(--tm-cork-elevated) 0%, var(--tm-ink) 92%)',
+  location: '未知案发现场',
+  difficulty: 3,
+  estimatedMinutes: 30,
+  mode: '2d',
+  tags: ['2D本格', 'AI审讯'],
+  characters: [],
+}
+
+// Public-only lobby metadata per published case. Never store plot answers, clues, or spoilers.
+const caseMetaTable: Record<string, CaseDefaultMeta> = {
+  case_001: {
+    coverImage: `${ART_BASE}cover_rainy_institute.webp`,
+    coverFallback:
+      'radial-gradient(ellipse 46% 38% at 72% 18%, color-mix(in srgb, var(--tm-amber) 28%, transparent), transparent 72%), linear-gradient(165deg, var(--tm-cork-elevated) 0%, var(--tm-ink) 88%)',
+    location: '澄明研究所',
+    difficulty: 4,
+    estimatedMinutes: 45,
+    mode: '3d',
+    tags: ['3D现场', 'AI审讯', '密室推理'],
+    characters: [
+      { id: 'NPC01', name: '沈砚', role: '副研究员', portrait: `${ART_BASE}npc01_calm.webp` },
+      { id: 'NPC02', name: '许岚', role: '档案管理员', portrait: `${ART_BASE}npc02_calm.webp` },
+      { id: 'NPC03', name: '周启', role: '值班工程师', portrait: `${ART_BASE}npc03_calm.webp` },
+      { id: 'NPC04', name: '林澄', role: '研究助理', portrait: `${ART_BASE}npc04_calm.webp` },
+    ],
+  },
+  case_002: {
+    coverImage: null,
+    coverFallback:
+      'radial-gradient(ellipse 52% 40% at 28% 72%, color-mix(in srgb, var(--tm-amber) 22%, transparent), transparent 70%), radial-gradient(ellipse 42% 32% at 80% 24%, color-mix(in srgb, var(--tm-paper) 12%, transparent), transparent 74%), linear-gradient(155deg, var(--tm-cork-elevated) 0%, var(--tm-surface) 52%, var(--tm-ink) 100%)',
+    location: 'K79次列车',
+    difficulty: 3,
+    estimatedMinutes: 30,
+    mode: '2d',
+    tags: ['2D本格', 'AI审讯', '列车密室'],
+    characters: [
+      { id: 'NPC01', name: '顾言', role: '列车乘务长', portrait: null },
+      { id: 'NPC02', name: '温静', role: '随车文物修复师', portrait: null },
+      { id: 'NPC03', name: '裴牧', role: '古董商乘客', portrait: null },
+    ],
+  },
+}
+
+function formatCaseCode(caseId: string): string {
+  const normalized = caseId.trim().replace(/[_-]+/g, ' ').toUpperCase()
+  return normalized || 'CASE FILE'
+}
+
+function clampDifficulty(value: number | null | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+  return Math.max(1, Math.min(5, Math.round(value)))
+}
+
+function normalizeMinutes(value: number | null | undefined, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return fallback
+  return Math.round(value)
+}
+
+function resolveMode(caseId: string, baseMode: CaseMode, tags: string[]): CaseMode {
+  if (caseId in caseMetaTable) return baseMode
+  return tags.some((tag) => /3d/i.test(tag)) ? '3d' : baseMode
+}
+
+/** Public-only dossier metadata for the lobby, with server CaseSummary fields merged over defaults. */
+export function caseMetaFor(
+  caseIdOrSummary: string | Partial<CaseSummary> | null | undefined,
+  summary?: Partial<CaseSummary> | null,
+): CaseDossierMeta {
+  const server =
+    typeof caseIdOrSummary === 'object' && caseIdOrSummary !== null ? caseIdOrSummary : summary
+  const caseId = typeof caseIdOrSummary === 'string' ? caseIdOrSummary : (server?.case_id ?? '')
+  const base = caseMetaTable[caseId] ?? defaultCaseMeta
+  const serverTags = Array.isArray(server?.tags)
+    ? server.tags.map((tag) => tag.trim()).filter(Boolean)
+    : []
+  const tags = serverTags.length ? serverTags : [...base.tags]
+  const location = server?.location?.trim() || base.location
+
+  return {
+    caseId,
+    caseCode: formatCaseCode(caseId),
+    coverImage: base.coverImage,
+    coverFallback: base.coverFallback,
+    location,
+    difficulty: clampDifficulty(server?.difficulty, base.difficulty),
+    estimatedMinutes: normalizeMinutes(server?.estimated_minutes, base.estimatedMinutes),
+    mode: resolveMode(caseId, base.mode, tags),
+    tags,
+    characters: base.characters.map((character) => ({ ...character })),
+  }
 }
