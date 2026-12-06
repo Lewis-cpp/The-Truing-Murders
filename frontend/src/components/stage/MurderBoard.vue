@@ -145,10 +145,10 @@ function suspectSlots(
     }
     if (count === 4) {
       return [
-        { x: 18, y: 30, rot: -2.2 },
-        { x: 82, y: 30, rot: 2.2 },
-        { x: 24, y: 74, rot: 1.5 },
-        { x: 76, y: 74, rot: -1.5 },
+        { x: 18, y: 25, rot: -2.2 },
+        { x: 82, y: 25, rot: 2.2 },
+        { x: 22, y: 76, rot: 1.5 },
+        { x: 78, y: 76, rot: -1.5 },
       ]
     }
   }
@@ -161,24 +161,24 @@ function suspectSlots(
   }
   if (count === 3) {
     return [
-      { x: 18, y: 32, rot: -2.2 },
-      { x: 82, y: 32, rot: 2.2 },
-      { x: 50, y: 82, rot: -1.2 },
+      { x: 18, y: 25, rot: -2.2 },
+      { x: 18, y: 76, rot: 1.8 },
+      { x: 82, y: 50, rot: 2 },
     ]
   }
   if (count === 4) {
     return [
-      { x: 17, y: 26, rot: -2.4 },
-      { x: 83, y: 26, rot: 2.2 },
-      { x: 22, y: 77, rot: 1.8 },
-      { x: 78, y: 77, rot: -1.8 },
+      { x: 17, y: 25, rot: -2.4 },
+      { x: 83, y: 25, rot: 2.2 },
+      { x: 20, y: 76, rot: 1.8 },
+      { x: 80, y: 76, rot: -1.8 },
     ]
   }
   return Array.from({ length: count }, (_, idx) => {
     const angle = (Math.PI * 2 * idx) / count - Math.PI * 0.75
     return {
-      x: Math.round((50 + Math.cos(angle) * 35) * 10) / 10,
-      y: Math.round((50 + Math.sin(angle) * 32) * 10) / 10,
+      x: Math.round((50 + Math.cos(angle) * 34) * 10) / 10,
+      y: Math.round((50 + Math.sin(angle) * 28) * 10) / 10,
       rot: idx % 2 === 0 ? -1.8 : 1.8,
     }
   })
@@ -241,7 +241,7 @@ const boardNodes = computed<BoardNode[]>(() => {
       isVictim: true,
       npc: null,
       x: 50,
-      y: suspects.length === 3 ? 40 : 50,
+      y: 50,
       rot: -0.6,
     })
   }
@@ -273,7 +273,7 @@ interface BoardEdgeLayout {
 }
 
 const SVG_W = 1000
-const SVG_H = 560
+const SVG_H = 600
 
 const boardEdges = computed<BoardEdgeLayout[]>(() => {
   const edges = game.view?.relationships.edges ?? []
@@ -931,7 +931,7 @@ function enterWorld3d() {
 .polaroid-stage {
   position: relative;
   width: 100%;
-  min-height: 480px;
+  min-height: 600px;
   border-radius: 10px;
   border: 1px solid var(--tm-border);
   background: color-mix(in srgb, var(--tm-ink) 32%, var(--tm-cork));
@@ -995,7 +995,7 @@ function enterWorld3d() {
   position: absolute;
   z-index: 3;
   box-sizing: border-box;
-  width: clamp(134px, 15.5vw, 174px);
+  width: clamp(130px, 14vw, 158px);
   padding: 8px 8px 10px;
   display: flex;
   flex-direction: column;
@@ -1017,7 +1017,7 @@ function enterWorld3d() {
 
 .polaroid-card.is-victim {
   z-index: 4;
-  width: clamp(148px, 17.5vw, 192px);
+  width: clamp(144px, 15.5vw, 174px);
   border-color: var(--tm-crimson-solid);
 }
 

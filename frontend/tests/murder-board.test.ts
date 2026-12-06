@@ -260,6 +260,9 @@ describe('Phase 2: MurderBoard tactile workspace & polaroid graph', () => {
 
   it('hides the 3D button and renders vintage silhouette SVG fallbacks for portraitless 2D cases', async () => {
     const view = richView('case_002')
+    // 3 suspects + 1 victim layout (matches case_002): none share x=50% with victim.
+    view.npcs = view.npcs.slice(0, 3)
+    view.relationships.nodes = view.relationships.nodes.slice(0, 4)
     view.timeline.items = []
     view.scenes[0].actions[0].completed = false
     const { wrapper } = await mountGame(view)
@@ -267,6 +270,15 @@ describe('Phase 2: MurderBoard tactile workspace & polaroid graph', () => {
     const board = wrapper.get('[data-testid="murder-board"]')
     expect(board.find('[data-testid="enter-world3d"]').exists()).toBe(false)
     expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(false)
+
+    // Victim centered at 50%/50%; all 3 suspects placed off the victim axis to prevent vertical overlap.
+    const victimStyle = board.get('[data-testid="board-node-VICTIM"]').attributes('style') ?? ''
+    expect(victimStyle).toContain('left: 50%')
+    expect(victimStyle).toContain('top: 50%')
+    for (const id of ['NPC01', 'NPC02', 'NPC03']) {
+      const style = board.get(`[data-testid="talk-${id}"]`).attributes('style') ?? ''
+      expect(style).not.toContain('left: 50%')
+    }
 
     // Suspect polaroids render vintage SVG silhouette with zero case_001 portrait images.
     const suspect = board.get('[data-testid="talk-NPC01"]')
