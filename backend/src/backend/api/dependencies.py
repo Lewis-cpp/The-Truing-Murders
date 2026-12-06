@@ -24,6 +24,12 @@ def visitor_id(request: Request, game: Annotated[GameService, Depends(service)])
     return game.authenticate(request.cookies.get(COOKIE_NAME))
 
 
+def optional_visitor_id(
+    request: Request, game: Annotated[GameService, Depends(service)]
+) -> UUID | None:
+    return game.resolve_visitor(request.cookies.get(COOKIE_NAME))
+
+
 def idempotency_key(key: Annotated[str | None, Header(alias="Idempotency-Key")] = None) -> UUID:
     if key is None:
         raise ApiProblem("IDEMPOTENCY_KEY_REQUIRED", "缺少 Idempotency-Key 请求头。")
@@ -55,5 +61,6 @@ def command_factory(
 
 
 VisitorId = Annotated[UUID, Depends(visitor_id)]
+OptionalVisitorId = Annotated[UUID | None, Depends(optional_visitor_id)]
 Service = Annotated[GameService, Depends(service)]
 Origin = Depends(require_origin)

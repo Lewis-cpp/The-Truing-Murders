@@ -12,7 +12,10 @@ from backend.application.conversation import Guard, compile_guard, validate_guar
 from backend.domain.models import Case
 from backend.domain.rules import RULE_EXECUTION_VERSION
 from backend.infrastructure.database.models import CaseTemplate
-from backend.infrastructure.database.repositories.case_repository import CaseRepository
+from backend.infrastructure.database.repositories.case_repository import (
+    CaseRepository,
+    case_metadata_json,
+)
 
 
 class CaseIntegrityError(RuntimeError):
@@ -61,6 +64,7 @@ def import_case(sessions: sessionmaker[Session], path: Path) -> ImportResult:
     raw_guard = _load_raw_guard(path.parent / "guard.json")
     validate_guard(case, raw_guard)
     digest = content_hash(case)
+    incoming_metadata = case_metadata_json(case)
     now = datetime.now(UTC)
     with sessions() as db, db.begin():
         repository = CaseRepository(db)
@@ -77,12 +81,19 @@ def import_case(sessions: sessionmaker[Session], path: Path) -> ImportResult:
                 raise ValueError(
                     f"{case.case_id} {case.version} 已发布且护栏不同；修订请使用新的版本号。"
                 )
+            if existing.metadata_json is None:
+                existing.metadata_json = incoming_metadata
+            elif existing.metadata_json != incoming_metadata:
+                raise ValueError(
+                    f"{case.case_id} {case.version} 已发布且元数据不同；修订请使用新的版本号。"
+                )
             return ImportResult(
                 str(existing.template_id), case.case_id, case.version, digest, False
             )
         template = repository.insert_draft(case, RULE_EXECUTION_VERSION, now, guard_json=raw_guard)
         # Publishing checks that the tables reproduce exactly the reviewed definition.
-        if content_hash(repository.load_case(template)) != digest:
+        reloaded = repository.load_case(template)
+        if content_hash(reloaded) != digest or case_metadata_json(reloaded) != incoming_metadata:
             raise ValueError("导入后的数据库定义与案件文件不一致。")
         template.status = "PUBLISHED"
         template.content_hash = digest

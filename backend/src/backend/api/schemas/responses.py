@@ -4,13 +4,14 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 Phase = Literal[
     "INVESTIGATION", "INTERROGATION", "DEEP_INVESTIGATION", "ACCUSATION", "REVIEW", "FINISHED"
 ]
 Credibility = Literal["UNVERIFIED", "VERIFIED", "DISPUTED", "REFUTED"]
 EvidenceKind = Literal["PHYSICAL", "DOCUMENT", "TESTIMONY", "DIGITAL"]
+Rating = Literal["S", "A", "B", "C"]
 
 
 class ApiError(BaseModel):
@@ -29,11 +30,35 @@ class VisitorView(BaseModel):
     current_session_id: UUID | None
 
 
+class VisitorCaseRecord(BaseModel):
+    session_id: UUID
+    case_id: str
+    title: str
+    verdict_category: Literal["CORRECT", "PARTIALLY_CORRECT", "INCORRECT"]
+    score: str
+    max_score: str
+    rating: Rating
+    finished_at: datetime | None
+
+
+class VisitorRecords(BaseModel):
+    solved_count: int
+    total_finished: int
+    best_score: str | None
+    best_max_score: str | None
+    best_rating: Rating | None
+    records: list[VisitorCaseRecord]
+
+
 class CaseSummary(BaseModel):
     case_id: str
     case_version: str
     title: str
     synopsis: str
+    difficulty: int | None = None
+    estimated_minutes: int | None = None
+    location: str | None = None
+    tags: list[str] = Field(default_factory=list)
 
 
 class CaseList(BaseModel):

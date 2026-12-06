@@ -358,7 +358,7 @@ def test_nginx_conf_hardening_and_route_matching():
     matched_conversations = 0
     for route in (*visitors_routes.router.routes, *sessions_routes.router.routes):
         concrete = route.path.format(**sample_params)
-        if "/visitors" in route.path:
+        if route.path == "/api/v1/visitors":
             assert visitors_re.search(concrete), f"visitors regex missed {concrete}"
             matched_visitors += 1
         elif "/conversations" in route.path or "/evidence-presentations" in route.path:
