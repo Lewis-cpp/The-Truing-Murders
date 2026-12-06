@@ -68,6 +68,7 @@ export const useStageStore = defineStore('stage', () => {
   const game = useGameStore()
   const chosenSceneId = ref<string | null>(null)
   const dossier = ref<DossierTab | null>(null)
+  const lobbyOpen = ref(false)
   const notesOpen = ref(false)
   const viewMode = ref<ViewMode>('board')
   const prologueSessionId = ref<string | null>(null)
@@ -96,7 +97,7 @@ export const useStageStore = defineStore('stage', () => {
 
   const mode = computed<StageMode>(() => {
     const view = game.view
-    if (!view) return 'lobby'
+    if (!view || lobbyOpen.value) return 'lobby'
     if (game.review) return 'review'
     if (view.session.phase === 'ACCUSATION') return 'accusation'
     if (view.session.active_npc_id) return 'interrogation'
@@ -134,6 +135,7 @@ export const useStageStore = defineStore('stage', () => {
 
   /** Anything that needs a free cursor and stops the walk, keyed by reason. */
   const overlays = computed(() => ({
+    lobby: lobbyOpen.value,
     prologue: prologueOpen.value,
     settings: settingsOpen.value,
     dossier: dossier.value !== null,
@@ -157,6 +159,7 @@ export const useStageStore = defineStore('stage', () => {
       peekEvidenceId.value = null
       floorplanOpen.value = false
       notesOpen.value = false
+      lobbyOpen.value = false
       viewMode.value = caseId === WORLD_CASE_ID ? 'world3d' : 'board'
     },
     { immediate: true, flush: 'sync' },
@@ -188,6 +191,21 @@ export const useStageStore = defineStore('stage', () => {
 
   function toggleNotes(open?: boolean) {
     notesOpen.value = typeof open === 'boolean' ? open : !notesOpen.value
+  }
+
+  function openLobby() {
+    lobbyOpen.value = true
+    dossier.value = null
+    notesOpen.value = false
+    floorplanOpen.value = false
+    settingsOpen.value = false
+    inspect.value = null
+    peekEvidenceId.value = null
+    pointerLocked.value = false
+  }
+
+  function closeLobby() {
+    lobbyOpen.value = false
   }
 
   function say(text: string) {
@@ -243,6 +261,7 @@ export const useStageStore = defineStore('stage', () => {
     mode,
     sceneId,
     dossier,
+    lobbyOpen,
     notesOpen,
     viewMode,
     prologueOpen,
@@ -268,6 +287,8 @@ export const useStageStore = defineStore('stage', () => {
     setViewMode,
     toggleViewMode,
     toggleNotes,
+    openLobby,
+    closeLobby,
     say,
     enterRegion,
     requestTeleport,

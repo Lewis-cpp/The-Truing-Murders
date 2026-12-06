@@ -29,7 +29,7 @@ const audio = useAudio()
 // Decoupled from lobby: 3D only belongs to an active session of WORLD_CASE_ID.
 const has3d = computed(() => Boolean(game.view && game.view.session.case_id === WORLD_CASE_ID))
 const caseKey = computed(() => game.view?.session.case_id ?? WORLD_CASE_ID)
-const showWorld3d = computed(() => has3d.value && stage.viewMode === 'world3d')
+const showWorld3d = computed(() => has3d.value && !stage.lobbyOpen && stage.viewMode === 'world3d')
 const showBoard = computed(
   () => stage.mode === 'scene' && (!has3d.value || stage.viewMode === 'board' || !stage.world3d),
 )
@@ -106,7 +106,7 @@ onUnmounted(() => {
     <!-- The live 3D floor is mounted only for 3D-capable active sessions in world3d viewMode. -->
     <StageBackdrop v-if="!stage.world3d" />
     <InstituteWorld3D v-if="showWorld3d" :key="caseKey" />
-    <ExploreHud v-if="game.view" />
+    <ExploreHud v-if="game.view && !stage.lobbyOpen" />
 
     <div class="alerts">
       <!-- In ACCUSATION the form renders the rejection itself, next to the fields it belongs to. -->
@@ -138,8 +138,8 @@ onUnmounted(() => {
     <DramaticFeedback />
 
     <ElSkeleton v-if="game.loading" :rows="6" animated />
-    <StartPanel v-else-if="!game.view && !game.error" />
-    <template v-else-if="game.view">
+    <StartPanel v-else-if="(!game.view || stage.lobbyOpen) && !game.error" />
+    <template v-else-if="game.view && !stage.lobbyOpen">
       <!-- Talk, accusation and review float over the paused floor like a darkened room. -->
       <div v-if="stage.mode !== 'scene'" class="cinema">
         <div class="cinema-inner">

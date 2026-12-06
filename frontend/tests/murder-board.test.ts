@@ -427,4 +427,28 @@ describe('Phase 2: Bottom 4-Action Dock & 3D/Board mode switching', () => {
 
     wrapper.unmount()
   })
+
+  it('opens the Dossier Lobby without losing active session progress and resumes cleanly', async () => {
+    const view = richView('case_001')
+    const { wrapper } = await mountGame(view)
+    const stage = useStageStore()
+
+    expect(wrapper.findComponent(MurderBoard).exists()).toBe(true)
+
+    await wrapper.get('[data-testid="open-lobby"]').trigger('click')
+    await flushPromises()
+    expect(stage.lobbyOpen).toBe(true)
+    expect(stage.mode).toBe('lobby')
+    expect(wrapper.findComponent(MurderBoard).exists()).toBe(false)
+    expect(wrapper.get('[data-testid="resume-current-case"]').text()).toContain('停电之夜')
+    expect(wrapper.get('[data-testid="resume-case"]').text()).toContain('继续侦查当前案件')
+
+    await wrapper.get('[data-testid="resume-case"]').trigger('click')
+    await flushPromises()
+    expect(stage.lobbyOpen).toBe(false)
+    expect(stage.mode).toBe('scene')
+    expect(wrapper.findComponent(MurderBoard).exists()).toBe(true)
+
+    wrapper.unmount()
+  })
 })

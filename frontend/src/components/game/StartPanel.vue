@@ -45,6 +45,12 @@ const failedCovers = ref<Record<string, boolean>>({})
 const failedPortraits = ref<Record<string, boolean>>({})
 
 const visitorRecords = computed(() => game.visitorRecords)
+const activeSession = computed(() => game.view?.session ?? null)
+const isSelectedActiveCase = computed(
+  () =>
+    Boolean(activeSession.value) &&
+    selectedEntry.value?.item.case_id === activeSession.value?.case_id,
+)
 
 function keyOf(item: CaseSummary): string {
   return `${item.case_id}:${item.case_version}`
@@ -95,7 +101,10 @@ watch(
   (list) => {
     if (!list.length) return
     if (!chosenKey.value || !list.some((entry) => keyOf(entry.item) === chosenKey.value)) {
-      chosenKey.value = keyOf(list[0].item)
+      const activeMatch = activeSession.value
+        ? list.find((entry) => entry.item.case_id === activeSession.value?.case_id)
+        : undefined
+      chosenKey.value = keyOf((activeMatch ?? list[0]).item)
     }
   },
   { immediate: true },
@@ -167,6 +176,7 @@ function modeDetailLabel(mode: CaseMode): string {
 }
 
 function stampFor(item: CaseSummary): { text: string; tone: 'solved' | 'active' | 'pending' } {
+  if (activeSession.value?.case_id === item.case_id) return { text: '侦查中', tone: 'active' }
   if (solvedCaseIds.value.has(item.case_id)) return { text: '已侦破', tone: 'solved' }
   if (selectedKey.value === keyOf(item)) return { text: '阅卷中', tone: 'active' }
   return { text: '待侦破', tone: 'pending' }
@@ -256,6 +266,16 @@ onMounted(() => {
       </nav>
 
       <div class="career-cluster">
+        <button
+          v-if="activeSession"
+          type="button"
+          class="resume-topbar-btn"
+          data-testid="resume-current-case"
+          @click="stage.closeLobby()"
+        >
+          继续：{{ activeSession.title }}
+        </button>
+
         <div class="career-pill" data-testid="career-summary">
           <svg
             class="career-icon"
@@ -941,6 +961,56 @@ onMounted(() => {
                     :loading="game.busy"
                   >
                     开始新的一局
+                  </ElButton>
+                </template>
+              </ElPopconfirm>
+              <div
+                v-else-if="activeSession && isSelectedActiveCase"
+                class="briefing-footer-actions"
+              >
+                <ElButton
+                  type="danger"
+                  class="briefing-cta"
+                  data-testid="resume-case"
+                  :data-case-id="selectedEntry.item.case_id"
+                  @click="stage.closeLobby()"
+                >
+                  继续侦查当前案件 &gt;&gt;
+                </ElButton>
+                <ElPopconfirm
+                  title="重开会清空本案当前进度并开启新存档。确定重开？"
+                  confirm-button-text="确认重开"
+                  cancel-button-text="取消"
+                  @confirm="game.restart(selectedEntry.item)"
+                >
+                  <template #reference>
+                    <ElButton
+                      class="briefing-restart-btn"
+                      data-testid="start-game"
+                      :data-case-id="selectedEntry.item.case_id"
+                      :loading="game.busy"
+                    >
+                      重开本案
+                    </ElButton>
+                  </template>
+                </ElPopconfirm>
+              </div>
+              <ElPopconfirm
+                v-else-if="activeSession"
+                :title="`切换至《${selectedEntry.item.title}》将开启新存档并替换当前《${activeSession.title}》进度。确定前往？`"
+                confirm-button-text="确认切换"
+                cancel-button-text="取消"
+                @confirm="game.restart(selectedEntry.item)"
+              >
+                <template #reference>
+                  <ElButton
+                    type="danger"
+                    class="briefing-cta"
+                    data-testid="start-game"
+                    :data-case-id="selectedEntry.item.case_id"
+                    :loading="game.busy"
+                  >
+                    切换并前往案发现场 &gt;&gt;
                   </ElButton>
                 </template>
               </ElPopconfirm>
@@ -1866,6 +1936,50 @@ onMounted(() => {
 .briefing-footer {
   padding-top: 6px;
   border-top: 1px solid var(--tm-parchment-edge);
+}
+
+.resume-topbar-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--tm-amber);
+  background: var(--tm-amber);
+  color: var(--tm-ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform var(--tm-motion-duration),
+    box-shadow var(--tm-motion-duration);
+}
+
+.resume-topbar-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--tm-shadow-polaroid);
+}
+
+.briefing-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.briefing-footer-actions .briefing-cta {
+  flex: 1;
+}
+
+.briefing-restart-btn {
+  --el-button-bg-color: var(--tm-parchment-edge);
+  --el-button-border-color: var(--tm-parchment-muted);
+  --el-button-text-color: var(--tm-ink);
+  --el-button-hover-bg-color: var(--tm-tape);
+  --el-button-hover-border-color: var(--tm-ink);
+  --el-button-hover-text-color: var(--tm-ink);
+  color: var(--tm-ink);
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 600;
+  border-radius: 5px;
 }
 
 .briefing-cta,

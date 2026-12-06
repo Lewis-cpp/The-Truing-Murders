@@ -199,6 +199,14 @@ onBeforeUnmount(() => {
           </dl>
         </details>
         <div v-if="game.view" class="settings-actions">
+          <ElButton
+            v-if="!stage.lobbyOpen"
+            data-testid="settings-open-lobby"
+            size="small"
+            @click="stage.openLobby()"
+          >
+            返回卷宗大厅
+          </ElButton>
           <ElButton data-testid="replay-prologue" size="small" @click="stage.replayPrologue()">
             重看开场序章
           </ElButton>

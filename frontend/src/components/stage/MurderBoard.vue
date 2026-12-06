@@ -377,6 +377,27 @@ function enterWorld3d() {
   >
     <header class="board-topbar">
       <div class="board-identity">
+        <button
+          type="button"
+          class="lobby-return-btn"
+          data-testid="open-lobby"
+          @click="stage.openLobby()"
+        >
+          <svg
+            class="btn-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+          <span>卷宗大厅</span>
+        </button>
         <h1 class="board-title">{{ session.title }}</h1>
         <span class="board-phase-tag">{{ phaseLabels[session.phase] ?? session.phase }}</span>
       </div>
@@ -699,6 +720,31 @@ function enterWorld3d() {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+.lobby-return-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  border: 1px solid var(--tm-border);
+  background: var(--tm-cork-elevated);
+  color: var(--tm-paper);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform var(--tm-motion-duration),
+    border-color var(--tm-motion-duration),
+    box-shadow var(--tm-motion-duration);
+}
+
+.lobby-return-btn:hover {
+  border-color: var(--tm-amber);
+  transform: translateY(-1px);
+  box-shadow: var(--tm-shadow-polaroid);
 }
 
 .board-title {
