@@ -302,8 +302,9 @@ def test_nginx_conf_hardening_and_route_matching():
     assert "client_max_body_size 64k;" in conf
     assert "limit_req_status 429;" in conf
     assert "limit_req_zone $binary_remote_addr zone=visitors_limit:" in conf
+    assert "limit_req_zone $write_key zone=sessions_write_limit:" in conf
     assert "limit_req_zone $binary_remote_addr zone=conversations_limit:" in conf
-    assert "limit_req_zone $conversation_write_key zone=conversations_write_limit:" in conf
+    assert "limit_req_zone $write_key zone=conversations_write_limit:" in conf
 
     # Extract regex locations and verify they match the exact FastAPI routes and nothing unrelated.
     regex_locations = re.findall(r"location\s+~\s+(\S+)\s*\{([^}]*)\}", conf, re.DOTALL)
@@ -360,14 +361,14 @@ def test_nginx_conf_hardening_and_route_matching():
         if "/visitors" in route.path:
             assert visitors_re.search(concrete), f"visitors regex missed {concrete}"
             matched_visitors += 1
-        elif "/conversations" in route.path:
+        elif "/conversations" in route.path or "/evidence-presentations" in route.path:
             assert conv_re.search(concrete), f"conversations regex missed {concrete}"
             matched_conversations += 1
         else:
             assert not visitors_re.search(concrete), f"visitors regex over-matched {concrete}"
             assert not conv_re.search(concrete), f"conversations regex over-matched {concrete}"
     assert matched_visitors == 1
-    assert matched_conversations == 4
+    assert matched_conversations == 5
 
     assert "limit_req zone=conversations_limit" in conv_block
     assert "limit_req zone=conversations_write_limit" in conv_block

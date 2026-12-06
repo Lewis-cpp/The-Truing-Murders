@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.application.catalog import CaseCatalog
-from backend.application.conversation import check_reply, load_guard
+from backend.application.conversation import Guard, check_reply
 from backend.application.memory import (
     PROMPT_VERSION,
     ContextBudget,
@@ -128,7 +128,9 @@ class GenerationRuntime:
 
     def mode_for(self, npc_id: str | None) -> str:
         """DISABLED keeps the v0.3 fixed mode; READY rounds go through the gateway."""
-        if self.gateway is None or npc_id not in self.config.enabled_npcs:
+        if self.gateway is None or npc_id is None:
+            return "DISABLED"
+        if "*" not in self.config.enabled_npcs and npc_id not in self.config.enabled_npcs:
             return "DISABLED"
         return "READY"
 
@@ -327,6 +329,7 @@ def _context_current(
 @dataclass(frozen=True)
 class _Plan:
     case: Case
+    guard: Guard
     state: GameState
     npc_id: str
     messages: tuple[dict, ...]
@@ -348,6 +351,8 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
     row = db.get_one(GameSession, conversation.session_id)
     template = db.get_one(CaseTemplate, row.template_id)
     case = catalog.load(db, template)
+    guard = catalog.guard(db, template)
+    assert guard is not None, "READY rounds require a template with guard_json"
     saved = SessionRepository(db).load(row, case)
     repository = ConversationRepository(db)
     npc_row = db.get_one(NpcState, (row.session_id, npc_id))
@@ -400,6 +405,7 @@ def _build_plan(db: Session, catalog: CaseCatalog, conversation: Conversation) -
     )
     return _Plan(
         case=case,
+        guard=guard,
         state=saved.state,
         npc_id=npc_id,
         messages=context.messages,
@@ -591,7 +597,7 @@ def _settle(
     """Steps 5+6: settle usage first under the session lock, then COMPLETED / FALLBACK / STALE."""
     # Guard validation is pure CPU/in-memory; compute it before taking the DB row lock.
     rejection = (
-        check_reply(plan.case, plan.state, plan.npc_id, result.text, load_guard())
+        check_reply(plan.case, plan.state, plan.npc_id, result.text, plan.guard)
         if result.text is not None
         else None
     )

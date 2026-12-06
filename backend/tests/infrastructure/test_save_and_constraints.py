@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from player import Player
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
+from support.states import write_case_bundle
 
 from backend.application.case import content_hash, default_case_path, load_case
 from backend.application.catalog import import_case
@@ -46,8 +47,7 @@ def test_database_definition_reproduces_the_reviewed_case(db):
 def test_published_version_is_never_overwritten(db, tmp_path):
     raw = json.loads(default_case_path().read_text())
     raw["title"] = "被篡改的标题"
-    path = tmp_path / "case.json"
-    path.write_text(json.dumps(raw, ensure_ascii=False))
+    path = write_case_bundle(tmp_path, raw)
     with pytest.raises(ValueError, match="已发布且内容不同"):
         import_case(db, path)
     assert import_case(db, default_case_path()).created is False
@@ -117,8 +117,7 @@ def test_composite_keys_and_uniqueness_hold_in_postgresql(client, db, tmp_path):
     player.present("E01")
     raw = json.loads(default_case_path().read_text())
     raw["version"] = "test-copy"
-    path = tmp_path / "case.json"
-    path.write_text(json.dumps(raw, ensure_ascii=False))
+    path = write_case_bundle(tmp_path, raw)
     other_template = uuid.UUID(import_case(db, path).template_id)
     session_id = uuid.UUID(player.session_id)
     now = datetime.now(UTC)

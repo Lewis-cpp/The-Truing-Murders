@@ -42,7 +42,13 @@ class CaseRepository:
             )
         )
 
-    def insert_draft(self, case: Case, rule_execution_version: str, now: datetime) -> CaseTemplate:
+    def insert_draft(
+        self,
+        case: Case,
+        rule_execution_version: str,
+        now: datetime,
+        guard_json: dict | None = None,
+    ) -> CaseTemplate:
         template_id = uuid.uuid4()
         template = CaseTemplate(
             template_id=template_id,
@@ -76,6 +82,7 @@ class CaseRepository:
             timeline_origin_label=case.timeline_origin_label,
             show_key_badges=case.show_key_badges,
             deep_unlock_json=case.deep_unlock.model_dump(mode="json"),
+            guard_json=guard_json,
             introduction=case.introduction,
             created_at=now,
         )

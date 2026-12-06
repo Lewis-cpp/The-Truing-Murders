@@ -6,10 +6,10 @@ candidate is discarded: never shown, never stored, never re-sent as context.
 """
 
 import re
+from collections.abc import Iterable
 from functools import cache
-from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from backend.application.memory import authorized_lines
 from backend.domain.models import Case, GameState, LieStage
@@ -40,15 +40,87 @@ class Guard(BaseModel):
     secrets: tuple[GuardSecret, ...] = ()
 
 
-def default_guard_path() -> Path:
-    return resource_path("cases/case_001/v1/guard.json")
+class _GuardBase(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    prompt_leak_phrases: tuple[str, ...] = ()
+    state_claim_phrases: tuple[str, ...] = ()
+    truth_templates: tuple[str, ...] = ()
 
 
-@cache  # versioned, read-only resource: parse and expand it once per path
-def load_guard(path: Path | None = None) -> Guard:
-    return _expanded(
-        Guard.model_validate_json((path or default_guard_path()).read_text(encoding="utf-8"))
+@cache
+def _load_guard_base() -> _GuardBase:
+    return _GuardBase.model_validate_json(
+        resource_path("guard_base.json").read_text(encoding="utf-8")
     )
+
+
+def _dedup(items: Iterable[str]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(items))
+
+
+_SLOT = re.compile(r"\{([^{}]*)\}")
+
+
+def _check_templates(templates: Iterable[str], slots: dict[str, tuple[str, ...]]) -> None:
+    for template in templates:
+        for match in _SLOT.finditer(template):
+            slot = match.group(1)
+            if not slot or not slots.get(slot):
+                raise ValueError(f"护栏模板槽位 {{{slot}}} 未定义或为空。")
+        rest = _SLOT.sub("", template)
+        if "{" in rest or "}" in rest:
+            raise ValueError(f"护栏模板括号不闭合：{template}")
+
+
+def _prepare_guard(case: Case, raw: object) -> Guard:
+    if not isinstance(raw, dict):
+        raise ValueError("护栏文件根节点必须是 JSON 对象。")
+    try:
+        guard = Guard.model_validate(raw)
+    except ValidationError as error:
+        raise ValueError(f"护栏文件结构校验失败：{error}") from error
+    if guard.case_id != case.case_id or guard.version != case.version:
+        raise ValueError(
+            f"护栏文件标识（{guard.case_id} {guard.version}）"
+            f"与案件（{case.case_id} {case.version}）不一致。"
+        )
+    lie_ids = {lie.id for lie in case.lies}
+    seen_lies: set[str] = set()
+    for secret in guard.secrets:
+        if secret.lie_id not in lie_ids:
+            raise ValueError(f"护栏引用了不存在的谎言层：{secret.lie_id}。")
+        if secret.lie_id in seen_lies:
+            raise ValueError(f"护栏含有重复的谎言层：{secret.lie_id}。")
+        seen_lies.add(secret.lie_id)
+    base = _load_guard_base()
+    slots = {key: _dedup(values) for key, values in guard.slots.items()}
+    slots["name"] = _dedup([c.name for c in case.characters] + list(guard.slots.get("name", ())))
+    slots["weapon"] = _dedup([w.label for w in case.weapons] + list(guard.slots.get("weapon", ())))
+    merged = guard.model_copy(
+        update={
+            "prompt_leak_phrases": _dedup(base.prompt_leak_phrases + guard.prompt_leak_phrases),
+            "state_claim_phrases": _dedup(base.state_claim_phrases + guard.state_claim_phrases),
+            "truth_templates": _dedup(base.truth_templates + guard.truth_templates),
+            "slots": slots,
+        }
+    )
+    _check_templates(merged.truth_templates, merged.slots)
+    for secret in merged.secrets:
+        _check_templates(
+            secret.owner_phrases + secret.other_phrases + secret.templates, merged.slots
+        )
+    return merged
+
+
+def validate_guard(case: Case, raw: object) -> None:
+    """Validate a raw guard.json object against its case definition and merged slots."""
+    _prepare_guard(case, raw)
+
+
+def compile_guard(case: Case, raw: object) -> Guard:
+    """Validate, merge platform base lists and auto slots, and expand templates."""
+    return _expanded(_prepare_guard(case, raw))
 
 
 def _fill(templates: tuple[str, ...], slots: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
@@ -144,10 +216,7 @@ def check_reply(case: Case, state: GameState, npc_id: str, text: str, guard: Gua
         return "TRUTH_LEAK"
     npc = state.npcs[npc_id]
     for secret in guard.secrets:
-        try:
-            lie = case.lie(secret.lie_id)
-        except KeyError:  # the guard file names a layer this case version does not have
-            continue
+        lie = case.lie(secret.lie_id)
         # Only the owner, once admitted, may say it; to everyone else every phrase is shut,
         # so asking each person to quote a phrase shows nobody who owns the secret.
         if lie.npc_id == npc_id and npc.lies.get(lie.id) == LieStage.ADMITTED:

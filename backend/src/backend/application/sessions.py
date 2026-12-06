@@ -713,7 +713,7 @@ class GameService:
             task = None
             if decision.conversation is not None:
                 conversation_view, data, task = self._open_round(
-                    db, repository, row, case, request, after, data, decision, now
+                    db, repository, row, template, case, request, after, data, decision, now
                 )
             result = self._action_result(command, request, before, after, data)
             result["conversation"] = conversation_view
@@ -729,6 +729,7 @@ class GameService:
         db: Session,
         repository: SessionRepository,
         row,
+        template: CaseTemplate,
         case: Case,
         request: ActionRequest,
         after: SavedGame,
@@ -736,9 +737,10 @@ class GameService:
         decision: Decision,
         now: datetime,
     ):
-        """Store the interaction round with its fixed reply. When the NPC may use the model
-        and the frozen budget allows it, the round starts PREPARING and a generation task is
-        returned for dispatch after commit; otherwise it is final with a fallback reason."""
+        """Store the interaction round with its fixed reply. When the NPC may use the model,
+        the case template carries a guard, and the frozen budget allows it, the round starts
+        PREPARING and a generation task is returned for dispatch after commit; otherwise it is
+        final with a fallback reason."""
         make_round = decision.conversation
         assert make_round is not None, "only decisions that open a round get here"
         rounds = ConversationRepository(db)
@@ -746,7 +748,11 @@ class GameService:
         fallback_reason = "GENERATION_DISABLED"
         pending_deadline = None
         dispatch_with: GenerationRuntime | None = None
-        if runtime is not None and runtime.mode_for(decision.generation_npc) == "READY":
+        if (
+            runtime is not None
+            and runtime.mode_for(decision.generation_npc) == "READY"
+            and template.guard_json is not None
+        ):
             budget = SessionBudget.of(row)
             if budget.admits(rounds.usage(row.session_id)) and gateway_budget_available(
                 runtime.gateway
@@ -967,7 +973,12 @@ class GameService:
                         "上一条回复还在生成中，等它完成或失效后再继续。",
                         {"conversation_id": str(pending.conversation_id)} if pending else None,
                     )
-                if runtime is None or runtime.gateway is None:
+                if (
+                    runtime is None
+                    or runtime.gateway is None
+                    or runtime.mode_for(conversation.character_id) != "READY"
+                    or template.guard_json is None
+                ):
                     raise ApiProblem("REPLY_RETRY_NOT_ALLOWED", "当前没有可用的生成通道。")
                 budget = SessionBudget.of(row)
                 if not budget.admits(rounds.usage(session_id)) or not gateway_budget_available(
