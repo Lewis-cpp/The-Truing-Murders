@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { detectiveMark } from '../../assets/stageManifest'
+import DetectiveMark from './DetectiveMark.vue'
 
 const emit = defineEmits<{ complete: [] }>()
 let timer: ReturnType<typeof setTimeout>
@@ -40,7 +40,7 @@ onBeforeUnmount(() => {
     <div class="shutter" aria-hidden="true" />
     <div class="boot-brand">
       <div class="boot-emblem">
-        <img :src="detectiveMark" width="228" height="228" alt="" fetchpriority="high" />
+        <DetectiveMark class="boot-mark" />
       </div>
       <h1>The Truing Murders</h1>
     </div>
@@ -68,12 +68,10 @@ onBeforeUnmount(() => {
   text-align: center;
   padding: 20px;
 }
-.boot-brand img {
-  display: block;
+.boot-emblem {
   width: min(42vw, 228px);
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
+}
+.boot-mark {
   animation: emblem 5.3s both;
 }
 .boot-screen.is-ending {
@@ -185,7 +183,7 @@ onBeforeUnmount(() => {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .boot-brand img,
+  .boot-mark,
   .boot-brand h1,
   .boot-screen.is-ending,
   .is-ending .boot-emblem,

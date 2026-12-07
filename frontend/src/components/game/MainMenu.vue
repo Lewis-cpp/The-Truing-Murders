@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ElButton, ElEmpty, ElPopconfirm } from 'element-plus'
-import { detectiveMark } from '../../assets/stageManifest'
+import DetectiveMark from './DetectiveMark.vue'
 import { useGameStore } from '../../stores/game'
 import { useStageStore } from '../../stores/stage'
 import type { CaseSummary } from '../../api/types'
@@ -24,7 +24,7 @@ function start(item: CaseSummary) {
 <template>
   <section class="stage-lobby" aria-labelledby="game-title" data-testid="case-menu">
     <header class="masthead">
-      <img :src="detectiveMark" width="70" height="70" alt="" />
+      <DetectiveMark class="masthead-mark" />
       <div class="menu-actions">
         <ElButton data-testid="open-dossier-lobby" @click="stage.openLobby()">卷宗大厅</ElButton>
         <ElButton data-testid="open-settings" @click="stage.settingsOpen = true">音画设置</ElButton>
@@ -109,10 +109,9 @@ function start(item: CaseSummary) {
   border-bottom: 1px solid #aa956444;
   padding-bottom: 12px;
 }
-.masthead img {
+.masthead-mark {
+  flex: none;
   width: 66px;
-  height: 66px;
-  object-fit: contain;
 }
 .menu-actions {
   display: flex;
