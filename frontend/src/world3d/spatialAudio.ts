@@ -5,7 +5,6 @@ import { useAudio } from '../composables/useAudio'
 import type { Surface } from './floorplan'
 
 export type Cue = 'step' | 'torch' | 'doorOpen' | 'locked' | 'unlock' | 'key'
-export type BootCue = 'bootScan' | 'bootReveal' | 'bootDissolve'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -28,12 +27,13 @@ function envelope(
   attack: number,
   decay: number,
   at = c.currentTime,
+  output: AudioNode = c.destination,
 ) {
   const gain = c.createGain()
   gain.gain.setValueAtTime(0.0001, at)
   gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), at + attack)
   gain.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay)
-  gain.connect(c.destination)
+  gain.connect(output)
   return gain
 }
 
@@ -122,29 +122,66 @@ export async function resumeBootAudio() {
   if (c && c.state !== 'running') await c.resume().catch(() => undefined)
 }
 
-export function playBootCue(cue: BootCue): boolean {
+export function startBootSoundtrack(elapsedMs: number, titleAtMs: number, endsAtMs: number) {
   const audio = useAudio()
   const c = ctx
-  // Keep the visual timeline moving if autoplay is blocked. Never queue cues on a
-  // suspended clock, otherwise they would all sound at once after the first gesture.
-  if (!c || c.state !== 'running' || audio.muted.value || audio.volume.value <= 0) return false
-  const v = audio.volume.value * 1.35
-  const t = c.currentTime
-  switch (cue) {
-    case 'bootScan':
-      burst(c, envelope(c, 0.14 * v, 0.009, 0.11), 'bandpass', 2400, 0.15)
-      tone(c, envelope(c, 0.09 * v, 0.01, 0.19), 'triangle', 190, 96, 0.2)
-      break
-    case 'bootReveal':
-      tone(c, envelope(c, 0.17 * v, 0.025, 0.48), 'sine', 117, 78, 0.51)
-      tone(c, envelope(c, 0.08 * v, 0.04, 0.46), 'triangle', 175, 117, 0.5)
-      break
-    case 'bootDissolve':
-      tone(c, envelope(c, 0.13 * v, 0.1, 0.49), 'sine', 131, 46, 0.59)
-      burst(c, envelope(c, 0.09 * v, 0.07, 0.22, t + 0.32), 'bandpass', 860, 0.18, t + 0.32)
-      break
+  // Align to the visuals after the browser allows audio, even if it takes a click.
+  if (!c || c.state !== 'running' || audio.muted.value || audio.volume.value <= 0) return null
+  const ignitionMs = 65
+  const emberMs = 150
+  if (elapsedMs >= endsAtMs) return null
+
+  const now = c.currentTime
+  const at = (timeMs: number) => now + Math.max(0, timeMs - elapsedMs) / 1000
+  const end = at(endsAtMs)
+  const mix = c.createGain()
+  mix.gain.value = audio.volume.value * 1.35
+  mix.connect(c.destination)
+
+  if (elapsedMs < ignitionMs + 110) {
+    const spark = at(ignitionMs)
+    const catchTime = spark + 0.044
+    burst(c, envelope(c, 0.29, 0.002, 0.04, spark, mix), 'bandpass', 3900, 0.055, spark)
+    burst(c, envelope(c, 0.21, 0.009, 0.12, catchTime, mix), 'highpass', 1650, 0.16, catchTime)
   }
-  return true
+
+  if (elapsedMs < titleAtMs + 130) {
+    const scan = at(titleAtMs)
+    tone(c, envelope(c, 0.14, 0.018, 0.29, scan, mix), 'sine', 510, 1540, 0.31, scan)
+    burst(c, envelope(c, 0.1, 0.014, 0.15, scan, mix), 'bandpass', 2800, 0.18, scan)
+  }
+
+  const embers = c.createBufferSource()
+  embers.buffer = noise
+  embers.loop = true
+  const filter = c.createBiquadFilter()
+  filter.type = 'bandpass'
+  filter.frequency.value = 3400
+  filter.Q.value = 0.65
+  const crackle = c.createGain()
+  embers.connect(filter).connect(crackle).connect(mix)
+  const start = at(emberMs)
+  const sustain = Math.min(start + 0.13, start + (end - start) * 0.35)
+  const fade = Math.max(sustain, end - 0.14)
+  const bed = 0.034
+  crackle.gain.setValueAtTime(0.0001, start)
+  crackle.gain.linearRampToValueAtTime(bed, sustain)
+  for (let pop = sustain + 0.11; pop + 0.055 < fade; pop += 0.12 + Math.random() * 0.34) {
+    crackle.gain.setValueAtTime(bed, pop)
+    crackle.gain.linearRampToValueAtTime(0.067 + Math.random() * 0.04, pop + 0.006)
+    crackle.gain.exponentialRampToValueAtTime(bed, pop + 0.048)
+  }
+  crackle.gain.setValueAtTime(bed, fade)
+  crackle.gain.linearRampToValueAtTime(0.0001, end)
+  embers.start(start)
+  embers.stop(end)
+  const disconnect = () => mix.disconnect()
+  embers.onended = disconnect
+  return () => {
+    embers.onended = null
+    embers.stop()
+    disconnect()
+  }
 }
 
 /** Steps fire by distance walked, not time, so a slow walk is a slow rhythm. */

@@ -1,36 +1,29 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
-import { playBootCue, resumeBootAudio, type BootCue } from '../../world3d/spatialAudio'
+import { resumeBootAudio, startBootSoundtrack } from '../../world3d/spatialAudio'
 import DetectiveMark from './DetectiveMark.vue'
 
 const emit = defineEmits<{ complete: [] }>()
 const leadInMs = 4200
+const titleAtMs = 1806
 const dissolveMs = 760
+const endsAtMs = leadInMs + dissolveMs
 const timing = {
   '--boot-lead-in': `${leadInMs}ms`,
+  '--boot-title-delay': `${titleAtMs}ms`,
   '--boot-dissolve': `${dissolveMs}ms`,
 }
 let timer: ReturnType<typeof setTimeout>
-const cues: readonly { at: number; cue: BootCue }[] = [
-  { at: 630, cue: 'bootScan' },
-  { at: 2520, cue: 'bootReveal' },
-  { at: leadInMs, cue: 'bootDissolve' },
-]
-const played = new Set<BootCue>()
-const soundTimers: ReturnType<typeof setTimeout>[] = []
+let stopAudio: (() => void) | null = null
 let startedAt = 0
 let finished = false
 
-function playIntroCue(cue: BootCue) {
-  if (!finished && !played.has(cue) && playBootCue(cue)) played.add(cue)
-}
-
 async function tryAudio() {
-  if (finished) return
+  if (finished || stopAudio) return
   await resumeBootAudio()
-  const elapsed = performance.now() - startedAt
-  const current = cues.filter(({ at }) => at <= elapsed).at(-1)
-  if (current) playIntroCue(current.cue)
+  if (!finished && !stopAudio) {
+    stopAudio = startBootSoundtrack(performance.now() - startedAt, titleAtMs, endsAtMs)
+  }
 }
 
 function finish() {
@@ -47,8 +40,7 @@ function onKeydown(event: KeyboardEvent) {
 
 onMounted(() => {
   startedAt = performance.now()
-  timer = setTimeout(finish, leadInMs + dissolveMs + 200)
-  for (const { at, cue } of cues) soundTimers.push(setTimeout(() => playIntroCue(cue), at))
+  timer = setTimeout(finish, endsAtMs + 200)
   window.addEventListener('click', tryAudio)
   window.addEventListener('keydown', onKeydown)
   void tryAudio()
@@ -57,7 +49,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   finished = true
   clearTimeout(timer)
-  soundTimers.forEach((soundTimer) => clearTimeout(soundTimer))
+  stopAudio?.()
   window.removeEventListener('click', tryAudio)
   window.removeEventListener('keydown', onKeydown)
 })
@@ -146,7 +138,8 @@ onBeforeUnmount(() => {
     serif;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  animation: wordmark var(--boot-lead-in) both;
+  animation: wordmark calc(var(--boot-lead-in) - var(--boot-title-delay)) ease
+    var(--boot-title-delay) both;
 }
 .shutter {
   position: absolute;
@@ -190,13 +183,12 @@ onBeforeUnmount(() => {
   }
 }
 @keyframes wordmark {
-  0%,
-  43% {
+  0% {
     opacity: 0;
     transform: translateY(8px);
   }
-  74%,
-  95% {
+  54.4%,
+  91.2% {
     opacity: 1;
     transform: translateY(0);
   }
