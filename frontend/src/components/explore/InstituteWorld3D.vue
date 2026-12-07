@@ -18,7 +18,7 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const fallbackCard = ref<HTMLElement | null>(null)
 const capture = createPointerCapture()
 const canvasKey = ref(0)
-const supported = ref(webglProbe())
+const supported = ref(false)
 const contextLost = ref(false)
 const fallbackExpanded = ref(false)
 const retrying = ref(false)
@@ -326,7 +326,16 @@ async function retry3d() {
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
-  void initEngine(false)
+  // The prologue covers the world. Leave WebGL startup until the player dismisses it.
+  if (stage.prologueOpen) {
+    watch(
+      () => stage.prologueOpen,
+      () => void initEngine(),
+      { once: true, flush: 'post' },
+    )
+  } else {
+    void initEngine()
+  }
 })
 
 function applyOverlays() {

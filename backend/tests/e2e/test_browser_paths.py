@@ -17,7 +17,11 @@ CORRECT_LINKS = [
 def open_survey(page):
     """With WebGL the survey list lives in the [M] floorplan; without it, it is always shown."""
     toggle = page.get_by_test_id("open-floorplan")
-    if toggle.count() and toggle.get_attribute("aria-expanded") != "true":
+    fallback = page.get_by_test_id("webgl-use-2d")
+    toggle.or_(fallback).wait_for()
+    if fallback.is_visible():
+        fallback.click()
+    elif toggle.get_attribute("aria-expanded") != "true":
         toggle.click()
     page.get_by_test_id("action-A01").wait_for()
 

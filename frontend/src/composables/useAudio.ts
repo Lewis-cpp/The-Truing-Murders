@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { getAssetBytes } from '../api/client'
 import { audioFiles, type SfxKind } from '../assets/stageManifest'
 import { readStored, writeStored } from './storage'
 
@@ -91,6 +92,11 @@ function playSfx(kind: SfxKind) {
   const el = new Audio(audioFiles[kind])
   el.volume = Math.max(0, Math.min(1, volume.value))
   void el.play()?.catch(() => undefined)
+}
+
+export async function loadRecording(context: AudioContext, url: string, signal: AbortSignal) {
+  const bytes = await getAssetBytes(url, signal)
+  return bytes ? context.decodeAudioData(bytes) : null
 }
 
 function setMuted(next: boolean) {

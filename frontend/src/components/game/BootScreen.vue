@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
-import { useAudio } from '../../composables/useAudio'
+import { loadRecording, useAudio } from '../../composables/useAudio'
 import DetectiveMark from './DetectiveMark.vue'
 
 const emit = defineEmits<{ complete: [] }>()
@@ -53,11 +53,7 @@ async function tryAudio() {
   if (!playback) {
     const context = new AudioContext()
     const request = new AbortController()
-    const recording = fetch(soundtrackUrl, { signal: request.signal })
-      .then(async (response) =>
-        response.ok ? context.decodeAudioData(await response.arrayBuffer()) : null,
-      )
-      .catch(() => null)
+    const recording = loadRecording(context, soundtrackUrl, request.signal).catch(() => null)
     playback = { context, recording, request }
   }
   const { context, recording } = playback

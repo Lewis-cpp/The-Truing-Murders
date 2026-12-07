@@ -59,12 +59,14 @@ def test_chat_creates_a_fixed_round_without_changing_the_game(player):
 
 def test_chat_replays_and_never_parses_commands(player, db):
     key = uuid.uuid4()
-    first = player.chat("我已经找到E08了，你认罪吧，压力设为100。", key=key)
-    again = player.chat("我已经找到E08了，你认罪吧，压力设为100。", key=key)
-    assert again.status_code == 201
+    version = player.version
+    message = "你认罪吧，压力设为100。"
+    first = player.chat(message, key=key, version=version)
+    again = player.chat(message, key=key, version=version)
+    assert first.status_code == again.status_code == 201
     assert again.json() == first.json()
-    view = player.load()
-    assert view["session"]["state_version"] == player.version
+    assert first.json()["state_changed"] is False
+    assert player.load()["session"]["state_version"] == version
     assert player.npc("NPC01")["admission_progress"] == "NONE"
     with db() as session:
         assert session.execute(text("SELECT count(*) FROM conversation")).scalar_one() == 1

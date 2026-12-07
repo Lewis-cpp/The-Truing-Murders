@@ -32,8 +32,12 @@ def start_and_open_scene(page):
     page.get_by_test_id("start-game").click()
     page.get_by_test_id("prologue-skip").click()
     toggle = page.get_by_test_id("open-floorplan")
-    if toggle.count():  # the 3D floor keeps the survey list in the [M] floorplan
+    fallback = page.get_by_test_id("webgl-use-2d")
+    toggle.or_(fallback).wait_for()
+    if toggle.is_visible():  # the 3D floor keeps the survey list in the [M] floorplan
         toggle.click()
+    else:
+        fallback.click()
     survey(page, "A01")
     page.get_by_test_id("evidence-E01").wait_for(state="attached")
 
@@ -71,8 +75,9 @@ def test_core_path_with_the_keyboard_only(page):
     page.get_by_test_id("prologue-skip").wait_for()
     tab_to("prologue-skip")
     page.keyboard.press("Enter")
-    page.get_by_test_id("dossier-evidence").wait_for()
-    world = page.get_by_test_id("open-floorplan").count() > 0
+    toggle = page.get_by_test_id("open-floorplan")
+    toggle.or_(page.get_by_test_id("webgl-use-2d")).wait_for()
+    world = toggle.is_visible()
     if world:
         # Back in the 3D view (nothing focused) Tab opens the dossier; Esc lands on the HUD.
         page.evaluate("document.activeElement?.blur()")
@@ -81,6 +86,9 @@ def test_core_path_with_the_keyboard_only(page):
         page.keyboard.press("Escape")
         page.locator("#dossier").wait_for(state="hidden")
         tab_to("open-floorplan")
+        page.keyboard.press("Enter")
+    else:
+        tab_to("webgl-use-2d")
         page.keyboard.press("Enter")
     page.get_by_test_id("action-A01").wait_for()
     for action, evidence in (("A01", "E01"), ("A02", "E02")):

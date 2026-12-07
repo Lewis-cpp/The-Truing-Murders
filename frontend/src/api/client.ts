@@ -57,6 +57,11 @@ export async function get<T>(path: string): Promise<T> {
   return parse<T>(response)
 }
 
+export async function getAssetBytes(url: string, signal: AbortSignal): Promise<ArrayBuffer | null> {
+  const response = await fetch(url, { signal })
+  return response.ok ? response.arrayBuffer() : null
+}
+
 export async function ensureVisitor(): Promise<{ current_session_id: string | null }> {
   const response = await fetch('/api/v1/visitors', {
     method: 'POST',
