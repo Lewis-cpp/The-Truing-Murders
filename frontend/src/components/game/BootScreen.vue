@@ -8,8 +8,9 @@ const leadInMs = 4200
 const titleAtMs = 1806
 // This is the 54.4% keyframe where the title reaches full opacity.
 const titleFullMs = titleAtMs + Math.round((leadInMs - titleAtMs) * 0.544)
-const matchLengthSeconds = 0.52
-const openingWindowSeconds = 0.9
+const strikeLengthSeconds = 0.52
+const ignitionLengthSeconds = 1.42
+const openingWindowSeconds = titleAtMs / 1000 - strikeLengthSeconds
 const dissolveMs = 760
 const endsAtMs = leadInMs + dissolveMs
 const timing = {
@@ -69,17 +70,27 @@ async function tryAudio() {
   output.gain.value = audio.volume.value
   output.connect(context.destination)
   volume = output
-  const play = (when: number, from: number, duration = buffer.duration - from) => {
+  const play = (when: number, from: number, duration = buffer.duration - from, fade = 0) => {
     const source = context.createBufferSource()
     source.buffer = buffer
-    source.connect(output)
+    if (fade > 0) {
+      const envelope = context.createGain()
+      envelope.gain.setValueAtTime(1, when + duration - fade)
+      envelope.gain.linearRampToValueAtTime(0, when + duration)
+      source.connect(envelope).connect(output)
+    } else {
+      source.connect(output)
+    }
     source.start(when, from, duration)
   }
   if (offset < openingWindowSeconds) {
-    // Keep the entire match strike even on a cold load, then align the page turn to the title.
     const titleAt = titleAtMs / 1000
-    play(0, 0, matchLengthSeconds)
-    play(context.currentTime + titleAt - offset, titleAt)
+    const timeUntilTitle = titleAt - offset
+    const duration = Math.min(ignitionLengthSeconds, timeUntilTitle)
+    const when = context.currentTime
+    // Keep the full strike, and fade its burning tail if a slow start leaves less time.
+    play(when, 0, duration, duration < ignitionLengthSeconds ? 0.09 : 0)
+    play(when + timeUntilTitle, titleAt)
   } else {
     play(0, offset)
   }
