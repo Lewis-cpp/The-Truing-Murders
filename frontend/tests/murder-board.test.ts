@@ -256,9 +256,12 @@ describe('Phase 2: MurderBoard tactile workspace & polaroid graph', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="prologue-overlay"]').exists()).toBe(true)
 
-    // Scene survey strip is integrated inside MurderBoard without duplicating scene-list.
+    // The room window owns the survey; the board no longer duplicates scene-list.
+    expect(wrapper.findAll('[data-testid="scene-list"]')).toHaveLength(0)
+    await board.get('[data-testid="room-S01"]').trigger('click')
+    await flushPromises()
     expect(wrapper.findAll('[data-testid="scene-list"]')).toHaveLength(1)
-    expect(board.find('[data-testid="action-A01"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="action-A01"]').exists()).toBe(true)
 
     // Every button on the board & dock has an accessible name.
     for (const btn of wrapper.findAll('button')) {
@@ -301,70 +304,135 @@ describe('Phase 2: MurderBoard tactile workspace & polaroid graph', () => {
     wrapper.unmount()
   })
 
-  it('yields talk-{npcId} testid to SuspectRoster when dossier suspects tab is open to avoid collisions', async () => {
+  it('keeps one talk control per suspect on the 2D board, separate from the 3D drawer', async () => {
     const view = richView('case_001')
     const { wrapper } = await mountGame(view)
     const stage = useStageStore()
 
-    // Exactly one talk-NPC01 exists in the DOM both when dossier is closed and when suspects tab is open (Playwright strict-mode safe).
     expect(wrapper.findAll('[data-testid="talk-NPC01"]')).toHaveLength(1)
-    stage.dossier = 'suspects'
+
+    // The 3D dock drawer is a separate surface: the board unmounts instead of duplicating controls.
+    stage.world3d = true
+    await flushPromises()
+    expect(wrapper.findComponent(MurderBoard).exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="talk-NPC01"]')).toHaveLength(0)
+    wrapper.unmount()
+  })
+})
+
+describe('Phase 3: 2D board workspace sections & floorplan', () => {
+  it('replaces the dock with investigation-first board sections', async () => {
+    const view = richView('case_001')
+    const { wrapper } = await mountGame(view)
+    const stage = useStageStore()
+
+    // No bottom dock on the 2D board; every tool is a section in the scroll flow.
+    expect(wrapper.find('[data-testid="action-dock"]').exists()).toBe(false)
+    for (const id of [
+      'board-scenes',
+      'board-evidence',
+      'polaroid-board',
+      'board-timeline',
+      'board-accusation',
+    ]) {
+      expect(wrapper.find(`[data-testid="${id}"]`).exists(), id).toBe(true)
+    }
+    expect(wrapper.find('[data-testid="board-notes"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="board-relations-timeline"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="evidence-clue-sidebar"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="testimony-log"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="evidence-list"]').exists()).toBe(true)
+    expect(wrapper.get('.clue-workbench').classes()).toContain('is-board')
+    // Character filters keep their portraits in the compact avatar chips.
+    expect(wrapper.get('[data-testid="clue-filter-NPC01"]').find('img').exists()).toBe(true)
+    // The confirmed-relationship chart is gone; the timeline lives under the polaroid board.
+    expect(wrapper.find('[data-testid="relationship-graph"]').exists()).toBe(false)
+    const t01 = wrapper.get('[data-testid="timeline-T01"]')
+    expect(t01.text()).toContain('21:14')
+    expect(t01.get('.trace-stamp').text()).toBe('已核验')
+    expect(t01.attributes('data-participants')).toContain('NPC01')
+    expect(t01.find('.trace-person img').exists()).toBe(true)
+    expect(t01.find('.trace-conflict').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="timeline-T02"] .trace-stamp').text()).toBe('证词')
+
+    // The dock returns only on the 3D floor.
+    stage.world3d = true
+    await flushPromises()
+    expect(wrapper.find('[data-testid="action-dock"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="board-evidence"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows the 2D floorplan and switches scenes from open rooms while locking unopened ones', async () => {
+    const view = richView('case_001')
+    view.scenes.push({
+      scene_id: 'S02',
+      name: '资料室',
+      description: '借阅柜台上摊着借阅簿。',
+      visited: false,
+      actions: [
+        {
+          action_id: 'A05',
+          label: '翻阅借阅簿',
+          completed: false,
+          enabled: true,
+          disabled_reason: null,
+        },
+      ],
+    })
+    const { wrapper } = await mountGame(view)
+    const stage = useStageStore()
+
+    expect(wrapper.find('#floorplan .blueprint').exists()).toBe(true)
+    // No player avatar/heading in 2D.
+    expect(wrapper.find('#floorplan .you').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="room-S01"]').attributes('data-here')).toBeDefined()
+
+    await wrapper.get('[data-testid="room-S02"]').trigger('click')
+    await flushPromises()
+    expect(stage.sceneId).toBe('S02')
+    expect(wrapper.find('[data-testid="room-backdrop"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="room-S02"]').attributes('data-here')).toBeDefined()
+    expect(wrapper.find('[data-testid="action-A05"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="close-room"]').trigger('click')
     await flushPromises()
 
-    // Only SuspectRoster holds talk-NPC01 while the suspects tab is active.
-    expect(wrapper.findAll('[data-testid="talk-NPC01"]')).toHaveLength(1)
-    expect(wrapper.find('[data-testid="board-talk-NPC01"]').exists()).toBe(true)
+    const locked = wrapper.get('[data-testid="room-S03"]')
+    expect(locked.attributes('data-locked')).toBeDefined()
+    await locked.trigger('click')
+    await flushPromises()
+    expect(stage.sceneId).toBe('S02')
+    expect(wrapper.find('[data-testid="room-backdrop"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('falls back to a location list for cases without a 3D floorplan', async () => {
+    const view = richView('case_002')
+    const { wrapper } = await mountGame(view)
+    expect(wrapper.find('[data-testid="board-scenes"]').exists()).toBe(true)
+    expect(wrapper.find('#floorplan .blueprint').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="location-list"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="location-S01"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('opens the full accusation form from the board CTA', async () => {
+    const view = richView('case_001')
+    let accused = 0
+    const { wrapper } = await mountGame(view, {
+      [`PUT /api/v1/sessions/${view.session.session_id}/accusation-preparation`]: () => {
+        accused += 1
+        return json(200, { result_state_version: 6, data: {} })
+      },
+    })
+    await wrapper.get('[data-testid="board-accusation-submit"]').trigger('click')
+    await flushPromises()
+    expect(accused).toBe(1)
     wrapper.unmount()
   })
 })
 
 describe('Phase 2: DetectiveNotes persistence, evidence chips & keyboard accessibility', () => {
-  it('opens from bottom dock, persists per-session notes in localStorage, inserts evidence citations, and closes on Esc', async () => {
-    const view = richView('case_001')
-    const key = `tm_notes_${view.session.session_id}`
-    localStorage.setItem(key, '初始笔记')
-    const { wrapper } = await mountGame(view)
-    const stage = useStageStore()
-
-    expect(wrapper.find('[data-testid="detective-notes"]').exists()).toBe(false)
-
-    const dockNotes = wrapper.get('[data-testid="dock-notes"]')
-    ;(dockNotes.element as HTMLElement).focus()
-    await dockNotes.trigger('click')
-    await flushPromises()
-
-    const panel = wrapper.get('[data-testid="detective-notes"]')
-    expect(panel.find('label[for="detective-notes-textarea"]').text()).toContain('侦探手记')
-    const textarea = panel.get('[data-testid="notes-textarea"]')
-    expect((textarea.element as HTMLTextAreaElement).value).toBe('初始笔记')
-
-    // Click an evidence chip to insert `[E01 备用门禁记录]` at caret and auto-persist.
-    await panel.get('[data-testid="insert-evidence-E01"]').trigger('click')
-    await flushPromises()
-    expect((textarea.element as HTMLTextAreaElement).value).toBe('初始笔记 [E01 备用门禁记录]')
-    expect(localStorage.getItem(key)).toBe('初始笔记 [E01 备用门禁记录]')
-
-    // Edit text and insert at cursor midpoint.
-    await textarea.setValue('开头结尾')
-    const raw = textarea.element as HTMLTextAreaElement
-    raw.focus()
-    raw.setSelectionRange(2, 2)
-    await textarea.trigger('keyup')
-    await panel.get('[data-testid="insert-evidence-E02"]').trigger('click')
-    await flushPromises()
-    expect(raw.value).toBe('开头 [E02 配电室日志]结尾')
-    expect(localStorage.getItem(key)).toBe('开头 [E02 配电室日志]结尾')
-
-    // Escape closes notes and restores focus.
-    await panel.trigger('keydown', { key: 'Escape' })
-    await flushPromises()
-    expect(stage.notesOpen).toBe(false)
-    expect(wrapper.find('[data-testid="detective-notes"]').exists()).toBe(false)
-    expect(document.activeElement).toBe(dockNotes.element)
-
-    wrapper.unmount()
-  })
-
   it('shows empty evidence hint gracefully when no evidence is discovered yet', async () => {
     const game = useGameStore()
     const stage = useStageStore()
@@ -381,8 +449,8 @@ describe('Phase 2: DetectiveNotes persistence, evidence chips & keyboard accessi
   })
 })
 
-describe('Phase 2: Bottom 4-Action Dock & 3D/Board mode switching', () => {
-  it('wires all four dock actions and switches cleanly between 3D ExploreHud and MurderBoard', async () => {
+describe('Phase 2: Dock on the 3D floor & 3D/Board mode switching', () => {
+  it('keeps the four dock tools on the 3D floor and the same tools as 2D board sections', async () => {
     const view = richView('case_001')
     let accused = 0
     const { wrapper } = await mountGame(view, {
@@ -393,44 +461,51 @@ describe('Phase 2: Bottom 4-Action Dock & 3D/Board mode switching', () => {
     })
     const stage = useStageStore()
 
-    // Ensure zero duplicate open-accusation testids.
-    expect(wrapper.findAll('[data-testid="open-accusation"]')).toHaveLength(1)
+    // 2D board: no dock, tools live as sections.
+    expect(wrapper.find('[data-testid="action-dock"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="board-evidence"]').exists()).toBe(true)
 
-    // Dock buttons: evidence, timeline, notes, accusation.
-    await wrapper.get('[data-testid="dock-evidence"]').trigger('click')
-    expect(stage.dossier).toBe('evidence')
-
-    await wrapper.get('[data-testid="dock-timeline"]').trigger('click')
-    expect(stage.dossier).toBe('board')
-    expect(wrapper.get('[data-testid="dock-timeline"]').text()).toContain('1处矛盾')
-
-    await wrapper.get('[data-testid="dock-notes"]').trigger('click')
-    expect(stage.notesOpen).toBe(true)
-
-    // Simulate active 3D mode -> ExploreHud exposes `返回案情板` button that switches back to board.
-    stage.dossier = null
-    stage.notesOpen = false
+    // 3D floor: the dock returns; board sections are not mounted.
     stage.setViewMode('world3d')
     stage.world3d = true
     await flushPromises()
     expect(wrapper.findComponent(MurderBoard).exists()).toBe(false)
-    const backBtn = wrapper.get('[data-testid="switch-to-board"]')
-    expect(backBtn.text()).toContain('返回案情板')
+    expect(wrapper.find('[data-testid="action-dock"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="board-evidence"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="open-accusation"]')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid="dock-accusation"]')).toHaveLength(1)
 
-    await backBtn.trigger('click')
+    // Dock buttons: evidence, timeline, notes.
+    await wrapper.get('[data-testid="dock-evidence"]').trigger('click')
+    expect(stage.dossier).toBe('evidence')
+    await wrapper.get('[data-testid="dock-timeline"]').trigger('click')
+    expect(stage.dossier).toBe('board')
+    expect(wrapper.get('[data-testid="dock-timeline"]').text()).toContain('1处矛盾')
+    await wrapper.get('[data-testid="dock-notes"]').trigger('click')
+    expect(stage.notesOpen).toBe(true)
+
+    // Return to the board with the HUD's `返回案情板`; the dock disappears with the 3D world.
+    stage.dossier = null
+    stage.notesOpen = false
+    await wrapper.get('[data-testid="switch-to-board"]').trigger('click')
     await flushPromises()
     expect(stage.viewMode).toBe('board')
     expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(false)
     expect(wrapper.findComponent(MurderBoard).exists()).toBe(true)
+    expect(wrapper.find('[data-testid="action-dock"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="board-accusation"]').exists()).toBe(true)
 
-    // Clicking `进入 3D 现场勘查` switches back to world3d and remounts InstituteWorld3D.
+    // Entering 3D remounts the engine and the dock.
     await wrapper.get('[data-testid="enter-world3d"]').trigger('click')
     await flushPromises()
     expect(stage.viewMode).toBe('world3d')
     expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(true)
 
-    // Final accusation button on dock triggers accusation flow.
-    await wrapper.get('[data-testid="dock-accusation"]').trigger('click')
+    // The board CTA owns accusation while the dock is absent.
+    stage.world3d = false
+    stage.setViewMode('board')
+    await flushPromises()
+    await wrapper.get('[data-testid="board-accusation-submit"]').trigger('click')
     await flushPromises()
     expect(accused).toBe(1)
 

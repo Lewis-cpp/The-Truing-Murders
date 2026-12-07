@@ -19,6 +19,8 @@ const props = withDefaults(
     busy?: boolean
     canPresent?: boolean
     presentedIds?: readonly string[]
+    /** Three-column board layout: clue sidebar, evidence detail, testimony sidebar. */
+    board?: boolean
   }>(),
   {
     presentable: false,
@@ -26,6 +28,7 @@ const props = withDefaults(
     busy: false,
     canPresent: true,
     presentedIds: () => [],
+    board: false,
   },
 )
 
@@ -188,7 +191,11 @@ function markAvatarFailed(charId: string) {
 </script>
 
 <template>
-  <div class="clue-workbench" :class="{ 'is-presentable': presentable }" @keydown="onKeyNav">
+  <div
+    class="clue-workbench"
+    :class="{ 'is-presentable': presentable, 'is-board': props.board }"
+    @keydown="onKeyNav"
+  >
     <!-- Top tier: Warm parchment showcase card with < / > navigation -->
     <section class="showcase-tier" aria-label="当前证物卷宗">
       <div v-if="selected" class="showcase-stage">
@@ -461,7 +468,7 @@ function markAvatarFailed(charId: string) {
     </section>
 
     <!-- Middle tier: Dark 5-column thumbnail grid ("线索搜索栏") -->
-    <section class="grid-tier" aria-label="线索搜索栏">
+    <section class="grid-tier" aria-label="线索搜索栏" data-testid="evidence-clue-sidebar">
       <div class="grid-tab-row">
         <span class="grid-tab">线索搜索栏</span>
         <span class="grid-count">{{ filteredEvidence.length }} / {{ allEvidence.length }}</span>
@@ -727,6 +734,173 @@ function markAvatarFailed(charId: string) {
   display: grid;
   gap: 14px;
   min-width: 0;
+}
+
+/* Board layout: narrow clue sidebar, evidence detail centre, wider testimony sidebar. */
+.clue-workbench.is-board {
+  height: clamp(420px, 58vh, 540px);
+  grid-template-columns: 220px minmax(0, 1fr) 320px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'clues detail testimony'
+    'filters detail testimony';
+  align-items: stretch;
+}
+
+.is-board .showcase-tier {
+  grid-area: detail;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+}
+
+.is-board .showcase-stage {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.is-board .nav-arrow {
+  align-self: center;
+}
+
+.is-board .parchment-card {
+  box-sizing: border-box;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.is-board .card-body {
+  align-items: stretch;
+  min-height: 0;
+}
+
+.is-board .specimen-plate {
+  align-self: stretch;
+}
+
+.is-board .empty-showcase {
+  flex: 1;
+  display: grid;
+  place-content: center;
+}
+
+.is-board .grid-tier {
+  grid-area: clues;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.is-board .character-strip {
+  grid-area: filters;
+  align-self: end;
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 6px;
+}
+
+.is-board .testimony-log {
+  grid-area: testimony;
+  box-sizing: border-box;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.is-board .clue-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.is-board .clue-slot {
+  min-height: 46px;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+
+.is-board .slot-icon {
+  flex: 0 0 auto;
+}
+
+.is-board .slot-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.is-board .slot-name {
+  flex: 1;
+  -webkit-line-clamp: 1;
+}
+
+.is-board .polaroid-filter {
+  width: auto;
+  min-height: 36px;
+  padding: 4px 9px 4px 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  grid-template-rows: none;
+  box-shadow: none;
+}
+
+.is-board .polaroid-ribbon {
+  display: none;
+}
+
+.is-board .polaroid-photo {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  order: 0;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--tm-cork);
+}
+
+.is-board .polaroid-photo img,
+.is-board .polaroid-photo svg {
+  width: 24px;
+  height: 24px;
+  object-fit: cover;
+}
+
+.is-board .polaroid-name {
+  order: 1;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.is-board .polaroid-count {
+  position: static;
+  order: 2;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 0.62rem;
+}
+
+@media (max-width: 1100px) {
+  .clue-workbench.is-board {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      'detail'
+      'clues'
+      'filters'
+      'testimony';
+  }
+
+  .is-board .showcase-tier {
+    position: static;
+  }
 }
 
 /* ---------- Top tier: Parchment showcase ---------- */

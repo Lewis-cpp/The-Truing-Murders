@@ -100,6 +100,19 @@ function button(wrapper: VueWrapper, text: string) {
   return wrapper.findAll('button').find((b) => b.text() === text)!
 }
 
+async function openRoom(wrapper: VueWrapper, sceneId = 'S01') {
+  await wrapper.get(`[data-testid="room-${sceneId}"]`).trigger('click')
+  await flushPromises()
+}
+
+async function investigateInRoom(wrapper: VueWrapper, sceneId = 'S01', actionId = 'A01') {
+  await openRoom(wrapper, sceneId)
+  await wrapper.get(`[data-testid="action-${actionId}"]`).trigger('click')
+  await flushPromises()
+  await wrapper.get('[data-testid="inspect-complete"]').trigger('click')
+  await flushPromises()
+}
+
 async function mountView() {
   const wrapper = mount(GameView, { global: { plugins: [createPinia()] }, attachTo: document.body })
   await flushPromises()
@@ -229,7 +242,7 @@ describe('interrogation', () => {
     await flushPromises()
     // Outside the interrogation the transcript is gone; the server keeps the rounds.
     expect(wrapper.find('[data-testid="conversation-log"]').exists()).toBe(false)
-    await button(wrapper, '审讯').trigger('click')
+    await wrapper.get('[data-testid="talk-NPC01"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).not.toContain('在回避')
     // Re-entering reads the stored history again; it is not a live transcript.
@@ -282,6 +295,7 @@ describe('unreadable save', () => {
       },
     ])
     expect(wrapper.text()).not.toContain('无法读取')
+    await openRoom(wrapper)
     expect(wrapper.text()).toContain('查看备用门禁终端')
     wrapper.unmount()
   })
@@ -333,6 +347,7 @@ describe('unreadable save', () => {
       expect(requests[1]).toEqual(requests[0])
       expect(wrapper.find('.feedback.error').exists()).toBe(false)
       expect(wrapper.text()).not.toContain('无法读取')
+      await openRoom(wrapper)
       expect(wrapper.text()).toContain('查看备用门禁终端')
       wrapper.unmount()
     },
@@ -350,7 +365,7 @@ describe('unreadable save', () => {
       },
     })
     const wrapper = await mountView()
-    await button(wrapper, '查看备用门禁终端').trigger('click')
+    await investigateInRoom(wrapper)
     await flushPromises()
     expect(wrapper.text()).toContain('当前版本暂时无法读取此存档')
     expect(wrapper.find('.feedback.error').exists()).toBe(false)
@@ -379,9 +394,10 @@ describe('outdated page', () => {
         }),
     })
     const wrapper = await mountView()
-    await button(wrapper, '查看备用门禁终端').trigger('click')
+    await investigateInRoom(wrapper)
     await flushPromises()
     expect(wrapper.get('.feedback.error').text()).toContain('已被替换')
+    await openRoom(wrapper)
     expect(wrapper.text()).toContain('新局的调查点')
     wrapper.unmount()
   })
@@ -405,7 +421,7 @@ describe('outdated page', () => {
       },
     })
     const wrapper = await mountView()
-    await button(wrapper, '查看备用门禁终端').trigger('click')
+    await investigateInRoom(wrapper)
     await flushPromises()
     const alert = wrapper.get('.feedback.error').text()
     expect(alert).toContain('操作已保存，但读取最新进度失败')

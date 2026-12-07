@@ -58,17 +58,27 @@ async function mountView() {
 }
 
 describe('single stage', () => {
-  it('shows one room at a time and switches rooms from the HUD', async () => {
+  it('opens one room window at a time from the map', async () => {
     const wrapper = await mountView()
-    expect(wrapper.get('[data-testid="scene-S01"]').isVisible()).toBe(true)
-    expect(wrapper.get('[data-testid="scene-S02"]').isVisible()).toBe(false)
-    expect(wrapper.get('[data-testid="scene-tab-S02"]').text()).toContain('资料室 0/1')
+    expect(wrapper.get('[data-testid="room-S01"]').attributes('data-here')).toBeDefined()
 
-    await wrapper.get('[data-testid="scene-tab-S02"]').trigger('click')
+    await wrapper.get('[data-testid="room-S02"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="room-backdrop"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="scene-S01"]').isVisible()).toBe(false)
     expect(wrapper.get('[data-testid="scene-S02"]').isVisible()).toBe(true)
-    expect(wrapper.get('[data-testid="scene-tab-S02"]').attributes('aria-pressed')).toBe('true')
     wrapper.unmount()
+  })
+
+  it('keeps the map open when the player teleports', () => {
+    const stage = useStageStore()
+    stage.world3d = true
+    stage.floorplanOpen = true
+
+    stage.requestTeleport('S02')
+
+    expect(stage.teleportTo).toEqual({ sceneId: 'S02', n: 1 })
+    expect(stage.floorplanOpen).toBe(true)
   })
 
   it('marks done actions and ties a lock reason to its button', async () => {
@@ -89,11 +99,17 @@ describe('single stage', () => {
     await flushPromises()
     await continueSavedCase(wrapper)
 
+    await wrapper.get('[data-testid="room-S01"]').trigger('click')
+    await flushPromises()
     const room = wrapper.get('[data-testid="scene-S01"]')
     const total = view.scenes[0].actions.length
-    expect(room.text()).toContain(`1/${total}`)
+    expect(wrapper.get('.room-window').text()).toContain(`1/${total}`)
     expect(room.text()).toContain('已调查')
 
+    await wrapper.get('[data-testid="close-room"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="room-S02"]').trigger('click')
+    await flushPromises()
     const locked = wrapper.get('[data-testid="action-A05"]')
     expect(locked.attributes('disabled')).toBeDefined()
     expect(wrapper.get(`#${locked.attributes('aria-describedby')}`).text()).toBe('需要先取得钥匙。')
@@ -102,8 +118,12 @@ describe('single stage', () => {
 
   it('opens the dossier, closes it with Esc and returns focus to the trigger', async () => {
     const wrapper = await mountView()
+    const stage = useStageStore()
+    // The dossier drawer belongs to the 3D dock; the 2D board keeps its tools inline.
+    stage.world3d = true
+    await flushPromises()
     const dossier = wrapper.get('#dossier')
-    const trigger = wrapper.get('[data-testid="dossier-evidence"]')
+    const trigger = wrapper.get('[data-testid="dock-evidence"]')
     expect(dossier.isVisible()).toBe(false)
 
     ;(trigger.element as HTMLElement).focus()
@@ -122,6 +142,11 @@ describe('single stage', () => {
 
   it('hands the stage to the interrogation and closes the dossier', async () => {
     const wrapper = await mountView()
+    const stage = useStageStore()
+    // The dossier drawer belongs to the 3D dock surface.
+    stage.world3d = true
+    await flushPromises()
+    await wrapper.get('[data-testid="dock-evidence"]').trigger('click')
     await wrapper.get('[data-testid="dossier-suspects"]').trigger('click')
     expect(wrapper.get('[data-testid="talk-NPC01"]').isVisible()).toBe(true)
 
@@ -164,7 +189,7 @@ describe('single stage', () => {
     expect(wrapper.find('.backdrop canvas.fx-canvas').exists()).toBe(true)
     expect(wrapper.get('.backdrop img.art').attributes('src')).toBe('/art/scene_s01_archive.webp')
 
-    await wrapper.get('[data-testid="scene-tab-S02"]').trigger('click')
+    await wrapper.get('[data-testid="room-S02"]').trigger('click')
     expect(wrapper.get('.backdrop img.art').attributes('src')).toBe('/art/scene_s02_reference.webp')
 
     const game = useGameStore()

@@ -559,13 +559,14 @@ describe('InstituteWorld3D / GameView 2D fallback UI', () => {
     const overlay = wrapper.get('[data-testid="webgl-fallback-overlay"]')
     expect(overlay.text()).toContain('3D 画面暂时中断')
     expect(overlay.find('[data-testid="webgl-use-2d"]').exists()).toBe(true)
-    expect(overlay.find('[data-testid="webgl-open-dossier"]').exists()).toBe(true)
+    expect(overlay.find('[data-testid="webgl-open-dossier"]').exists()).toBe(false)
     expect(overlay.find('[data-testid="webgl-retry-3d"]').exists()).toBe(true)
 
-    // Clicking a 2D room jump immediately opens that room in 2D ScenePanel and collapses to the compact bar.
+    // Clicking a 2D room jump opens its investigation window and collapses to the compact bar.
     await overlay.get('[data-testid="webgl-room-S02"]').trigger('click')
     await flushPromises()
     expect(stage.sceneId).toBe('S02')
+    expect(wrapper.find('[data-testid="room-backdrop"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="scene-S02"]').isVisible()).toBe(true)
     expect(wrapper.find('[data-testid="webgl-fallback-overlay"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="webgl-fallback-bar"]').exists()).toBe(true)
@@ -603,12 +604,13 @@ describe('InstituteWorld3D / GameView 2D fallback UI', () => {
     expect(stage.world3d).toBe(false)
     expect(wrapper.get('[data-testid="webgl-retry-note"]').text()).toContain('重新初始化失败')
 
-    // Open dossier directly from the fallback prompt.
-    await overlay.get('[data-testid="webgl-open-dossier"]').trigger('click')
+    // The 2D board owns its sections; the prompt offers no duplicate drawer shortcuts.
+    expect(overlay.find('[data-testid="webgl-open-dossier"]').exists()).toBe(false)
+    expect(overlay.find('[data-testid="webgl-open-suspects"]').exists()).toBe(false)
+    await overlay.get('[data-testid="webgl-use-2d"]').trigger('click')
     await flushPromises()
-    expect(stage.dossier).toBe('evidence')
-    expect(wrapper.get('#dossier').isVisible()).toBe(true)
     expect(wrapper.find('[data-testid="webgl-fallback-bar"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="board-evidence"]').exists()).toBe(true)
 
     // Retry once WebGL is available again: 3D recovers cleanly.
     mockState.rendererThrow = false
@@ -735,8 +737,12 @@ describe('InstituteWorld3D / GameView 2D fallback UI', () => {
     expect(wrapper.get('#floorplan').classes()).toContain('inline')
     expect(wrapper.get('#floorplan').attributes('aria-label')).toBe('勘查记录')
 
-    // Direct 2D investigation works immediately in case_002.
+    // 2D investigation runs inside the room window in case_002.
+    await wrapper.get('[data-testid="location-CAR_01"]').trigger('click')
+    await flushPromises()
     await wrapper.get('[data-testid="action-A01"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="inspect-complete"]').trigger('click')
     await flushPromises()
     expect(carInvestigations).toBe(1)
 

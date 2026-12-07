@@ -92,6 +92,8 @@ export class InstituteEngine {
   private nextFlash = 4
   private flashAt = -10
   private openScenes = new Set<string>()
+  /** Rooms the player has teleported into; their doors stay usable regardless of story gating. */
+  private visitedByTeleport = new Set<string>()
   private present = new Set<string>()
   private warnedDoor: string | null = null
   private fps = 60
@@ -236,7 +238,7 @@ export class InstituteEngine {
     this.openScenes = new Set(openScenes)
     this.present = new Set(npcs.map((n) => n.npcId))
     for (const [sceneId, door] of this.world.doors) {
-      door.unlocked = this.openScenes.has(sceneId)
+      door.unlocked = this.openScenes.has(sceneId) || this.visitedByTeleport.has(sceneId)
       door.led.emissive.setHex(door.unlocked ? 0x2bff6a : 0xff2a1a)
       // The archive door is never shut; any other locked door closes.
       if (door.spec.id === ALWAYS_OPEN) door.target = 1
@@ -262,6 +264,7 @@ export class InstituteEngine {
   /** A new game starts back at the spawn point with every door shut. */
   reset() {
     this.openScenes.clear()
+    this.visitedByTeleport.clear()
     // The archive is the crime scene the player starts in; its door is never shut.
     for (const door of this.world.doors.values())
       door.open = door.target = door.spec.id === ALWAYS_OPEN ? 1 : 0
@@ -324,9 +327,13 @@ export class InstituteEngine {
 
   teleport(sceneId: string) {
     const room = ROOMS.find((r) => r.id === sceneId)
-    if (!room || !this.openScenes.has(sceneId)) return
+    if (!room) return
+    this.visitedByTeleport.add(sceneId)
     const door = this.world.doors.get(sceneId)
-    if (door) door.open = door.target = 1
+    if (door) {
+      door.unlocked = true
+      door.open = door.target = 1
+    }
     this.controller.clearFocus()
     this.controller.teleport(room.entry.x, room.entry.z, room.entry.yaw)
   }

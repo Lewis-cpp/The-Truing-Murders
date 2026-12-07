@@ -5,7 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElButton } from 'element-plus'
 import { useGameStore } from '../../stores/game'
-import { useStageStore, type DossierTab } from '../../stores/stage'
+import { useStageStore } from '../../stores/stage'
 import { REGION_LABELS } from '../../world3d/floorplan'
 import { isTypingTarget } from '../../world3d/controller'
 import { createPointerCapture } from '../../world3d/pointerCapture'
@@ -49,7 +49,6 @@ const sceneName = (id: string) =>
   game.view?.scenes.find((s) => s.scene_id === id)?.name ?? REGION_LABELS[id as 'S01'] ?? id
 
 const openRooms = computed(() => game.view?.scenes ?? [])
-const hasSuspects = computed(() => (game.view?.npcs.length ?? 0) > 0)
 
 const showFallbackOverlay = computed(
   () =>
@@ -214,13 +213,8 @@ function enter2dView() {
 }
 
 function enter2dScene(sceneId: string) {
-  stage.showScene(sceneId)
+  stage.openRoom(sceneId)
   enter2dView()
-}
-
-function open2dDossier(tab: DossierTab) {
-  fallbackExpanded.value = false
-  stage.dossier = tab
 }
 
 async function initEngine(isRetry = false): Promise<boolean> {
@@ -475,16 +469,6 @@ onBeforeUnmount(() => {
       <div class="fallback-actions">
         <ElButton type="primary" data-testid="webgl-use-2d" @click="enter2dView">
           继续 2D 平面勘查
-        </ElButton>
-        <ElButton data-testid="webgl-open-dossier" @click="open2dDossier('evidence')">
-          打开侦探卷宗
-        </ElButton>
-        <ElButton
-          v-if="hasSuspects"
-          data-testid="webgl-open-suspects"
-          @click="open2dDossier('suspects')"
-        >
-          查看嫌疑人
         </ElButton>
         <ElButton data-testid="webgl-retry-3d" :loading="retrying" @click="retry3d">
           尝试重新加载 3D

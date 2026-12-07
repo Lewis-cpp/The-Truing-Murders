@@ -11,6 +11,7 @@ import type { TimelineItem } from '../../api/types'
 
 echarts.use([GraphChart, SVGRenderer])
 
+const props = defineProps<{ timelineOnly?: boolean }>()
 const game = useGameStore()
 const chartEl = ref<HTMLElement | null>(null)
 let chart: echarts.ECharts | null = null
@@ -92,7 +93,7 @@ onUnmounted(() => {
 
 <template>
   <div class="board">
-    <ElCard header="人物关系（已确认部分）">
+    <ElCard v-if="!props.timelineOnly" header="人物关系（已确认部分）">
       <!-- The chart and the text list show the same projection; neither replaces the other. -->
       <div ref="chartEl" data-testid="relationship-graph" class="graph" />
       <ul data-testid="relationship-list" class="entries">
