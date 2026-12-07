@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from backend.application import views
 from backend.application.catalog import CaseCatalog, is_supported
+from backend.application.chat_moves import resolve_chat
 from backend.application.errors import ApiProblem
 from backend.application.generation import (
     ZOMBIE_RECOVERY_GRACE_SECONDS,
@@ -913,7 +914,35 @@ class GameService:
             self._check_npc(case, npc_id)
             if saved.state.active_npc_id != npc_id:
                 raise ApiProblem("ACTIVE_NPC_MISMATCH", "只能与当前审讯的角色对话。")
-            reply = current_statement(case, saved.state, npc_id)
+            before = saved.state
+            is_evading = evading(case, before.npcs[npc_id])
+            move = None if is_evading else resolve_chat(case, before, npc_id, message)
+            after = before
+            reply = current_statement(case, before, npc_id)
+            event_type = "CHAT"
+            presented_evidence_id = None
+            event_input = {"npc_id": npc_id}
+
+            if move and move.event_type == "CLARIFY_EVIDENCE":
+                reply = "你一下提了好几份材料。先说一份，我们一件件谈。"
+            elif move and move.knowledge_id and move.evidence_id:
+                after = rules.contradict(case, before, npc_id, move.knowledge_id, move.evidence_id)
+                reply = narration.contradiction(
+                    case, before, after, npc_id, move.knowledge_id, move.evidence_id
+                ).reply
+                event_type = move.event_type
+                event_input.update(knowledge_id=move.knowledge_id, evidence_id=move.evidence_id)
+            elif move and move.evidence_id:
+                after = rules.present(case, before, npc_id, move.evidence_id)
+                reply = narration.presentation(case, before, after, npc_id, move.evidence_id).reply
+                event_type = move.event_type
+                presented_evidence_id = move.evidence_id
+                event_input["evidence_id"] = move.evidence_id
+            elif move and move.topic_id:
+                after = rules.ask_topic(case, before, npc_id, move.topic_id)
+                reply = narration.topic(case, before, after, move.topic_id).reply
+                event_type = move.event_type
+                event_input["topic_id"] = move.topic_id
 
             def conversation(
                 _case: Case, stored: ActionRequest, after: SavedGame, data: dict
@@ -930,13 +959,20 @@ class GameService:
                 )
 
             return Decision(
-                saved.state,
-                "CHAT",
+                after,
+                event_type,
                 lambda *_: {"npc_id": npc_id, "fixed_reply": reply},
+                target_character_id=npc_id,
+                presented_evidence_id=presented_evidence_id,
+                input_json=event_input,
                 conversation=conversation,
                 conversation_data=lambda view, _data: {"conversation_id": view["conversation_id"]},
-                # An evading person only repeats the evade line; the model is not asked.
-                generation_npc=None if evading(case, saved.state.npcs[npc_id]) else npc_id,
+                generation_npc=(
+                    npc_id
+                    if not evading(case, after.npcs[npc_id])
+                    and not (move and move.event_type == "CLARIFY_EVIDENCE")
+                    else None
+                ),
             )
 
         return self._submit_task(self._execute(visitor_id, session_id, command, "CHAT", handler))

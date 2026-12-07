@@ -81,7 +81,20 @@ watch(
           </ElButton>
         </div>
       </div>
-      <div v-show="stage.dossier === 'evidence'"><EvidencePanel /></div>
+      <div v-show="stage.dossier === 'evidence'">
+        <details v-if="stage.interviewQuotes.length" class="recorded-quotes">
+          <summary>已标记的证词（{{ stage.interviewQuotes.length }}）</summary>
+          <blockquote
+            v-for="quote in stage.interviewQuotes"
+            :key="quote.id"
+            data-testid="dossier-interview-quote"
+          >
+            <strong>{{ quote.speaker }}</strong>
+            <p>{{ quote.text }}</p>
+          </blockquote>
+        </details>
+        <EvidencePanel />
+      </div>
       <div v-show="stage.dossier === 'suspects'">
         <SuspectRoster v-if="stage.dossier === 'suspects'" />
         <!-- Keep npc-list/npc-* state metadata attached while closed without duplicating
@@ -107,6 +120,25 @@ watch(
 </template>
 
 <style scoped>
+.recorded-quotes {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-border);
+}
+.recorded-quotes summary {
+  cursor: pointer;
+  color: var(--tm-paper);
+}
+.recorded-quotes blockquote {
+  margin: 10px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--tm-amber);
+  overflow-wrap: anywhere;
+}
+.recorded-quotes p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
 .dossier-tactile {
   background: var(--tm-surface);
   border-left: 1px solid var(--tm-border);

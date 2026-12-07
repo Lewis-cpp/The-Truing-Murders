@@ -64,8 +64,10 @@ def investigate(page, actions=ACTIONS):
 
 
 def present(page, evidence):
-    page.get_by_test_id(f"present-{evidence}").click()
-    page.get_by_test_id("conversation-log").filter(has_text=f"出示证据：{evidence}").wait_for()
+    question = f"{evidence} 这份材料你怎么解释？"
+    page.get_by_test_id("chat-input").fill(question)
+    page.get_by_test_id("chat-send").click()
+    page.get_by_test_id("conversation-log").filter(has_text=question).wait_for()
 
 
 def accuse(page, culprit, weapon, motive, steps, links):
@@ -129,7 +131,7 @@ def test_two_layer_confession_with_fixed_replies_and_reload(page):
     for evidence in ("E02", "E08"):
         present(page, evidence)
     page.get_by_test_id("interrogation-panel").filter(has_text="用镇纸打了陆衡").wait_for()
-    assert "出示证据：E08" in page.get_by_test_id("conversation-log").inner_text()
+    assert "E08 这份材料你怎么解释？" in page.get_by_test_id("conversation-log").inner_text()
     page.get_by_test_id("leave-interrogation").click()
     open_dossier_tab(page, "board")
     page.get_by_test_id("timeline-T07").wait_for()

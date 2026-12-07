@@ -177,7 +177,7 @@ describe('generation polling', () => {
       },
     })
     const wrapper = await mountView()
-    expect(wrapper.get('[data-testid="conversation-log"]').text()).toContain('回复准备中')
+    expect(wrapper.get('[data-testid="conversation-log"]').text()).toContain('正在斟酌怎么回答')
     await vi.advanceTimersByTimeAsync(1600)
     expect(polls).toBe(1)
     await vi.advanceTimersByTimeAsync(1600)
@@ -229,7 +229,7 @@ describe('generation polling', () => {
         }),
     })
     const wrapper = await mountView()
-    expect(wrapper.get('[data-testid="fallback-notice"]').text()).toContain('暂时没有更多补充')
+    expect(wrapper.get('[data-testid="fallback-notice"]').text()).toContain('对方暂时没有补充')
     expect(wrapper.text()).toContain('停电时我一直在休息区。')
     await wrapper.get('[data-testid="retry-reply"]').trigger('click')
     await flushPromises()

@@ -394,7 +394,7 @@ describe('full case page', () => {
     expect(log.indexOf('第一问')).toBeGreaterThan(-1)
     expect(log.indexOf('第一问')).toBeLessThan(log.indexOf('第二问'))
     expect(byTestId(wrapper, 'interrogation-panel').text()).toContain('我只能说明已核对的记录。')
-    expect(wrapper.find('[data-testid="topic-Q04"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="topic-Q04"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="chat-input"]').exists()).toBe(true)
     wrapper.unmount()
   })

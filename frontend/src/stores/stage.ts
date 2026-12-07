@@ -9,6 +9,11 @@ export type DossierTab = 'evidence' | 'suspects' | 'board'
 export type StageMode = 'lobby' | 'scene' | 'interrogation' | 'accusation' | 'review'
 export type ViewMode = 'board' | 'world3d'
 export type WebglFallbackReason = 'lost' | 'failed'
+export interface InterviewQuote {
+  id: string
+  speaker: string
+  text: string
+}
 
 const EXPLORE_KEY = 'tm-explore-settings'
 
@@ -18,6 +23,27 @@ function seenKey(sessionId: string): string {
 
 function evidenceKey(sessionId: string): string {
   return `tm-action-evidence:${sessionId}`
+}
+
+function quoteKey(sessionId: string): string {
+  return `tm-interview-quotes:${sessionId}`
+}
+
+function loadQuotes(sessionId: string): InterviewQuote[] {
+  try {
+    const stored: unknown = JSON.parse(readStored(quoteKey(sessionId)) ?? '[]')
+    return Array.isArray(stored)
+      ? stored.filter(
+          (quote): quote is InterviewQuote =>
+            quote &&
+            typeof quote.id === 'string' &&
+            typeof quote.speaker === 'string' &&
+            typeof quote.text === 'string',
+        )
+      : []
+  } catch {
+    return []
+  }
 }
 
 function isPrologueSeen(sessionId: string): boolean {
@@ -93,6 +119,7 @@ export const useStageStore = defineStore('stage', () => {
   const caption = ref<{ id: number; text: string } | null>(null)
   const explore = ref(loadExplore())
   const actionEvidence = ref<Record<string, string[]>>({})
+  const interviewQuotes = ref<InterviewQuote[]>([])
   let captionId = 0
   const enteredRegions = new Set<string>()
 
@@ -155,6 +182,7 @@ export const useStageStore = defineStore('stage', () => {
     [() => game.view?.session.session_id, () => game.view?.session.case_id],
     ([id, caseId]) => {
       actionEvidence.value = id ? loadActionEvidence(id) : {}
+      interviewQuotes.value = id ? loadQuotes(id) : []
       enteredRegions.clear()
       inspect.value = null
       peekEvidenceId.value = null
@@ -249,6 +277,15 @@ export const useStageStore = defineStore('stage', () => {
     writeStored(evidenceKey(sessionId), JSON.stringify(actionEvidence.value))
   }
 
+  function toggleInterviewQuote(quote: InterviewQuote) {
+    const sessionId = game.view?.session.session_id
+    if (!sessionId) return
+    interviewQuotes.value = interviewQuotes.value.some((entry) => entry.id === quote.id)
+      ? interviewQuotes.value.filter((entry) => entry.id !== quote.id)
+      : [...interviewQuotes.value, quote]
+    writeStored(quoteKey(sessionId), JSON.stringify(interviewQuotes.value))
+  }
+
   function openPrologueIfUnseen(sessionId: string) {
     if (!isPrologueSeen(sessionId)) {
       prologueSessionId.value = sessionId
@@ -295,6 +332,7 @@ export const useStageStore = defineStore('stage', () => {
     caption,
     explore,
     actionEvidence,
+    interviewQuotes,
     overlays,
     showScene,
     toggleDossier,
@@ -309,6 +347,7 @@ export const useStageStore = defineStore('stage', () => {
     enterRegion,
     requestTeleport,
     rememberEvidence,
+    toggleInterviewQuote,
     openPrologueIfUnseen,
     dismissPrologue,
     replayPrologue,

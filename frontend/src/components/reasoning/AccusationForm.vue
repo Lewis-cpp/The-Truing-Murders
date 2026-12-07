@@ -2,10 +2,13 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElAlert, ElButton, ElCard, ElInput } from 'element-plus'
 import { portraitFor } from '../../assets/stageManifest'
+import { timelineRows } from '../../composables/timeline'
 import { useGameStore } from '../../stores/game'
+import { useStageStore } from '../../stores/stage'
 import type { AccusationContent } from '../../api/types'
 
 const game = useGameStore()
+const stage = useStageStore()
 const options = computed(() => game.view!.accusation_options)
 // The draft comes from the server view; editing works on a local copy until it is saved.
 // A failed save (version conflict, network) never clears this local copy.
@@ -24,6 +27,45 @@ const form = reactive<AccusationContent>(
       },
 )
 const confirmed = ref(false)
+const timeline = computed(() => (game.view ? timelineRows(game.view.timeline) : []))
+const testimonyChoice = ref('')
+const evidenceChoice = ref('')
+const testimony = computed(() => [
+  ...stage.interviewQuotes,
+  ...(game.view?.known_information ?? [])
+    .filter((info) => info.source.kind === 'NPC')
+    .map((info) => ({
+      id: `knowledge:${info.information_ref.id}`,
+      speaker: info.source.label,
+      text: info.content,
+    })),
+])
+const selectedTestimony = computed(() =>
+  testimony.value.find((quote) => quote.id === testimonyChoice.value),
+)
+const selectedEvidence = computed(() =>
+  game.view?.evidence.find((item) => item.evidence_id === evidenceChoice.value),
+)
+const contradictionNote = computed(() => {
+  const quote = selectedTestimony.value
+  const item = selectedEvidence.value
+  return quote && item
+    ? `证词：${quote.speaker}「${quote.text}」\n比对证物：${item.evidence_id} · ${item.name}`
+    : ''
+})
+const canRecordContradiction = computed(
+  () =>
+    Boolean(contradictionNote.value) &&
+    !form.explanation.includes(contradictionNote.value) &&
+    form.explanation.length + contradictionNote.value.length + 2 <= 4000,
+)
+
+function recordContradiction() {
+  if (!canRecordContradiction.value || !selectedEvidence.value) return
+  form.explanation = [form.explanation.trim(), contradictionNote.value].filter(Boolean).join('\n\n')
+  toggleCited(selectedEvidence.value.evidence_id, true)
+}
+
 const avatarFailed = reactive<Record<string, boolean>>({})
 function suspectAvatar(id: string): string | null {
   const caseId = game.view?.session.case_id
@@ -209,9 +251,60 @@ function submit() {
             :checked="form.cited_evidence_ids.includes(item.evidence_id)"
             @change="toggleCited(item.evidence_id, ($event.target as HTMLInputElement).checked)"
           />
-          {{ item.evidence_id }} · {{ item.name }}
+          <span>
+            <strong>{{ item.evidence_id }} · {{ item.name }}</strong>
+            <span class="evidence-description">{{ item.content }}</span>
+          </span>
         </label>
       </fieldset>
+      <section class="case-materials" aria-labelledby="accusation-materials-title">
+        <h3 id="accusation-materials-title">证词、时间线与矛盾</h3>
+        <details v-if="timeline.length">
+          <summary>查看已知时间线</summary>
+          <ul>
+            <li v-for="row in timeline" :key="row.id">
+              <strong>{{ row.timeLabel }} · {{ row.title }}</strong>
+              <span v-if="row.conflicts.length"> · 与{{ row.conflicts.join('、') }}有冲突</span>
+            </li>
+          </ul>
+        </details>
+        <div v-if="testimony.length" data-testid="accusation-contradiction" class="material-picker">
+          <label>
+            证词
+            <select v-model="testimonyChoice" data-testid="accusation-testimony">
+              <option value="">选择一句证词</option>
+              <option v-for="quote in testimony" :key="quote.id" :value="quote.id">
+                {{ quote.speaker }} · {{ quote.text.slice(0, 40)
+                }}{{ quote.text.length > 40 ? '…' : '' }}
+              </option>
+            </select>
+          </label>
+          <blockquote v-if="selectedTestimony">{{ selectedTestimony.text }}</blockquote>
+          <label>
+            比对证物
+            <select v-model="evidenceChoice" data-testid="accusation-counterevidence">
+              <option value="">选择一件已获得的证物</option>
+              <option
+                v-for="item in game.view?.evidence"
+                :key="item.evidence_id"
+                :value="item.evidence_id"
+              >
+                {{ item.evidence_id }} · {{ item.name }}
+              </option>
+            </select>
+          </label>
+          <p v-if="selectedEvidence">{{ selectedEvidence.content }}</p>
+          <ElButton
+            size="small"
+            :disabled="!canRecordContradiction"
+            data-testid="add-accusation-contradiction"
+            @click="recordContradiction"
+          >
+            将这组比对记入指控
+          </ElButton>
+        </div>
+        <p v-else>尚无记录的证词。</p>
+      </section>
       <fieldset v-for="step in form.ordered_process_step_ids" :key="`links-${step}`" class="group">
         <legend>「{{ label(step) }}」的依据</legend>
         <label
@@ -268,6 +361,49 @@ function submit() {
 <style scoped>
 .form-error {
   margin-bottom: 12px;
+}
+.evidence-description {
+  display: block;
+  font-size: 0.87rem;
+  color: var(--tm-text-muted);
+  overflow-wrap: anywhere;
+}
+.case-materials {
+  border: 1px solid var(--tm-border);
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+.case-materials h3 {
+  margin: 0 0 8px;
+}
+.case-materials summary {
+  cursor: pointer;
+}
+.material-picker {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.material-picker label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.material-picker select {
+  width: 100%;
+  padding: 6px;
+  color: var(--tm-paper);
+  background: var(--tm-ink);
+  border: 1px solid var(--tm-border);
+}
+.material-picker blockquote,
+.material-picker p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.material-picker button {
+  justify-self: start;
 }
 .group {
   border: 1px solid var(--el-border-color-lighter);

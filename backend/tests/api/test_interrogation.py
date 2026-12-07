@@ -77,6 +77,40 @@ def test_contradiction_needs_recorded_testimony_and_moves_no_lie(client, db):
     assert (state.pressure, state.trust, state.lies_json["L01"]["stage"]) == (35, 40, "UNBROKEN")
 
 
+def test_chat_replays_case_moves_from_a_single_plain_text_transcript(client, db):
+    player = interrogating(client)
+
+    def say(message):
+        response = player.write(
+            "POST", player.path("/npcs/NPC01/conversations"), {"message": message}
+        )
+        assert response.status_code == 201
+        round_ = response.json()["conversation"]
+        assert round_["interaction_type"] == "CHAT"
+        assert round_["messages"][0]["content"] == message
+        return response.json()
+
+    unheld = say("签名快照你怎么解释？")
+    assert not unheld["state_changed"]
+    ambiguous = say("你怎么解释门禁记录和审计移交单？")
+    assert not ambiguous["state_changed"]
+    assert "先说一份" in ambiguous["conversation"]["fixed_reply"]
+    assert "B17的原件" in say("档案室少了什么？")["conversation"]["fixed_reply"]
+    rebuttal = say("你刚才说原件失窃，可审计移交单和你的说法对不上。")
+    assert "我是猜的" in rebuttal["conversation"]["fixed_reply"]
+    say("备用门禁记录显示你刷过卡，你怎么解释？")
+    say("再说说审计移交单。")
+    with db() as session:
+        types = session.scalars(select(GameEventLog.event_type).order_by(GameEventLog.event_seq))
+        assert list(types)[-4:] == [
+            "ASK_TOPIC",
+            "POINT_CONTRADICTION",
+            "PRESENT_EVIDENCE",
+            "PRESENT_EVIDENCE",
+        ]
+        assert npc_state(session).lies_json["L01"]["stage"] == "ADMITTED"
+
+
 def test_irrelevant_moves_lead_to_evasion_until_the_player_leaves(client, db):
     player = interrogating(client)
     player.ask_topic("Q01")

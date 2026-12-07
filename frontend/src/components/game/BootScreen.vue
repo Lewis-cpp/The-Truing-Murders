@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useAudio } from '../../composables/useAudio'
+import { playCue, type Cue } from '../../world3d/spatialAudio'
 import DetectiveMark from './DetectiveMark.vue'
 
 const emit = defineEmits<{ complete: [] }>()
@@ -10,6 +12,30 @@ const timing = {
   '--boot-dissolve': `${dissolveMs}ms`,
 }
 let timer: ReturnType<typeof setTimeout>
+const audio = useAudio()
+const soundEnabled = ref(audio.unlocked.value)
+const cues: readonly { at: number; cue: Cue }[] = [
+  { at: 630, cue: 'bootScan' },
+  { at: 2520, cue: 'bootReveal' },
+  { at: leadInMs, cue: 'bootDissolve' },
+]
+const played = new Set<Cue>()
+const soundTimers: ReturnType<typeof setTimeout>[] = []
+let startedAt = 0
+
+function playIntroCue(cue: Cue) {
+  if (!soundEnabled.value || audio.muted.value || !audio.volume.value || played.has(cue)) return
+  played.add(cue)
+  playCue(cue)
+}
+
+function enableSound() {
+  audio.unlock()
+  soundEnabled.value = true
+  const elapsed = performance.now() - startedAt
+  const current = cues.filter(({ at }) => at <= elapsed).at(-1) ?? cues[0]
+  playIntroCue(current.cue)
+}
 
 function finish() {
   clearTimeout(timer)
@@ -21,12 +47,15 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onMounted(() => {
+  startedAt = performance.now()
   timer = setTimeout(finish, leadInMs + dissolveMs + 200)
+  for (const { at, cue } of cues) soundTimers.push(setTimeout(() => playIntroCue(cue), at))
   window.addEventListener('keydown', onKeydown)
 })
 
 onBeforeUnmount(() => {
   clearTimeout(timer)
+  soundTimers.forEach((soundTimer) => clearTimeout(soundTimer))
   window.removeEventListener('keydown', onKeydown)
 })
 </script>
@@ -46,9 +75,20 @@ onBeforeUnmount(() => {
       </div>
       <h1>The Truing Murders</h1>
     </div>
-    <button class="skip" type="button" data-testid="boot-skip" @click="finish">
-      跳过动画 <kbd>Esc</kbd>
-    </button>
+    <div class="boot-controls">
+      <button
+        v-if="!soundEnabled && !audio.muted.value && audio.volume.value > 0"
+        class="skip"
+        type="button"
+        data-testid="boot-enable-sound"
+        @click="enableSound"
+      >
+        开启音效
+      </button>
+      <button class="skip" type="button" data-testid="boot-skip" @click="finish">
+        跳过动画 <kbd>Esc</kbd>
+      </button>
+    </div>
   </section>
 </template>
 
@@ -124,17 +164,21 @@ onBeforeUnmount(() => {
     radial-gradient(ellipse at 50% 48%, #785b2b55, transparent 54%);
   animation: sweep var(--boot-lead-in) both;
 }
-.skip {
+.boot-controls {
   position: absolute;
   right: max(24px, 5vw);
   bottom: max(24px, 5vh);
+  display: flex;
+  gap: 8px;
+  animation: hide-skip var(--boot-lead-in) step-end forwards;
+}
+.skip {
   padding: 8px 12px;
   border: 1px solid #9d8b63;
   background: #0c0e0e;
   color: inherit;
   cursor: pointer;
   font: inherit;
-  animation: hide-skip var(--boot-lead-in) step-end forwards;
 }
 .skip kbd {
   margin-left: 4px;
@@ -197,7 +241,7 @@ onBeforeUnmount(() => {
   .boot-brand h1,
   .boot-emblem,
   .shutter,
-  .skip {
+  .boot-controls {
     animation: none;
   }
 }

@@ -4,7 +4,16 @@
 import { useAudio } from '../composables/useAudio'
 import type { Surface } from './floorplan'
 
-export type Cue = 'step' | 'torch' | 'doorOpen' | 'locked' | 'unlock' | 'key'
+export type Cue =
+  | 'step'
+  | 'torch'
+  | 'doorOpen'
+  | 'locked'
+  | 'unlock'
+  | 'key'
+  | 'bootScan'
+  | 'bootReveal'
+  | 'bootDissolve'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -76,7 +85,7 @@ export function playCue(cue: Cue, surface: Surface = 'terrazzo') {
   if (audio.muted.value || audio.volume.value <= 0 || !audio.unlocked.value) return
   const c = context()
   if (!c) return
-  if (c.state === 'suspended') void c.resume()
+  if (c.state === 'suspended') void c.resume().catch(() => undefined)
   const v = audio.volume.value
   const t = c.currentTime
   switch (cue) {
@@ -110,6 +119,18 @@ export function playCue(cue: Cue, surface: Surface = 'terrazzo') {
       break
     case 'key':
       tone(c, envelope(c, 0.05 * v, 0.002, 0.04), 'sine', 1250, 1200, 0.04)
+      break
+    case 'bootScan':
+      burst(c, envelope(c, 0.14 * v, 0.009, 0.11), 'bandpass', 2400, 0.15)
+      tone(c, envelope(c, 0.09 * v, 0.01, 0.19), 'triangle', 190, 96, 0.2)
+      break
+    case 'bootReveal':
+      tone(c, envelope(c, 0.17 * v, 0.025, 0.48), 'sine', 117, 78, 0.51)
+      tone(c, envelope(c, 0.08 * v, 0.04, 0.46), 'triangle', 175, 117, 0.5)
+      break
+    case 'bootDissolve':
+      tone(c, envelope(c, 0.13 * v, 0.1, 0.49), 'sine', 131, 46, 0.59)
+      burst(c, envelope(c, 0.09 * v, 0.07, 0.22, t + 0.32), 'bandpass', 860, 0.18, t + 0.32)
       break
   }
 }

@@ -353,109 +353,26 @@ describe('EvidencePanel (Crimaster 3-tier Clue Search Bar)', () => {
   })
 })
 
-describe('InterrogationPanel split-view linkage & guardrails', () => {
+describe('InterrogationPanel chat controls', () => {
   const sessionPath = '/api/v1/sessions/00000000-0000-4000-8000-000000000001'
 
-  it('links left Clue Search Bar presentation directly to game.present and hides numeric scores', async () => {
-    const view = seededSession()
-    const presentedPayloads: unknown[] = []
-    stubFetch({
-      'POST /api/v1/visitors': () => json(200, { current_session_id: view.session.session_id }),
-      'GET /api/v1/cases': () => json(200, { items: [caseSummary] }),
-      'GET /api/v1/sessions/current': () =>
-        json(200, { current_session_id: view.session.session_id, session: view }),
-      [`GET ${sessionPath}/npcs/NPC01/conversations?limit=20`]: () => conversationPage([]),
-      [`POST ${sessionPath}/npcs/NPC01/evidence-presentations`]: (init) => {
-        presentedPayloads.push(JSON.parse(String(init?.body ?? '{}')))
-        return json(201, {
-          request_id: 'r1',
-          session_id: view.session.session_id,
-          business_status: 'COMMITTED',
-          state_changed: true,
-          state_version_before: 5,
-          result_state_version: 6,
-          phase_after: 'INTERROGATION',
-          saved_at: '2026-10-12T00:00:00Z',
-          data: {
-            fixed_reply: '我需要解释一下。',
-            outcome: { reason_code: 'PROGRESS_UPDATED', summary: '对方神情动摇。' },
-          },
-          conversation: null,
-        })
-      },
-    })
-
-    const pinia = createPinia()
-    setActivePinia(pinia)
-    const game = useGameStore(pinia)
-    await game.init()
-
-    const wrapper = mount(InterrogationPanel, {
-      global: { plugins: [pinia] },
-      attachTo: document.body,
-    })
-    await flushPromises()
-
-    // Desktop split-view opens Clue Search Bar on the left by default
-    expect(wrapper.get('[data-testid="interrogation-clue-pane"]').isVisible()).toBe(true)
-    expect(wrapper.get('[data-testid="toggle-clue-pane"]').attributes('aria-expanded')).toBe('true')
-
-    // Qualitative psychological status tags only — zero numeric trust/pressure scores
-    expect(wrapper.get('[data-testid="suspect-display-state"]').text()).toBe('动摇')
-    expect(wrapper.get('[data-testid="suspect-emotion-cue"]').text()).toBe('言辞防备')
-    expect(wrapper.get('.person').text()).not.toMatch(/\d+/)
-
-    // Clicking "出示此证物" on parchment showcase immediately submits evidence presentation
-    await wrapper.get('[data-testid="clue-present-btn"]').trigger('click')
-    await flushPromises()
-    expect(presentedPayloads).toEqual([{ evidence_id: 'E01' }])
-
-    // Collapse & expand left clue pane cleanly
-    await wrapper.get('[data-testid="collapse-clue-pane"]').trigger('click')
-    expect(wrapper.get('[data-testid="interrogation-clue-pane"]').isVisible()).toBe(false)
-    expect(wrapper.get('[data-testid="toggle-clue-pane"]').attributes('aria-expanded')).toBe(
-      'false',
-    )
-    await wrapper.get('[data-testid="toggle-clue-pane"]').trigger('click')
-    expect(wrapper.get('[data-testid="interrogation-clue-pane"]').isVisible()).toBe(true)
-
-    // In contradiction mode, clicking a clue in the left bar pre-selects that evidence radio
-    await wrapper.get('[data-testid="move-contradict"]').trigger('click')
-    await wrapper.get('[data-testid="evidence-E02"]').trigger('click')
-    const radio = wrapper.get('[data-testid="cite-evidence-E02"] input').element as HTMLInputElement
-    expect(radio.checked).toBe(true)
-
-    // Every button inside InterrogationPanel has an accessible name
-    for (const btn of wrapper.findAll('button')) {
-      const name = btn.text().trim() || btn.attributes('aria-label') || ''
-      expect(name.length, btn.html()).toBeGreaterThan(0)
-    }
-    wrapper.unmount()
-  })
-
-  it('starts with clue tray collapsed on narrow viewports (< 960px) and toggles cleanly', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query.includes('max-width: 959px'),
-      media: query,
-    }))
+  it('retains the character state and exposes only chat and mark-up controls', () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const game = useGameStore(pinia)
     game.view = seededSession()
-
     const wrapper = mount(InterrogationPanel, {
       global: { plugins: [pinia] },
       attachTo: document.body,
     })
-
-    expect(wrapper.get('[data-testid="interrogation-clue-pane"]').isVisible()).toBe(false)
-    expect(wrapper.get('[data-testid="toggle-clue-pane"]').attributes('aria-expanded')).toBe(
-      'false',
-    )
-
-    await wrapper.get('[data-testid="toggle-clue-pane"]').trigger('click')
-    expect(wrapper.get('[data-testid="interrogation-clue-pane"]').isVisible()).toBe(true)
-    expect(wrapper.get('[data-testid="toggle-clue-pane"]').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('[data-testid="suspect-display-state"]').text()).toBe('动摇')
+    expect(wrapper.get('.person').text()).not.toMatch(/\d+/)
+    expect(wrapper.find('[data-testid="interrogation-clue-pane"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="move-contradict"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="chat-input"]').isVisible()).toBe(true)
+    for (const button of wrapper.findAll('button')) {
+      expect(button.text().trim() || button.attributes('aria-label')).toBeTruthy()
+    }
     wrapper.unmount()
   })
 

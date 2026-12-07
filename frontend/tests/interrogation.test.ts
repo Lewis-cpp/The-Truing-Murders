@@ -108,7 +108,7 @@ async function mountView() {
 }
 
 describe('interrogation', () => {
-  it('asks a topic and records the answer as unverified testimony', async () => {
+  it('sends a topic as a chat message and lets the player mark the reply', async () => {
     const after = interrogation({ topics: [{ topic_id: 'Q01', label: '丢了什么？', asked: true }] })
     after.known_information = [testimony('K03', 'NPC', 'NPC01')]
     const requests: ReturnType<typeof sent>[] = []
@@ -116,25 +116,29 @@ describe('interrogation', () => {
       ...base,
       'GET /api/v1/sessions/current': views(interrogation(), after),
       [log]: () => conversationPage([conversation(1, '丢了什么？', '肯定是被偷了。')]),
-      [`POST ${session}/npcs/NPC01/questions`]: (init) => {
+      [`POST ${session}/npcs/NPC01/conversations`]: (init) => {
         requests.push(sent(init))
         return json(
           201,
           result({
-            fixed_reply: '肯定是被偷了。',
-            outcome: { reason_code: 'TESTIMONY_RECORDED', summary: '证词已记录（未经核验）。' },
+            conversation_id: 'round-topic',
           }),
         )
       },
     })
     const wrapper = await mountView()
-    await button(wrapper, '丢了什么？').trigger('click')
+    await wrapper.get('[data-testid="chat-input"]').setValue('丢了什么？')
+    await wrapper.get('[data-testid="chat-send"]').trigger('click')
     await flushPromises()
-    expect(requests).toEqual([{ body: { topic_id: 'Q01' }, version: '5' }])
-    expect(wrapper.get('[role="status"]').text()).toContain('证词已记录')
+    expect(requests).toEqual([{ body: { message: '丢了什么？' }, version: '5' }])
     expect(wrapper.get('[data-testid="conversation-log"]').text()).toContain('甲：肯定是被偷了。')
-    expect(button(wrapper, '丢了什么？（已问）').exists()).toBe(true)
-    expect(wrapper.text()).toContain('K03 的内容')
+    const mark = wrapper.get('[data-testid="record-dialogue-quote"]')
+    await mark.trigger('click')
+    expect(mark.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="dossier-interview-quote"]').text()).toContain(
+      '肯定是被偷了。',
+    )
+    await mark.trigger('click')
     wrapper.unmount()
   })
 
@@ -156,43 +160,39 @@ describe('interrogation', () => {
     wrapper.unmount()
   })
 
-  it('points out a contradiction between this NPC’s testimony and held evidence', async () => {
+  it('carries a marked statement into the accusation and compares it with held evidence', async () => {
     const view = interrogation()
+    const accusing = sessionView({ phase: 'ACCUSATION', state_version: 6 })
+    accusing.evidence = view.evidence
     view.known_information = [
       testimony('K01', 'PUBLIC', null),
       testimony('K03', 'NPC', 'NPC01'),
       testimony('K09', 'NPC', 'NPC02'),
     ]
-    const requests: ReturnType<typeof sent>[] = []
+    accusing.known_information = view.known_information
     stubFetch({
       ...base,
-      'GET /api/v1/sessions/current': views(view),
+      'GET /api/v1/sessions/current': views(view, accusing),
       [log]: () => conversationPage([]),
-      [`POST ${session}/npcs/NPC01/contradictions`]: (init) => {
-        requests.push(sent(init))
-        return json(
-          201,
-          result({
-            fixed_reply: '……我是猜的。',
-            outcome: { reason_code: 'CONTRADICTION_CONFIRMED', summary: '矛盾成立：清单未公布。' },
-          }),
-        )
-      },
+      [`PUT ${session}/accusation-preparation`]: () => json(201, result({})),
     })
     const wrapper = await mountView()
-    await wrapper.get('[data-testid="move-contradict"]').trigger('click')
-    const strike = () => wrapper.get('[data-testid="submit-contradiction"]')
-    expect(strike().attributes('disabled')).toBeDefined()
-    const citable = wrapper
-      .findAll('[data-testid^="cite-testimony-"]')
-      .map((card) => card.attributes('data-testid'))
-    expect(citable).toEqual(['cite-testimony-K03'])
-    await wrapper.get('[data-testid="cite-testimony-K03"] input').setValue()
-    await wrapper.get('[data-testid="cite-evidence-E03"] input').setValue()
-    await strike().trigger('click')
+    expect(wrapper.find('[data-testid="move-contradict"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="record-opening-quote"]').trigger('click')
+    await wrapper.get('[data-testid="open-accusation"]').trigger('click')
     await flushPromises()
-    expect(requests).toEqual([{ body: { knowledge_id: 'K03', evidence_id: 'E03' }, version: '5' }])
-    expect(wrapper.find('[role="status"] .el-alert--success').text()).toContain('矛盾成立')
+    await wrapper
+      .get('[data-testid="accusation-testimony"]')
+      .setValue('statement:NPC01:我一直在休息区。')
+    await wrapper.get('[data-testid="accusation-counterevidence"]').setValue('E03')
+    await wrapper.get('[data-testid="add-accusation-contradiction"]').trigger('click')
+    expect(
+      (wrapper.get('[data-testid="accusation-explanation"]').element as HTMLTextAreaElement).value,
+    ).toContain('证词：甲「我一直在休息区。」')
+    expect(
+      (wrapper.get('[data-testid="cite-check-E03"] input').element as HTMLInputElement).checked,
+    ).toBe(true)
+    localStorage.removeItem('tm-interview-quotes:00000000-0000-4000-8000-000000000001')
     wrapper.unmount()
   })
 
@@ -204,7 +204,7 @@ describe('interrogation', () => {
       ...base,
       'GET /api/v1/sessions/current': views(interrogation(), evading, left, interrogation({}, 8)),
       [log]: () => conversationPage([conversation(1, '出示', '我现在不想再谈了。')]),
-      [`POST ${session}/npcs/NPC01/evidence-presentations`]: () =>
+      [`POST ${session}/npcs/NPC01/conversations`]: () =>
         json(
           201,
           result({
@@ -216,12 +216,12 @@ describe('interrogation', () => {
       [`PUT ${session}/interrogation`]: () => json(201, result({}, 8)),
     })
     const wrapper = await mountView()
-    expect(wrapper.text()).toContain('接连这样做，对方会开始回避')
-    await wrapper.get('[data-testid="present-E03"]').trigger('click')
+    await wrapper.get('[data-testid="chat-input"]').setValue('这件证物你怎么解释？')
+    await wrapper.get('[data-testid="chat-send"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role="status"] .el-alert--warning').text()).toContain('开始回避')
     expect(wrapper.get('[data-testid="npc-NPC01"]').find('.el-tag').text()).toBe('回避中')
-    expect(wrapper.text()).toContain('甲在回避，暂时问不出什么。结束审讯后再来。')
+    expect(wrapper.text()).toContain('对方在回避。可以结束审讯后再回来。')
     expect(wrapper.get('[data-testid="conversation-log"]').text()).toContain(
       '甲：我现在不想再谈了。',
     )
@@ -433,7 +433,7 @@ describe('outdated page', () => {
       'POST /api/v1/sessions': () => json(201, result(fresh, 1)),
     })
     const wrapper = await mountView()
-    await wrapper.get('[data-testid="present-E03"]').trigger('click')
+    await wrapper.get('[data-testid="record-opening-quote"]').trigger('click')
     await flushPromises()
 
     // Restarting lives in the settings modal since the v3.0 HUD.
@@ -443,8 +443,10 @@ describe('outdated page', () => {
     await wrapper.get('[data-testid="confirm-restart"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('.feedback.error').exists()).toBe(false)
-    // The new game starts with an empty bag, so there is nothing to present yet.
-    expect(wrapper.find('[data-testid="present-E03"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="record-opening-quote"]').attributes('aria-pressed')).toBe(
+      'false',
+    )
+    localStorage.removeItem('tm-interview-quotes:00000000-0000-4000-8000-000000000001')
     wrapper.unmount()
   })
 
