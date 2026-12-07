@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import GameView from '../src/views/GameView.vue'
+import { useGameStore } from '../src/stores/game'
 import { useStageStore } from '../src/stores/stage'
 import {
   caseSummary,
@@ -47,34 +48,61 @@ describe('exploration shell', () => {
     expect(wrapper.get('#dossier').isVisible()).toBe(true)
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }))
     await flushPromises()
-    expect(wrapper.get('#dossier').isVisible()).toBe(false)
+    expect(wrapper.find('#dossier').exists()).toBe(false)
     await wrapper.get('[data-testid="open-settings"]').trigger('click')
     expect(wrapper.get('[data-testid="settings-modal"]').text()).toContain('再按 B 或 Esc 收起')
     wrapper.unmount()
   })
-  it('falls back to the in-flow floorplan survey without WebGL', async () => {
+  it('falls back to the in-flow floorplan and 2D map without WebGL', async () => {
     const { wrapper } = await mountWith()
     expect(wrapper.find('canvas.world3d').exists()).toBe(false)
     expect(wrapper.find('.backdrop').exists()).toBe(true)
     const plan = wrapper.get('#floorplan')
     expect(plan.isVisible()).toBe(true)
     expect(plan.classes()).toContain('inline')
-    expect(plan.find('[data-testid="action-A01"]').exists()).toBe(true)
-    // No blueprint, teleport or [M] toggle when there is no 3D floor to move around in.
+    // The blueprint stays available in 2D; tapping a room opens its window with the survey.
+    expect(plan.find('.blueprint').exists()).toBe(true)
+    expect(plan.find('.you').exists()).toBe(false)
+    await plan.get('[data-testid="room-S01"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="room-backdrop"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="action-A01"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="open-floorplan"]').exists()).toBe(false)
-    expect(wrapper.find('.blueprint').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('keeps the HUD to icons, a status capsule and the accusation shortcut', async () => {
+  it('keeps the HUD to system icons while the board sections own case tools', async () => {
     const { wrapper } = await mountWith()
     const icons = wrapper.get('.hud-icons').findAll('button')
-    expect(icons.map((b) => b.attributes('aria-label'))).toEqual(['设置', '侦探卷宗'])
+    expect(icons.map((b) => b.attributes('aria-label'))).toEqual(['设置'])
     const status = wrapper.get('.status')
     expect(status.text()).toContain('档案室')
     expect(status.text()).toContain('勘查 0/1')
     expect(status.find('[data-testid="phase"]').text()).toBe('调查')
-    expect(status.find('[data-testid="open-accusation"]').exists()).toBe(true)
+    // On the 2D board the tools live in sections, not the dock or the status capsule.
+    expect(wrapper.find('[data-testid="open-accusation"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="action-dock"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="board-accusation"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps one accusation entry in interrogation, where the dock is hidden', async () => {
+    const view = sessionView()
+    view.npcs = [npc()]
+    const { wrapper } = await mountWith(view)
+    const game = useGameStore()
+    const stage = useStageStore()
+    expect(stage.mode).toBe('scene')
+
+    game.view!.session.phase = 'INTERROGATION'
+    game.view!.session.active_npc_id = 'NPC01'
+    game.view!.npcs[0].is_active = true
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="action-dock"]').exists()).toBe(false)
+    const entries = wrapper.findAll('[data-testid="open-accusation"]')
+    expect(entries).toHaveLength(1)
+    expect(entries[0].text()).toBe('发起指控')
     wrapper.unmount()
   })
 
@@ -198,10 +226,53 @@ describe('exploration shell', () => {
     // Closing hands focus to the HUD button, so the next Tab walks on through the HUD.
     stage.dossier = null
     await flushPromises()
-    expect(document.activeElement).toBe(wrapper.get('[data-testid="dossier-evidence"]').element)
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="dock-evidence"]').element)
     stage.pointerLocked = true
     press('Tab')
     expect(stage.dossier).toBe('evidence')
+    wrapper.unmount()
+  })
+
+  it('teleports from a scene tab without collapsing the floorplan', async () => {
+    const { wrapper } = await mountWith()
+    const stage = useStageStore()
+    stage.world3d = true
+    stage.floorplanOpen = true
+    await flushPromises()
+
+    await wrapper.get('[data-testid="scene-tab-S01"]').trigger('click')
+    await flushPromises()
+
+    expect(stage.teleportTo?.sceneId).toBe('S01')
+    expect(stage.floorplanOpen).toBe(true)
+    expect(wrapper.get('#floorplan').isVisible()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('makes every blueprint room a reachable teleport target from the start', async () => {
+    const { wrapper } = await mountWith()
+    const stage = useStageStore()
+    stage.world3d = true
+    stage.floorplanOpen = true
+    await flushPromises()
+
+    // Only S01 is open in the backend view, but all four rooms are reachable.
+    const room = wrapper.get('[data-testid="room-S03"]')
+    expect(room.attributes('role')).toBe('button')
+    expect(room.attributes('tabindex')).toBe('0')
+    expect(room.attributes('data-open')).toBeDefined()
+    expect(room.element.parentElement?.textContent?.trim()).toBe('数据间')
+
+    await room.trigger('keydown', { key: 'Enter' })
+    expect(stage.teleportTo?.sceneId).toBe('S03')
+    expect(stage.floorplanOpen).toBe(true)
+
+    await wrapper.get('[data-testid="room-S04"]').trigger('keydown', { key: ' ' })
+    expect(stage.teleportTo?.sceneId).toBe('S04')
+
+    await wrapper.get('[data-testid="room-S02"]').trigger('click')
+    expect(stage.teleportTo?.sceneId).toBe('S02')
+    expect(stage.floorplanOpen).toBe(true)
     wrapper.unmount()
   })
 

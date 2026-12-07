@@ -20,16 +20,6 @@ let returnTo: HTMLElement | null = null
 
 const sessionId = computed(() => game.view?.session.session_id ?? null)
 const evidenceItems = computed(() => game.view?.evidence ?? [])
-const conflictCount = computed(() => {
-  const seen = new Set<string>()
-  for (const item of game.view?.timeline.items ?? []) {
-    for (const refItem of item.known_conflicts) {
-      const pair = [item.timeline_event_id, refItem.id].sort().join('::')
-      seen.add(pair)
-    }
-  }
-  return seen.size
-})
 
 function storageKey(id: string): string {
   return `tm_notes_${id}`
@@ -53,10 +43,6 @@ watch(draft, (value) => {
 
 function close() {
   stage.toggleNotes(false)
-}
-
-function openTimeline() {
-  stage.dossier = 'board'
 }
 
 function markCaret() {
@@ -164,15 +150,6 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="notes-header-actions">
-          <button
-            type="button"
-            class="notes-tab-link"
-            data-testid="notes-open-timeline"
-            @click="openTimeline"
-          >
-            冲突时间线
-            <span v-if="conflictCount > 0" class="conflict-pill">{{ conflictCount }}</span>
-          </button>
           <button
             type="button"
             class="notes-close"
@@ -328,42 +305,6 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.notes-tab-link {
-  min-height: 44px;
-  padding: 0 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: inherit;
-  font-size: 0.82rem;
-  color: var(--tm-paper);
-  background: var(--tm-cork-elevated);
-  border: 1px solid var(--tm-border);
-  border-radius: 6px;
-  cursor: pointer;
-  transition:
-    border-color var(--tm-motion-duration),
-    transform var(--tm-motion-duration);
-}
-
-.notes-tab-link:hover {
-  border-color: var(--tm-amber);
-}
-
-.conflict-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--tm-crimson-solid);
-  color: var(--tm-paper);
-  font-size: 0.72rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .notes-close {

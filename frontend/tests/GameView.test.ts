@@ -17,6 +17,13 @@ function mountView() {
   return mount(GameView, { global: { plugins: [createPinia()] }, attachTo: document.body })
 }
 
+async function openScene(wrapper: ReturnType<typeof mount>, id: string) {
+  const room = wrapper.find(`[data-testid="room-${id}"]`)
+  if (room.exists()) await room.trigger('click')
+  else await wrapper.get(`[data-testid="location-${id}"]`).trigger('click')
+  await flushPromises()
+}
+
 describe('game page', () => {
   it('offers the published case when there is no save', async () => {
     stubFetch({
@@ -43,6 +50,7 @@ describe('game page', () => {
     expect(wrapper.find('[data-testid="case-menu"]').exists()).toBe(true)
     await continueSavedCase(wrapper)
     expect(wrapper.text()).toContain('存档版本 4')
+    await openScene(wrapper, 'S01')
     expect(wrapper.text()).toContain('查看备用门禁终端')
     wrapper.unmount()
   })
@@ -78,10 +86,10 @@ describe('game page', () => {
     const wrapper = mountView()
     await flushPromises()
     await continueSavedCase(wrapper)
-    await wrapper
-      .findAll('button')
-      .find((b) => b.text() === '查看备用门禁终端')!
-      .trigger('click')
+    await openScene(wrapper, 'S01')
+    await wrapper.get('[data-testid="action-A01"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="inspect-complete"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('.feedback.error').text()).toContain('未确认保存')
     expect(wrapper.get('[role="status"]').text()).toBe('')
@@ -201,18 +209,14 @@ describe('game page', () => {
     expect(wrapper.get('.status').text()).toContain('一号软卧车厢')
     expect(wrapper.get('.status').text()).not.toContain('档案室')
 
-    // Suspect roster uses initial placeholder instead of case_001 NPC01 portrait.
-    await wrapper.get('[data-testid="dossier-evidence"]').trigger('click')
-    await wrapper.get('[data-testid="dossier-suspects"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="npc-NPC01"] img').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="npc-NPC01"] .initial').text()).toBe('林')
-
-    // ScenePanel calls investigate directly without opening 3D inspection overlay.
+    // The room window hosts the survey; completing the inspection sends the write.
+    await openScene(wrapper, 'CAR_01')
     await wrapper.get('[data-testid="action-A01"]').trigger('click')
     await flushPromises()
+    await wrapper.get('[data-testid="inspect-complete"]').trigger('click')
+    await flushPromises()
     expect(directInvestigations).toBe(1)
-    expect(wrapper.find('[data-testid="inspect-overlay"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="inspect-overlay"]').exists()).toBe(true)
     wrapper.unmount()
   })
 

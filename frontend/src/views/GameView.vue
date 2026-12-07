@@ -17,6 +17,7 @@ import ExploreHud from '../components/explore/ExploreHud.vue'
 import FloorplanOverlay from '../components/explore/FloorplanOverlay.vue'
 import DeviceInspectOverlay from '../components/explore/DeviceInspectOverlay.vue'
 import PhysicalInspectOverlay from '../components/explore/PhysicalInspectOverlay.vue'
+import RoomInvestigationModal from '../components/investigation/RoomInvestigationModal.vue'
 import MurderBoard from '../components/stage/MurderBoard.vue'
 import DetectiveNotes from '../components/stage/DetectiveNotes.vue'
 import DossierDrawer from '../components/stage/DossierDrawer.vue'
@@ -209,13 +210,12 @@ onUnmounted(() => {
         </div>
       </div>
       <template v-else>
-        <div v-if="showBoard" class="board-workspace" :class="{ 'with-notes': stage.notesOpen }">
+        <div v-if="showBoard" class="board-workspace">
           <MurderBoard :has3d="has3d">
             <template #scenes>
               <FloorplanOverlay />
             </template>
           </MurderBoard>
-          <DetectiveNotes docked />
         </div>
         <template v-else>
           <FloorplanOverlay />
@@ -223,15 +223,22 @@ onUnmounted(() => {
         </template>
         <DeviceInspectOverlay />
         <PhysicalInspectOverlay />
+        <RoomInvestigationModal />
 
-        <!-- Persistent Bottom 4-Action Dock -->
-        <nav class="action-dock" data-testid="action-dock" aria-label="案件底部工具栏">
+        <!-- Persistent dock: 3D exploration only; the 2D board carries the same tools as sections. -->
+        <nav
+          v-if="stage.world3d"
+          class="action-dock"
+          data-testid="action-dock"
+          aria-label="案件底部工具栏"
+        >
           <div class="action-dock-inner">
             <button
               type="button"
               class="dock-btn"
               data-testid="dock-evidence"
               :aria-pressed="stage.dossier === 'evidence'"
+              :aria-expanded="stage.dossier === 'evidence'"
               @click="stage.toggleDossier('evidence')"
             >
               <svg
@@ -247,7 +254,7 @@ onUnmounted(() => {
               >
                 <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
               </svg>
-              <span>线索搜索栏</span>
+              <span>证物与证词</span>
               <span v-if="evidenceCount > 0" class="dock-badge">{{ evidenceCount }}</span>
             </button>
 
@@ -272,7 +279,7 @@ onUnmounted(() => {
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
               </svg>
-              <span>冲突时间线</span>
+              <span>关系与时间线</span>
               <span v-if="timelineConflictCount > 0" class="dock-badge is-alert">
                 {{ timelineConflictCount }}处矛盾
               </span>
@@ -328,12 +335,12 @@ onUnmounted(() => {
                 <path d="M12 3v18" />
                 <path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2" />
               </svg>
-              <span>发起最终指控</span>
+              <span>发起指控</span>
             </button>
           </div>
         </nav>
       </template>
-      <DossierDrawer />
+      <DossierDrawer v-if="stage.world3d || stage.dossier || stage.mode === 'interrogation'" />
     </template>
     <PrologueOverlay />
     <SettingsModal />
@@ -349,7 +356,7 @@ onUnmounted(() => {
   max-width: 100%;
   min-width: 0;
   margin-top: 8px;
-  padding-bottom: 84px;
+  padding-bottom: 24px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
@@ -359,12 +366,6 @@ onUnmounted(() => {
 @media (max-width: 1119px) {
   .board-workspace {
     margin-top: 52px;
-  }
-}
-
-@media (min-width: 1120px) {
-  .board-workspace.with-notes {
-    grid-template-columns: minmax(0, 1fr) 368px;
   }
 }
 

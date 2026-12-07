@@ -110,33 +110,6 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
         </svg>
       </button>
       <button
-        type="button"
-        class="icon-btn"
-        data-testid="dossier-evidence"
-        :aria-label="
-          game.view?.evidence.length ? `侦探卷宗 证物 ${game.view.evidence.length}` : '侦探卷宗'
-        "
-        title="背包 · 侦探卷宗 [B]"
-        aria-controls="dossier"
-        :aria-expanded="stage.dossier !== null"
-        @click="stage.toggleDossier(stage.dossier ?? 'evidence')"
-      >
-        <svg
-          class="hud-svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-        </svg>
-        <span v-if="game.view?.evidence.length" class="badge">{{ game.view.evidence.length }}</span>
-      </button>
-      <button
         v-if="stage.world3d && exploring"
         type="button"
         class="icon-btn"
@@ -204,14 +177,14 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
       </p>
       <p class="saved">已自动保存于 {{ savedAt }} · 存档版本 {{ session.state_version }}</p>
       <ElButton
-        v-if="(exploring || stage.mode === 'interrogation') && canAccuse"
+        v-if="stage.mode === 'interrogation' && canAccuse"
         type="danger"
         size="small"
         data-testid="open-accusation"
         :disabled="game.busy"
         @click="game.openAccusation()"
       >
-        发起指控{{ stage.world3d ? ' [F]' : '' }}
+        发起指控
       </ElButton>
     </section>
 
@@ -324,18 +297,6 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
 .board-return-btn:hover {
   transform: translateY(-1px);
   border-color: var(--tm-paper);
-}
-.badge {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  min-width: 18px;
-  padding: 0 4px;
-  border-radius: 9px;
-  font-size: 0.7rem;
-  line-height: 18px;
-  color: var(--tm-ink);
-  background: var(--tm-amber);
 }
 .status {
   position: fixed;

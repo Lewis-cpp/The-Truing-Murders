@@ -32,19 +32,20 @@ watch(
   () => stage.dossier,
   (now, before) => {
     if (now && !before) {
-      // Opened from the 3D view (nothing focused): closing lands on the HUD's dossier button,
-      // so the next Tab moves on through the HUD instead of reopening the drawer.
+      // Opened from the 3D view (nothing focused): closing lands on the bottom dock's
+      // evidence button, so the next Tab moves on through the stage controls.
       const active = document.activeElement as HTMLElement | null
       returnTo =
         active && active !== document.body
           ? active
-          : document.querySelector<HTMLElement>('[data-testid="dossier-evidence"]')
+          : document.querySelector<HTMLElement>('[data-testid="dock-evidence"]')
       void nextTick(() => el.value?.focus())
     } else if (!now && before) {
       if (returnTo?.isConnected) returnTo.focus()
       returnTo = null
     }
   },
+  { immediate: true },
 )
 </script>
 

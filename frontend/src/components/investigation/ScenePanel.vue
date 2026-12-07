@@ -6,10 +6,12 @@ import { useStageStore } from '../../stores/stage'
 
 const game = useGameStore()
 const stage = useStageStore()
-// On the 3D floor the list opens the same inspection shell as using the prop in the world
-// (with its "直接完成勘验" shortcut); without WebGL it investigates at once.
+const props = defineProps<{ actionsOnly?: boolean }>()
+// On the 3D floor and inside the 2D room window the list opens the same inspection shell as
+// using the prop in the world (with its "直接完成勘验" shortcut); without either it investigates
+// at once.
 function survey(sceneId: string, actionId: string) {
-  if (stage.world3d) stage.inspect = { actionId, review: false }
+  if (stage.world3d || stage.roomSceneId) stage.inspect = { actionId, review: false }
   else void game.investigate(sceneId, actionId)
 }
 
@@ -29,14 +31,14 @@ const canInvestigate = computed(
       class="survey tm-panel"
       :aria-labelledby="`survey-${scene.scene_id}`"
     >
-      <header class="head">
+      <header v-if="!props.actionsOnly" class="head">
         <p class="eyebrow">本室勘查</p>
         <h2 :id="`survey-${scene.scene_id}`" class="room">{{ scene.name }}</h2>
         <span class="progress">
           {{ scene.actions.filter((a) => a.completed).length }}/{{ scene.actions.length }}
         </span>
       </header>
-      <p class="description">{{ scene.description }}</p>
+      <p v-if="!props.actionsOnly" class="description">{{ scene.description }}</p>
       <ul class="actions">
         <li
           v-for="action in scene.actions"

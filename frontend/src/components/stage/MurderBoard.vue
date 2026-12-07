@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { NpcView, RelationshipEdge, RelationshipNode } from '../../api/types'
 import { portraitFor, stateLabel } from '../../assets/stageManifest'
 import { useGameStore } from '../../stores/game'
 import { useStageStore } from '../../stores/stage'
+import EvidencePanel from '../evidence/EvidencePanel.vue'
+import TimelineTrace from './TimelineTrace.vue'
 
 const props = defineProps<{
   has3d: boolean
@@ -12,6 +14,82 @@ const props = defineProps<{
 const game = useGameStore()
 const stage = useStageStore()
 const failedPortraits = reactive<Record<string, boolean>>({})
+
+const relationsEl = ref<HTMLElement | null>(null)
+const threads = ref<Array<{ id: string; d: string; conflict: boolean }>>([])
+let threadObserver: ResizeObserver | null = null
+let threadRaf = 0
+
+function measureThreads() {
+  const root = relationsEl.value
+  if (!root || typeof window.matchMedia !== 'function') return
+  if (window.matchMedia('(max-width: 760px)').matches) {
+    threads.value = []
+    return
+  }
+  const rootRect = root.getBoundingClientRect()
+  const nodeRects = new Map<string, DOMRect>()
+  for (const node of root.querySelectorAll<HTMLElement>('[data-board-node]')) {
+    const id = node.dataset.boardNode
+    if (id) nodeRects.set(id, node.getBoundingClientRect())
+  }
+  const candidates: Array<{ id: string; d: string; conflict: boolean }> = []
+  for (const event of root.querySelectorAll<HTMLElement>('[data-timeline-event]')) {
+    const anchor = event.querySelector<HTMLElement>('[data-thread-anchor]')
+    if (!anchor) continue
+    const anchorRect = anchor.getBoundingClientRect()
+    const participants = (event.dataset.participants ?? '').split(',').filter(Boolean)
+    const conflict = event.dataset.conflict === '1'
+    for (const participant of participants) {
+      const nodeRect = nodeRects.get(participant)
+      if (!nodeRect) continue
+      const x1 = nodeRect.left + nodeRect.width / 2 - rootRect.left
+      const y1 = nodeRect.bottom - rootRect.top
+      const x2 = anchorRect.left + anchorRect.width / 2 - rootRect.left
+      const y2 = anchorRect.top + anchorRect.height / 2 - rootRect.top
+      if (y2 <= y1) continue
+      const sag = Math.max(24, (y2 - y1) * 0.32)
+      candidates.push({
+        id: `${event.dataset.timelineEvent}-${participant}`,
+        conflict,
+        d: `M${x1.toFixed(1)} ${y1.toFixed(1)} C${x1.toFixed(1)} ${(y1 + sag).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - sag).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`,
+      })
+    }
+  }
+  candidates.sort((a, b) => Number(b.conflict) - Number(a.conflict))
+  threads.value = candidates.slice(0, 18)
+}
+
+function scheduleThreads() {
+  if (typeof window === 'undefined') return
+  if (typeof requestAnimationFrame !== 'function') {
+    measureThreads()
+    return
+  }
+  cancelAnimationFrame(threadRaf)
+  threadRaf = requestAnimationFrame(measureThreads)
+}
+
+onMounted(() => {
+  scheduleThreads()
+  window.addEventListener('resize', scheduleThreads)
+  if (typeof ResizeObserver !== 'undefined' && relationsEl.value) {
+    threadObserver = new ResizeObserver(scheduleThreads)
+    threadObserver.observe(relationsEl.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof requestAnimationFrame === 'function') cancelAnimationFrame(threadRaf)
+  window.removeEventListener('resize', scheduleThreads)
+  threadObserver?.disconnect()
+})
+
+watch(
+  [() => game.view?.timeline, () => game.view?.relationships],
+  () => void nextTick(scheduleThreads),
+  { deep: true },
+)
 
 const phaseLabels: Record<string, string> = {
   INVESTIGATION: '现场调查',
@@ -27,6 +105,17 @@ const caseId = computed(() => session.value?.case_id ?? null)
 const canInterrogate = computed(
   () => session.value?.available_actions.includes('SET_INTERROGATION') ?? false,
 )
+const canAccuse = computed(
+  () => session.value?.available_actions.includes('OPEN_ACCUSATION') ?? false,
+)
+
+const accusationNote = computed(() => {
+  if (!canAccuse.value) return '当前阶段不能发起指控，请先完成现场调查。'
+  const pending = actionStats.value.pendingEnabled.length
+  return pending > 0
+    ? `仍有 ${pending} 处现场勘查点待调查，也可以随时发起指控。`
+    : '关键区域与人员均已触达，可以发起最终指控。'
+})
 
 const briefingText = computed(() => {
   const intro = game.view?.intro_text?.trim()
@@ -85,7 +174,7 @@ const nextStepHint = computed(() => {
   const conflicts = timelineConflictCount.value
   const contactable = view.npcs.filter((n) => n.is_contactable)
   if (conflicts > 0 && contactable.length > 0) {
-    return `时间线已发现 ${conflicts} 处矛盾，点击嫌疑人拍立得进入 AI 审讯或打开冲突时间线核对。`
+    return `时间线已发现 ${conflicts} 处矛盾，点击嫌疑人拍立得进入 AI 审讯，或打开关系与时间线核对。`
   }
   if (evidenceConflictCount.value > 0 && contactable.length > 0) {
     return `已有 ${evidenceConflictCount.value} 项物证存在疑点冲突，可向相关嫌疑人出示证物追问。`
@@ -101,7 +190,7 @@ const nextStepHint = computed(() => {
     view.session.phase === 'DEEP_INVESTIGATION' ||
     view.session.available_actions.includes('OPEN_ACCUSATION')
   ) {
-    return '关键区域与人员均已触达，可复核线索搜索栏与冲突时间线，准备就绪后发起最终指控。'
+    return '关键区域与人员均已触达，可复核证物与证词、关系与时间线，准备就绪后发起指控。'
   }
   return '浏览案情关系板与现场勘查记录，点击嫌疑人拍立得展开调查。'
 })
@@ -494,15 +583,57 @@ function enterWorld3d() {
       </div>
     </div>
 
+    <!-- Integrated Scene / Location Investigation Panel -->
+    <section
+      class="scenes-section"
+      data-testid="board-scenes"
+      aria-labelledby="board-scenes-heading"
+    >
+      <div class="section-bar">
+        <h2 id="board-scenes-heading" class="section-heading">现场勘查点</h2>
+        <p class="section-note">
+          已完成 {{ actionStats.completed }}/{{ actionStats.total }} 项调查 · 切换房间直接勘查
+        </p>
+      </div>
+      <div class="scenes-host">
+        <slot name="scenes" />
+      </div>
+    </section>
+
+    <!-- Evidence library: the dock's evidence tool, inline in the scroll flow. -->
+    <section
+      class="board-section"
+      data-testid="board-evidence"
+      aria-labelledby="board-evidence-heading"
+    >
+      <div class="section-bar">
+        <h2 id="board-evidence-heading" class="section-heading">证据卷宗</h2>
+        <p class="section-note">
+          已获证物 {{ game.view?.evidence.length ?? 0 }} 件 · 点击查看详情与证词
+        </p>
+      </div>
+      <EvidencePanel board />
+    </section>
+
     <!-- Center Polaroid Relationship Board -->
     <section
+      ref="relationsEl"
       class="relationship-section"
       data-testid="polaroid-board"
       aria-labelledby="board-relations-heading"
     >
+      <svg v-if="threads.length" class="case-threads" aria-hidden="true">
+        <path
+          v-for="thread in threads"
+          :key="thread.id"
+          :d="thread.d"
+          :class="{ 'is-conflict': thread.conflict }"
+        />
+      </svg>
+
       <div class="section-bar">
-        <h2 id="board-relations-heading" class="section-heading">人物关系板</h2>
-        <p class="section-note">点击嫌疑人拍立得直接进入 AI 审讯</p>
+        <h2 id="board-relations-heading" class="section-heading">人物关系与时间线</h2>
+        <p class="section-note">点击嫌疑人拍立得进入 AI 审讯 · 时间线在下方</p>
       </div>
 
       <div v-if="boardNodes.length" class="polaroid-stage">
@@ -650,23 +781,31 @@ function enterWorld3d() {
           <span>{{ item.toName }}</span>
         </li>
       </ul>
+
+      <div class="timeline-integrated" data-testid="board-timeline">
+        <TimelineTrace />
+      </div>
     </section>
 
-    <!-- Integrated Scene / Location Investigation Panel -->
+    <!-- Accusation CTA: the confirmation flow stays full-screen. -->
     <section
-      class="scenes-section"
-      data-testid="board-scenes"
-      aria-labelledby="board-scenes-heading"
+      class="board-section"
+      data-testid="board-accusation"
+      aria-labelledby="board-accusation-heading"
     >
       <div class="section-bar">
-        <h2 id="board-scenes-heading" class="section-heading">现场勘查点</h2>
-        <p class="section-note">
-          已完成 {{ actionStats.completed }}/{{ actionStats.total }} 项调查 · 切换房间直接勘查
-        </p>
+        <h2 id="board-accusation-heading" class="section-heading">发起指控</h2>
+        <p class="section-note">{{ accusationNote }}</p>
       </div>
-      <div class="scenes-host">
-        <slot name="scenes" />
-      </div>
+      <button
+        type="button"
+        class="board-accuse-btn"
+        data-testid="board-accusation-submit"
+        :disabled="!canAccuse || game.busy"
+        @click="game.openAccusation()"
+      >
+        发起指控
+      </button>
     </section>
   </section>
 </template>
@@ -946,10 +1085,54 @@ function enterWorld3d() {
 
 /* Polaroid Relationship Board */
 .relationship-section,
-.scenes-section {
+.scenes-section,
+.board-section {
   display: grid;
   gap: 12px;
   min-width: 0;
+}
+
+.relationship-section {
+  position: relative;
+}
+
+.case-threads {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.case-threads path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--tm-crimson) 55%, transparent);
+  stroke-width: 1;
+  opacity: 0.34;
+}
+
+.case-threads path.is-conflict {
+  stroke: var(--tm-crimson-text);
+  stroke-width: 1.4;
+  opacity: 0.58;
+}
+
+.relationship-section > .section-bar,
+.polaroid-stage,
+.mobile-edge-list {
+  position: relative;
+  z-index: 3;
+}
+
+.timeline-integrated .trace-head,
+.timeline-integrated .trace-time,
+.timeline-integrated .trace-rail,
+.timeline-integrated .trace-card,
+.timeline-integrated .trace-empty {
+  position: relative;
+  z-index: 3;
 }
 
 .section-bar {
@@ -971,6 +1154,37 @@ function enterWorld3d() {
   margin: 0;
   font-size: 0.82rem;
   color: var(--tm-text-muted);
+}
+
+.timeline-integrated {
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.board-accuse-btn {
+  width: fit-content;
+  min-height: 46px;
+  padding: 10px 22px;
+  border: 1px solid var(--tm-crimson);
+  border-radius: 8px;
+  background: var(--tm-crimson-solid);
+  color: var(--tm-paper);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform var(--tm-motion-duration),
+    border-color var(--tm-motion-duration);
+}
+
+.board-accuse-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--tm-paper);
+}
+
+.board-accuse-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .polaroid-stage {

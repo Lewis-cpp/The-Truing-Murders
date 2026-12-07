@@ -107,6 +107,7 @@ export const useStageStore = defineStore('stage', () => {
   const webglFallback = ref<WebglFallbackReason | null>(null)
   const pointerLocked = ref(false)
   const floorplanOpen = ref(false)
+  const roomSceneId = ref<string | null>(null)
   const region = ref<RegionId>('S01')
   const target = ref<string | null>(null)
   const openDoors = ref<string[]>([])
@@ -169,6 +170,7 @@ export const useStageStore = defineStore('stage', () => {
     dossier: dossier.value !== null,
     notes: notesOpen.value,
     floorplan: floorplanOpen.value,
+    room: roomSceneId.value !== null,
     inspect: inspect.value !== null,
     peek: peekEvidenceId.value !== null,
     stage: mode.value !== 'scene' && mode.value !== 'lobby',
@@ -189,6 +191,7 @@ export const useStageStore = defineStore('stage', () => {
       floorplanOpen.value = false
       notesOpen.value = false
       lobbyOpen.value = false
+      roomSceneId.value = null
       viewMode.value = caseId === WORLD_CASE_ID ? 'world3d' : 'board'
     },
     { immediate: true, flush: 'sync' },
@@ -196,6 +199,16 @@ export const useStageStore = defineStore('stage', () => {
 
   function showScene(id: string) {
     chosenSceneId.value = id
+  }
+
+  /** 2D board: open a room's independent investigation window. */
+  function openRoom(id: string) {
+    chosenSceneId.value = id
+    roomSceneId.value = id
+  }
+
+  function closeRoom() {
+    roomSceneId.value = null
   }
 
   function toggleDossier(tab: DossierTab) {
@@ -211,6 +224,8 @@ export const useStageStore = defineStore('stage', () => {
     if (next === 'board') {
       floorplanOpen.value = false
       pointerLocked.value = false
+    } else {
+      roomSceneId.value = null
     }
   }
 
@@ -266,8 +281,8 @@ export const useStageStore = defineStore('stage', () => {
   }
 
   function requestTeleport(id: string) {
+    if (game.view?.scenes.some((scene) => scene.scene_id === id)) showScene(id)
     teleportTo.value = { sceneId: id, n: (teleportTo.value?.n ?? 0) + 1 }
-    floorplanOpen.value = false
   }
 
   function rememberEvidence(actionId: string, ids: string[]) {
@@ -321,6 +336,7 @@ export const useStageStore = defineStore('stage', () => {
     webglFallback,
     pointerLocked,
     floorplanOpen,
+    roomSceneId,
     region,
     regionLabel,
     target,
@@ -335,6 +351,8 @@ export const useStageStore = defineStore('stage', () => {
     interviewQuotes,
     overlays,
     showScene,
+    openRoom,
+    closeRoom,
     toggleDossier,
     openHome,
     enterCase,
