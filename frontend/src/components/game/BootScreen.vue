@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
-import { resumeBootAudio, startBootSoundtrack } from '../../world3d/spatialAudio'
+import { useAudio } from '../../composables/useAudio'
 import DetectiveMark from './DetectiveMark.vue'
 
 const emit = defineEmits<{ complete: [] }>()
 const leadInMs = 4200
 const titleAtMs = 1806
+// This is the 54.4% keyframe where the title reaches full opacity.
+const titleFullMs = titleAtMs + Math.round((leadInMs - titleAtMs) * 0.544)
+const matchLengthSeconds = 0.52
+const openingWindowSeconds = 0.9
 const dissolveMs = 760
 const endsAtMs = leadInMs + dissolveMs
 const timing = {
@@ -14,15 +18,70 @@ const timing = {
   '--boot-dissolve': `${dissolveMs}ms`,
 }
 let timer: ReturnType<typeof setTimeout>
-let stopAudio: (() => void) | null = null
+let audioTimer: ReturnType<typeof setTimeout>
+const audio = useAudio()
+const soundtrackUrl = `${import.meta.env.BASE_URL}audio/boot-foley.wav`
 let startedAt = 0
 let finished = false
+let playback: {
+  context: AudioContext
+  recording: Promise<AudioBuffer | null>
+  request: AbortController
+} | null = null
+let volume: GainNode | null = null
+
+function stopAudio() {
+  volume?.disconnect()
+  volume = null
+  playback?.request.abort()
+  void playback?.context.close().catch(() => undefined)
+  playback = null
+}
 
 async function tryAudio() {
-  if (finished || stopAudio) return
-  await resumeBootAudio()
-  if (!finished && !stopAudio) {
-    stopAudio = startBootSoundtrack(performance.now() - startedAt, titleAtMs, endsAtMs)
+  if (
+    finished ||
+    volume ||
+    performance.now() - startedAt >= titleFullMs ||
+    audio.muted.value ||
+    audio.volume.value <= 0 ||
+    !window.AudioContext
+  )
+    return
+
+  if (!playback) {
+    const context = new AudioContext()
+    const request = new AbortController()
+    const recording = fetch(soundtrackUrl, { signal: request.signal })
+      .then(async (response) =>
+        response.ok ? context.decodeAudioData(await response.arrayBuffer()) : null,
+      )
+      .catch(() => null)
+    playback = { context, recording, request }
+  }
+  const { context, recording } = playback
+  const [buffer] = await Promise.all([recording, context.resume().catch(() => undefined)])
+  const offset = (performance.now() - startedAt) / 1000
+  if (!buffer || volume || finished || context.state !== 'running' || offset >= buffer.duration)
+    return
+
+  const output = context.createGain()
+  output.gain.value = audio.volume.value
+  output.connect(context.destination)
+  volume = output
+  const play = (when: number, from: number, duration = buffer.duration - from) => {
+    const source = context.createBufferSource()
+    source.buffer = buffer
+    source.connect(output)
+    source.start(when, from, duration)
+  }
+  if (offset < openingWindowSeconds) {
+    // Keep the entire match strike even on a cold load, then align the page turn to the title.
+    const titleAt = titleAtMs / 1000
+    play(0, 0, matchLengthSeconds)
+    play(context.currentTime + titleAt - offset, titleAt)
+  } else {
+    play(0, offset)
   }
 }
 
@@ -41,6 +100,7 @@ function onKeydown(event: KeyboardEvent) {
 onMounted(() => {
   startedAt = performance.now()
   timer = setTimeout(finish, endsAtMs + 200)
+  audioTimer = setTimeout(stopAudio, titleFullMs)
   window.addEventListener('click', tryAudio)
   window.addEventListener('keydown', onKeydown)
   void tryAudio()
@@ -49,7 +109,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   finished = true
   clearTimeout(timer)
-  stopAudio?.()
+  clearTimeout(audioTimer)
+  stopAudio()
   window.removeEventListener('click', tryAudio)
   window.removeEventListener('keydown', onKeydown)
 })

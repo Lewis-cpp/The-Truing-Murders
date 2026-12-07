@@ -27,13 +27,12 @@ function envelope(
   attack: number,
   decay: number,
   at = c.currentTime,
-  output: AudioNode = c.destination,
 ) {
   const gain = c.createGain()
   gain.gain.setValueAtTime(0.0001, at)
   gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), at + attack)
   gain.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay)
-  gain.connect(output)
+  gain.connect(c.destination)
   return gain
 }
 
@@ -112,75 +111,6 @@ export function playCue(cue: Cue, surface: Surface = 'terrazzo') {
     case 'key':
       tone(c, envelope(c, 0.05 * v, 0.002, 0.04), 'sine', 1250, 1200, 0.04)
       break
-  }
-}
-
-export async function resumeBootAudio() {
-  const audio = useAudio()
-  if (audio.muted.value || audio.volume.value <= 0) return
-  const c = context()
-  if (c && c.state !== 'running') await c.resume().catch(() => undefined)
-}
-
-export function startBootSoundtrack(elapsedMs: number, titleAtMs: number, endsAtMs: number) {
-  const audio = useAudio()
-  const c = ctx
-  // Align to the visuals after the browser allows audio, even if it takes a click.
-  if (!c || c.state !== 'running' || audio.muted.value || audio.volume.value <= 0) return null
-  const ignitionMs = 65
-  const emberMs = 150
-  if (elapsedMs >= endsAtMs) return null
-
-  const now = c.currentTime
-  const at = (timeMs: number) => now + Math.max(0, timeMs - elapsedMs) / 1000
-  const end = at(endsAtMs)
-  const mix = c.createGain()
-  mix.gain.value = audio.volume.value * 1.35
-  mix.connect(c.destination)
-
-  if (elapsedMs < ignitionMs + 110) {
-    const spark = at(ignitionMs)
-    const catchTime = spark + 0.044
-    burst(c, envelope(c, 0.29, 0.002, 0.04, spark, mix), 'bandpass', 3900, 0.055, spark)
-    burst(c, envelope(c, 0.21, 0.009, 0.12, catchTime, mix), 'highpass', 1650, 0.16, catchTime)
-  }
-
-  if (elapsedMs < titleAtMs + 130) {
-    const scan = at(titleAtMs)
-    tone(c, envelope(c, 0.14, 0.018, 0.29, scan, mix), 'sine', 510, 1540, 0.31, scan)
-    burst(c, envelope(c, 0.1, 0.014, 0.15, scan, mix), 'bandpass', 2800, 0.18, scan)
-  }
-
-  const embers = c.createBufferSource()
-  embers.buffer = noise
-  embers.loop = true
-  const filter = c.createBiquadFilter()
-  filter.type = 'bandpass'
-  filter.frequency.value = 3400
-  filter.Q.value = 0.65
-  const crackle = c.createGain()
-  embers.connect(filter).connect(crackle).connect(mix)
-  const start = at(emberMs)
-  const sustain = Math.min(start + 0.13, start + (end - start) * 0.35)
-  const fade = Math.max(sustain, end - 0.14)
-  const bed = 0.034
-  crackle.gain.setValueAtTime(0.0001, start)
-  crackle.gain.linearRampToValueAtTime(bed, sustain)
-  for (let pop = sustain + 0.11; pop + 0.055 < fade; pop += 0.12 + Math.random() * 0.34) {
-    crackle.gain.setValueAtTime(bed, pop)
-    crackle.gain.linearRampToValueAtTime(0.067 + Math.random() * 0.04, pop + 0.006)
-    crackle.gain.exponentialRampToValueAtTime(bed, pop + 0.048)
-  }
-  crackle.gain.setValueAtTime(bed, fade)
-  crackle.gain.linearRampToValueAtTime(0.0001, end)
-  embers.start(start)
-  embers.stop(end)
-  const disconnect = () => mix.disconnect()
-  embers.onended = disconnect
-  return () => {
-    embers.onended = null
-    embers.stop()
-    disconnect()
   }
 }
 

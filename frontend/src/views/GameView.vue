@@ -44,6 +44,7 @@ const booting = ref(shouldPlayBoot())
 
 function finishBoot() {
   booting.value = false
+  audio.syncAmbient()
   try {
     sessionStorage.setItem(bootKey, '1')
   } catch {
@@ -101,7 +102,7 @@ const canAccuse = computed(
 )
 
 function unlockAudio() {
-  audio.unlock()
+  audio.unlock(!booting.value)
 }
 
 // Starting an interrogation from the roster or board hands the whole stage to it.

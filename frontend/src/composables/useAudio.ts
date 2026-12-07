@@ -79,10 +79,10 @@ function syncAmbient() {
   }
 }
 
-function unlock() {
+function unlock(playAmbient = true) {
   if (!unlocked.value) {
     unlocked.value = true
-    syncAmbient()
+    if (playAmbient) syncAmbient()
   }
 }
 
