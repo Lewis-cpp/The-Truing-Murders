@@ -330,7 +330,10 @@ onMounted(() => {
   if (stage.prologueOpen) {
     watch(
       () => stage.prologueOpen,
-      () => void initEngine(),
+      () => {
+        // Give the browser a frame to remove the overlay before compiling the first 3D frame.
+        requestAnimationFrame(() => requestAnimationFrame(() => void initEngine()))
+      },
       { once: true, flush: 'post' },
     )
   } else {

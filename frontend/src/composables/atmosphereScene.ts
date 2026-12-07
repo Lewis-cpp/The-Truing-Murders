@@ -51,8 +51,14 @@ export interface AtmosphereScene {
 }
 
 export function createAtmosphereScene(canvas: HTMLCanvasElement): AtmosphereScene {
-  // Throws when WebGL is unavailable; the caller falls back to the CSS-only layers.
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false })
+  // Use the CSS layers when this decorative effect would require software rendering.
+  const context = canvas.getContext('webgl2', {
+    alpha: true,
+    antialias: false,
+    failIfMajorPerformanceCaveat: true,
+  })
+  if (!context) throw new Error('Hardware WebGL unavailable for backdrop effects')
+  const renderer = new THREE.WebGLRenderer({ canvas, context })
   renderer.setClearColor(0x000000, 0)
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 50)
