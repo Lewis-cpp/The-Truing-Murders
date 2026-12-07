@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted } from 'vue'
 import DetectiveMark from './DetectiveMark.vue'
 
 const emit = defineEmits<{ complete: [] }>()
+const leadInMs = 4200
+const dissolveMs = 760
+const timing = {
+  '--boot-lead-in': `${leadInMs}ms`,
+  '--boot-dissolve': `${dissolveMs}ms`,
+}
 let timer: ReturnType<typeof setTimeout>
-const ending = ref(false)
 
 function finish() {
   clearTimeout(timer)
@@ -16,10 +21,7 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onMounted(() => {
-  timer = setTimeout(() => {
-    ending.value = true
-    timer = setTimeout(finish, 1000)
-  }, 6250)
+  timer = setTimeout(finish, leadInMs + dissolveMs + 200)
   window.addEventListener('keydown', onKeydown)
 })
 
@@ -32,7 +34,7 @@ onBeforeUnmount(() => {
 <template>
   <section
     class="boot-screen"
-    :class="{ 'is-ending': ending }"
+    :style="timing"
     aria-label="游戏启动动画"
     data-testid="boot-screen"
     @animationend.self="finish"
@@ -58,8 +60,9 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: #070909;
+  background: #000;
   color: #eee5cf;
+  animation: reveal-menu var(--boot-dissolve) ease-out var(--boot-lead-in) both;
 }
 .boot-brand {
   position: relative;
@@ -70,22 +73,15 @@ onBeforeUnmount(() => {
 }
 .boot-emblem {
   width: min(42vw, 228px);
+  animation: emblem-dissolve var(--boot-dissolve) cubic-bezier(0.35, 0, 0.62, 1) var(--boot-lead-in)
+    both;
 }
 .boot-mark {
-  animation: emblem 5.3s both;
+  animation: emblem var(--boot-lead-in) both;
 }
-.boot-screen.is-ending {
-  pointer-events: none;
-  animation: boot-dissolve 850ms ease-in both;
-}
-.is-ending .boot-emblem {
-  animation: emblem-dissolve 850ms cubic-bezier(0.35, 0, 0.62, 1) both;
-}
-.is-ending .skip {
-  visibility: hidden;
-}
-@keyframes boot-dissolve {
-  from {
+@keyframes reveal-menu {
+  0%,
+  88% {
     opacity: 1;
   }
   to {
@@ -98,8 +94,11 @@ onBeforeUnmount(() => {
     filter: blur(0);
     opacity: 1;
   }
-  42% {
+  40% {
     opacity: 0.9;
+  }
+  88% {
+    opacity: 0.04;
   }
   to {
     transform: scale(5);
@@ -115,7 +114,7 @@ onBeforeUnmount(() => {
     serif;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  animation: wordmark 4.8s both;
+  animation: wordmark var(--boot-lead-in) both;
 }
 .shutter {
   position: absolute;
@@ -123,7 +122,7 @@ onBeforeUnmount(() => {
   background:
     repeating-linear-gradient(0deg, #ddbd8522 0 1px, transparent 1px 5px),
     radial-gradient(ellipse at 50% 48%, #785b2b55, transparent 54%);
-  animation: sweep 6.25s both;
+  animation: sweep var(--boot-lead-in) both;
 }
 .skip {
   position: absolute;
@@ -135,6 +134,7 @@ onBeforeUnmount(() => {
   color: inherit;
   cursor: pointer;
   font: inherit;
+  animation: hide-skip var(--boot-lead-in) step-end forwards;
 }
 .skip kbd {
   margin-left: 4px;
@@ -150,7 +150,7 @@ onBeforeUnmount(() => {
   38% {
     opacity: 0.45;
   }
-  68%,
+  88%,
   100% {
     opacity: 1;
     transform: scale(1);
@@ -163,9 +163,13 @@ onBeforeUnmount(() => {
     opacity: 0;
     transform: translateY(8px);
   }
-  80%,
-  100% {
+  74%,
+  95% {
     opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
     transform: translateY(0);
   }
 }
@@ -182,12 +186,18 @@ onBeforeUnmount(() => {
     opacity: 0.23;
   }
 }
+@keyframes hide-skip {
+  to {
+    visibility: hidden;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .boot-screen,
   .boot-mark,
   .boot-brand h1,
-  .boot-screen.is-ending,
-  .is-ending .boot-emblem,
-  .shutter {
+  .boot-emblem,
+  .shutter,
+  .skip {
     animation: none;
   }
 }
