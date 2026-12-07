@@ -378,7 +378,7 @@ export function labelMaterial(text: string, tint = '#e6e2d8'): THREE.MeshStandar
   return material
 }
 
-const portraitCache = new Map<string, THREE.CanvasTexture>()
+const portraitCache = new Map<string, Promise<THREE.CanvasTexture | null>>()
 let shadowTex: THREE.CanvasTexture | null = null
 
 /** Soft radial floor contact shadow for grounding 2.5D portrait figures in the corridor. */
@@ -1002,30 +1002,35 @@ function processPortraitImage(img: HTMLImageElement, target: HTMLCanvasElement) 
 
 /** Loads a painted portrait .webp and keys out its dark slate backdrop into a clean
  *  transparent CanvasTexture for 2.5D corridor rendering. Cached by URL. */
-export function portraitCutoutTexture(url: string): THREE.CanvasTexture {
+export function portraitCutoutTexture(url: string): Promise<THREE.CanvasTexture | null> {
   const hit = portraitCache.get(url)
   if (hit) return hit
-  const el = document.createElement('canvas')
-  el.width = 2
-  el.height = 2
-  const texture = new THREE.CanvasTexture(el)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
-  texture.minFilter = THREE.LinearMipmapLinearFilter
-  texture.magFilter = THREE.LinearFilter
-  portraitCache.set(url, texture)
-
-  if (typeof Image !== 'undefined' && !/jsdom/i.test(navigator.userAgent)) {
+  const pending = new Promise<THREE.CanvasTexture | null>((resolve) => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.onload = () => {
-      if (!portraitCache.has(url)) return
-      processPortraitImage(img, el)
-      texture.needsUpdate = true
+      if (portraitCache.get(url) !== pending) {
+        resolve(null)
+        return
+      }
+      try {
+        const el = document.createElement('canvas')
+        processPortraitImage(img, el)
+        const texture = new THREE.CanvasTexture(el)
+        texture.colorSpace = THREE.SRGBColorSpace
+        texture.anisotropy = 4
+        texture.minFilter = THREE.LinearMipmapLinearFilter
+        texture.magFilter = THREE.LinearFilter
+        resolve(texture)
+      } catch {
+        resolve(null)
+      }
     }
+    img.onerror = () => resolve(null)
     img.src = url
-  }
-  return texture
+  })
+  portraitCache.set(url, pending)
+  return pending
 }
 
 /** Rain running down glass: a mostly transparent sheet with streaks. */
@@ -1055,7 +1060,7 @@ export function disposeTextures() {
     m.dispose()
   }
   cache.clear()
-  for (const t of portraitCache.values()) t.dispose()
+  for (const pending of portraitCache.values()) void pending.then((texture) => texture?.dispose())
   portraitCache.clear()
   shadowTex?.dispose()
   shadowTex = null

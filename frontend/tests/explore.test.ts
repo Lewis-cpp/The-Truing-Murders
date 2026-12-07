@@ -5,7 +5,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import GameView from '../src/views/GameView.vue'
 import { useStageStore } from '../src/stores/stage'
-import { caseSummary, evidence, json, npc, sessionView, stubFetch } from './fixtures'
+import {
+  caseSummary,
+  continueSavedCase,
+  evidence,
+  json,
+  npc,
+  sessionView,
+  stubFetch,
+} from './fixtures'
 
 beforeEach(() => {
   localStorage.clear()
@@ -25,10 +33,25 @@ async function mountWith(view = sessionView(), extra: Record<string, () => Respo
   const fetchMock = stubFetch(routes)
   const wrapper = mount(GameView, { attachTo: document.body })
   await flushPromises()
+  await continueSavedCase(wrapper)
   return { wrapper, fetchMock, setView: (next: typeof view) => (current = next) }
 }
 
 describe('exploration shell', () => {
+  it('opens the backpack with B even on the floorplan and closes it with B', async () => {
+    const { wrapper } = await mountWith()
+    const stage = useStageStore()
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }))
+    await flushPromises()
+    expect(stage.dossier).toBe('evidence')
+    expect(wrapper.get('#dossier').isVisible()).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }))
+    await flushPromises()
+    expect(wrapper.get('#dossier').isVisible()).toBe(false)
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    expect(wrapper.get('[data-testid="settings-modal"]').text()).toContain('打开或收起背包')
+    wrapper.unmount()
+  })
   it('falls back to the in-flow floorplan survey without WebGL', async () => {
     const { wrapper } = await mountWith()
     expect(wrapper.find('canvas.world3d').exists()).toBe(false)

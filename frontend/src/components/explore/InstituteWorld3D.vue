@@ -33,7 +33,7 @@ const sceneName = (id: string) =>
 
 function interact(id: string) {
   const view = game.view
-  if (!view || stage.mode !== 'scene') return
+  if (!view || stage.mode !== 'scene' || game.busy || stage.inspect) return
   const [kind, key] = id.split(':')
   if (kind === 'npc') {
     const npc = view.npcs.find((n) => n.npc_id === key)
@@ -61,7 +61,7 @@ function interact(id: string) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (!stage.world3d || stage.mode !== 'scene' || isTypingTarget(e.target)) return
+  if (!stage.world3d || stage.mode !== 'scene' || e.repeat || isTypingTarget(e.target)) return
   if (
     e.ctrlKey ||
     e.metaKey ||
@@ -174,17 +174,24 @@ onMounted(async () => {
 
 function applyOverlays() {
   for (const [reason, open] of Object.entries(stage.overlays)) {
+    const keyboardOverlay =
+      stage.pointerLocked &&
+      ((reason === 'inspect' && stage.inspect?.fromWorld) ||
+        (reason === 'stage' && stage.mode === 'interrogation'))
+    const needsCursor = open && !keyboardOverlay
     const held = tokens.get(reason)
-    if (open && held === undefined) tokens.set(reason, capture.acquire(reason))
-    else if (!open && held !== undefined) {
+    if (needsCursor && held === undefined) tokens.set(reason, capture.acquire(reason))
+    else if (!needsCursor && held !== undefined) {
       capture.release(held)
       tokens.delete(reason)
     }
   }
-  engine?.setInputEnabled(capture.free)
+  // Keyboard-operated overlays pause walking without giving up the browser's lock.
+  // Re-requesting it after an async save is blocked by browsers without a new gesture.
+  engine?.setInputEnabled(!Object.values(stage.overlays).some(Boolean))
 }
 
-watch(() => stage.overlays, applyOverlays, { deep: true })
+watch([() => stage.overlays, () => stage.pointerLocked, () => stage.mode], applyOverlays)
 watch([openScenes, npcStatesKey, actionStatesKey], syncWorld)
 watch(
   () => game.view?.session.session_id,
@@ -239,7 +246,13 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- Decoration for assistive tech: the floorplan's survey list is the accessible path. -->
-  <canvas v-if="supported" ref="canvas" class="world3d" aria-hidden="true" />
+  <canvas
+    v-if="supported"
+    ref="canvas"
+    class="world3d"
+    :class="{ 'world3d-hidden': stage.mode === 'lobby' }"
+    aria-hidden="true"
+  />
 </template>
 
 <style scoped>
@@ -251,5 +264,8 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   touch-action: none;
+}
+.world3d-hidden {
+  visibility: hidden;
 }
 </style>

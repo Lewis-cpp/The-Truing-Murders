@@ -222,7 +222,7 @@ export class InstituteEngine {
       const state = npcStateMap.get(id)
       rig.group.visible = state !== undefined
       if (state !== undefined) {
-        rig.setPortrait(portraitFor(id, state), state === 'EVADING')
+        rig.setPortrait(portraitFor(id, state))
       }
     }
     const actionMap = new Map(actions.map((a) => [a.actionId, a]))

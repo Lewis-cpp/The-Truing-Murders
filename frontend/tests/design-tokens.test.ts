@@ -26,7 +26,7 @@ function tokens(): Record<string, string> {
 function sourceFiles(): string[] {
   return files(SRC)
     .filter((path) => /\.(vue|css|ts)$/.test(path))
-    .map((path) => path.slice(SRC.length + 1))
+    .map((path) => path.slice(SRC.length + 1).replaceAll('\\', '/'))
 }
 
 /** "r g b" of every hex token, e.g. "212 154 69" for --tm-amber. */

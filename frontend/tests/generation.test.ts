@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import GameView from '../src/views/GameView.vue'
 import { useGameStore } from '../src/stores/game'
 import type { SessionView } from '../src/api/types'
-import { json, stubFetch } from './fixtures'
+import { continueSavedCase, json, stubFetch } from './fixtures'
 
 const id = '00000000-0000-4000-8000-000000000004'
 const session = `/api/v1/sessions/${id}`
@@ -146,6 +146,7 @@ async function mountView() {
     attachTo: document.body,
   })
   await flushPromises()
+  await continueSavedCase(wrapper)
   return wrapper
 }
 
@@ -228,7 +229,7 @@ describe('generation polling', () => {
         }),
     })
     const wrapper = await mountView()
-    expect(wrapper.get('[data-testid="fallback-notice"]').text()).toContain('固定回复')
+    expect(wrapper.get('[data-testid="fallback-notice"]').text()).toContain('暂时没有更多补充')
     expect(wrapper.text()).toContain('停电时我一直在休息区。')
     await wrapper.get('[data-testid="retry-reply"]').trigger('click')
     await flushPromises()
@@ -358,6 +359,7 @@ describe('generation polling', () => {
     const pinia = createPinia()
     const wrapper = mount(GameView, { global: { plugins: [pinia] }, attachTo: document.body })
     await flushPromises()
+    await continueSavedCase(wrapper)
     const game = useGameStore(pinia)
     expect(game.pollingId).toBe(conversationId)
     active = 'NPC02'

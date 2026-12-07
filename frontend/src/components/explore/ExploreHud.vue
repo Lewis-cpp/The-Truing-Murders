@@ -100,7 +100,7 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
         :aria-label="
           game.view?.evidence.length ? `侦探卷宗 证物 ${game.view.evidence.length}` : '侦探卷宗'
         "
-        title="侦探卷宗 [Tab]"
+        title="背包 · 侦探卷宗 [B]"
         aria-controls="dossier"
         :aria-expanded="stage.dossier !== null"
         @click="stage.toggleDossier(stage.dossier ?? 'evidence')"
@@ -151,7 +151,7 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
         {{ prompt.text }}
       </p>
       <p v-else-if="!stage.pointerLocked" class="hint" aria-hidden="true">
-        点击画面进入第一人称 · WASD 移动 · 拖拽环顾 · E 交互 · T 手电 · M 平面图
+        点击画面进入第一人称 · WASD 移动 · E 交互 · B 背包 · M 平面图
       </p>
     </template>
     <p v-if="captionText && exploring" class="caption" aria-hidden="true">{{ captionText }}</p>

@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from backend.application.generation import retry_allowed
+from backend.application.portrayal import case_introduction
 from backend.domain.evidence import current_statement, knowledge_speaker
 from backend.domain.models import AccusationDraft, Case, GameState, Phase
 from backend.domain.rules import CATEGORY_CODES, citable_testimony, open_scenes
@@ -353,7 +354,7 @@ def session_view(
     ]
     return {
         "session": session_summary(template, saved, is_current, generation_available),
-        "intro_text": case.introduction,
+        "intro_text": case_introduction(case),
         "scenes": [scene_view(case, saved, scene) for scene in case.scenes if scene.id in open_ids],
         "evidence": [
             evidence_view(case, saved, e.id) for e in case.evidence if e.id in state.evidence_ids

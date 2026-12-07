@@ -64,6 +64,8 @@ def test_core_path_with_the_keyboard_only(page):
                 return
         raise AssertionError(f"could not reach {test_id} with Tab")
 
+    if page.get_by_test_id("boot-screen").count():
+        page.keyboard.press("Escape")
     tab_to("start-game")
     page.keyboard.press("Enter")
     page.get_by_test_id("prologue-skip").wait_for()

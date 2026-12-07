@@ -55,10 +55,9 @@ export interface NpcRig {
   placeholder: THREE.Group
   portraitMesh: THREE.Mesh
   portraitMat: THREE.MeshStandardMaterial
-  portraitUrl: string | null
   yaw: number
   box: Box3
-  setPortrait(url: string | null, dimmed: boolean): void
+  setPortrait(url: string | null): void
 }
 
 export interface BuiltWorld {
@@ -925,14 +924,12 @@ function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
   placeholder.add(shadow)
 
   const initialUrl = portraitFor(anchor.npcId, 'CALM')
-  const initialMap = initialUrl ? portraitCutoutTexture(initialUrl) : null
+  let requestedUrl: string | null = null
   // Full-height grounded plane (width 0.75m, height 1.92m matching 512x1311 extended cutout):
   // shoes rest on y = 0.00m inside the contact shadow, waist ~0.92m, eyes ~1.63m (level with camera).
   const portraitMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: initialMap,
     emissive: 0xffffff,
-    emissiveMap: initialMap,
     // Only a faint self-light floor so a suspect in a dead-tube gap is still findable;
     // the corridor's own lights do the rest.
     emissiveIntensity: PORTRAIT_GLOW,
@@ -949,6 +946,7 @@ function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
   const normals = portraitGeo.attributes.normal
   for (let i = 0; i < normals.count; i++) normals.setXYZ(i, 0, 0.55, 0.835)
   const portraitMesh = new THREE.Mesh(portraitGeo, portraitMat)
+  portraitMesh.visible = false
   portraitMesh.position.y = 0.96
   portraitMesh.renderOrder = 2
   placeholder.add(portraitMesh)
@@ -960,24 +958,25 @@ function buildNpc(root: THREE.Group, anchor: NpcAnchor): NpcRig {
     placeholder,
     portraitMesh,
     portraitMat,
-    portraitUrl: initialUrl,
     yaw: anchor.yaw,
     box: {
       min: { x: anchor.x - 0.36, y: 0, z: anchor.z - 0.36 },
       max: { x: anchor.x + 0.36, y: 1.82, z: anchor.z + 0.36 },
     },
-    setPortrait(url, dimmed) {
-      if (url && url !== rig.portraitUrl) {
-        const nextMap = portraitCutoutTexture(url)
+    setPortrait(url) {
+      if (!url || url === requestedUrl) return
+      requestedUrl = url
+      void portraitCutoutTexture(url).then((nextMap) => {
+        // Keep the last visible expression until its replacement has finished loading.
+        if (!nextMap || (url !== requestedUrl && (url !== initialUrl || portraitMat.map))) return
         portraitMat.map = nextMap
         portraitMat.emissiveMap = nextMap
         portraitMat.needsUpdate = true
-        rig.portraitUrl = url
-      }
-      portraitMat.color.setHex(dimmed ? 0x8590a2 : 0xffffff)
-      portraitMat.emissiveIntensity = dimmed ? PORTRAIT_GLOW / 2 : PORTRAIT_GLOW
+        portraitMesh.visible = true
+      })
     },
   }
+  rig.setPortrait(initialUrl)
   return rig
 }
 

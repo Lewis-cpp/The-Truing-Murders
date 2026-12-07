@@ -18,6 +18,7 @@ from backend.application.memory import (
     build_context,
     estimate_tokens,
 )
+from backend.application.portrayal import INSTITUTE_BACKGROUND, PORTRAYALS
 from backend.domain import rules
 from backend.domain.evidence import current_statement
 from backend.domain.state_machine import transition
@@ -107,7 +108,15 @@ def test_never_truth_numbers_scoring_or_internal_ids(npc_id):
         npc = state.npcs[npc_id]
         assert f"压力{npc.pressure}" not in text.replace(" ", "")
         assert not INTERNAL_ID.search(system(ctx)), INTERNAL_ID.search(system(ctx))
-        assert ctx.prompt_version == "npc-4"
+        assert ctx.prompt_version == "npc-5"
+
+
+@pytest.mark.parametrize("npc_id", NPCS)
+def test_case_background_is_shared_but_portrayal_is_character_specific(npc_id):
+    text = system(context(investigated(), npc_id))
+    assert INSTITUTE_BACKGROUND in text
+    for other in NPCS:
+        assert (PORTRAYALS[other] in text) == (other == npc_id)
 
 
 def test_shen_yan_before_any_admission():

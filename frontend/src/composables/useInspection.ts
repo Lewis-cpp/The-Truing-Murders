@@ -33,11 +33,18 @@ export function useInspection(kind: PropKind, el: Ref<HTMLElement | null>) {
       : all.filter((e) => e.source.id === p.sceneId)
   })
 
-  // Esc closes from anywhere: finishing removes the step buttons, which drops focus.
+  // E is usable with the pointer still locked. Esc remains the free-cursor close control.
   function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && prop.value) {
+    if (!prop.value || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === 'Escape') {
       event.preventDefault()
       close()
+    } else if (event.code === 'KeyE' && stage.inspect?.fromWorld) {
+      event.preventDefault()
+      if (game.busy) return
+      if (action.value?.completed) close()
+      else if (stepsDone.value < prop.value.steps.length) step(stepsDone.value)
+      else void complete()
     }
   }
   let returnTo: HTMLElement | null = null
@@ -59,7 +66,14 @@ export function useInspection(kind: PropKind, el: Ref<HTMLElement | null>) {
     const s = scene.value
     if (!p || !s || game.busy || action.value?.completed) return
     const before = new Set((game.view?.evidence ?? []).map((e) => e.evidence_id))
-    await game.investigate(s.scene_id, p.actionId)
+    const pending = game.pending
+    const endpoint = `/api/v1/sessions/${game.view?.session.session_id}/scenes/${s.scene_id}/investigations`
+    if (
+      pending?.path === endpoint &&
+      (pending.body as { action_id?: string } | undefined)?.action_id === p.actionId
+    )
+      await game.retry()
+    else await game.investigate(s.scene_id, p.actionId)
     // Keep keyboard focus inside the dialog once the buttons that held it are gone.
     void nextTick(() => el.value?.focus())
     const gained = (game.view?.evidence ?? [])
@@ -79,5 +93,7 @@ export function useInspection(kind: PropKind, el: Ref<HTMLElement | null>) {
     stage.inspect = null
   }
 
-  return { game, prop, scene, action, stepsDone, findings, step, complete, close }
+  const keyboardInspect = computed(() => Boolean(stage.inspect?.fromWorld))
+
+  return { game, prop, action, stepsDone, findings, step, complete, close, keyboardInspect }
 }

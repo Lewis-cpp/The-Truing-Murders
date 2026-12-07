@@ -17,9 +17,10 @@ const keys = [
   ['点击画面', '进入第一人称（Esc 释放鼠标）'],
   ['W A S D / 方向键', '移动，按住 Shift 快步'],
   ['鼠标 / 左键拖拽', '环顾'],
-  ['E / 单击', '交互'],
+  ['E / 单击', '交互；勘验中按 E 逐步检查，完成后按 E 收起'],
   ['T', '手电筒'],
-  ['Tab', '卷宗（漫游或未聚焦控件时）'],
+  ['B', '打开或收起背包，查看卷宗中的证物与证词'],
+  ['Tab', '漫游时可打开卷宗，面板中切换控件'],
   ['M', '平面图与快捷传送'],
   ['1–9', '复看证物'],
   ['F', '发起指控'],
@@ -184,7 +185,15 @@ onBeforeUnmount(() => {
             </template>
           </dl>
         </details>
-        <div v-if="game.view" class="settings-actions">
+        <div v-if="game.view && stage.mode !== 'lobby'" class="settings-actions">
+          <ElButton
+            data-testid="return-to-menu"
+            size="small"
+            :disabled="game.busy"
+            @click="stage.openHome()"
+          >
+            返回案件目录
+          </ElButton>
           <ElButton data-testid="replay-prologue" size="small" @click="stage.replayPrologue()">
             重看开场序章
           </ElButton>

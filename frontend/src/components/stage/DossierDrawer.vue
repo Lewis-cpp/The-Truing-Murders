@@ -45,11 +45,12 @@ watch(
       id="dossier"
       ref="el"
       class="dossier"
-      aria-label="侦探卷宗"
+      aria-label="侦探背包与卷宗"
       tabindex="-1"
       @keydown.esc="stage.dossier = null"
     >
       <div class="dossier-head">
+        <h2 class="sr-only">侦探背包</h2>
         <div class="hud-actions">
           <ElButton
             v-for="tab in tabs"
@@ -62,7 +63,7 @@ watch(
             {{ tab.label }}
           </ElButton>
         </div>
-        <ElButton data-testid="close-dossier" @click="stage.dossier = null">收起卷宗</ElButton>
+        <ElButton data-testid="close-dossier" @click="stage.dossier = null">收起 [B]</ElButton>
       </div>
       <div v-show="stage.dossier === 'evidence'"><EvidencePanel /></div>
       <div v-show="stage.dossier === 'suspects'"><SuspectRoster /></div>

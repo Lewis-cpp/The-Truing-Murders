@@ -1,4 +1,5 @@
 const ART_BASE = `${import.meta.env.BASE_URL}art/`
+export const detectiveMark = `${ART_BASE}detective-mark.webp`
 
 export type BackdropAtmosphere =
   'rain' | 'warm-lamp' | 'copier' | 'datacenter' | 'alarm' | 'spotlight'

@@ -124,6 +124,7 @@ def test_two_layer_confession_with_fixed_replies_and_reload(page):
         present(page, evidence)
     panel.filter(has_text="我只承认去过").wait_for()
     page.reload()
+    page.get_by_test_id("continue-game").click()
     page.get_by_test_id("interrogation-panel").filter(has_text="我只承认去过").wait_for()
     for evidence in ("E02", "E08"):
         present(page, evidence)
@@ -133,3 +134,41 @@ def test_two_layer_confession_with_fixed_replies_and_reload(page):
     open_dossier_tab(page, "board")
     page.get_by_test_id("timeline-T07").wait_for()
     assert "时间未知" in page.get_by_test_id("timeline-T07").inner_text()
+
+
+def test_keyboard_inspection_retains_first_person_lock(page):
+    from playwright.sync_api import TimeoutError as BrowserTimeout
+
+    page.goto(f"{page.url.rstrip('/')}/?debug3d")
+    page.get_by_test_id("start-game").click()
+    page.get_by_test_id("prologue-skip").click()
+    try:
+        page.wait_for_function("() => !!window.__tm3d", timeout=5000)
+    except BrowserTimeout:
+        pytest.skip("WebGL is unavailable")
+
+    page.evaluate("window.__tm3d.place(-5.4, -3.4, 0, 1.05)")
+    page.locator("canvas.world3d").click()
+    page.wait_for_function("() => document.pointerLockElement?.classList.contains('world3d')")
+    page.evaluate(
+        """() => {
+            window.__tm3d.place(-4.2, -3.64, 0);
+            return window.__tm3d.aimAt('prop:A01');
+        }"""
+    )
+    page.wait_for_function("() => window.__tm3d.state().target === 'prop:A01'")
+    page.keyboard.press("e")
+    overlay = page.get_by_test_id("inspect-overlay")
+    overlay.wait_for()
+    assert page.evaluate("!!document.pointerLockElement")
+    page.keyboard.press("e")
+    page.keyboard.press("e")
+    overlay.filter(has_text="E01 · 备用门禁记录").wait_for()
+    page.keyboard.press("e")
+    overlay.wait_for(state="detached")
+    assert page.evaluate("!!document.pointerLockElement")
+
+    page.keyboard.press("b")
+    page.locator("#dossier").wait_for()
+    page.keyboard.press("b")
+    page.locator("#dossier").wait_for(state="hidden")

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
+from backend.application.portrayal import case_background, character_portrayal
 from backend.domain import rules
 from backend.domain.evidence import current_statement
 from backend.domain.models import Case, GameState
@@ -19,7 +20,7 @@ from backend.domain.state_machine import emotion, evading
 from backend.infrastructure.database.repositories.conversation_repository import HistoryRound
 from backend.resources import resource_path
 
-PROMPT_VERSION = "npc-4"
+PROMPT_VERSION = "npc-5"
 
 # emotion() -> the wording the template uses for the current mood.
 EMOTION_STYLE = {
@@ -78,7 +79,7 @@ class ContextOverBudget(Exception):
 
 
 def default_template_path() -> Path:
-    return resource_path("prompts/npc_system.v4.txt")
+    return resource_path("prompts/npc_system.v5.txt")
 
 
 def estimate_tokens(messages) -> int:
@@ -270,6 +271,8 @@ def build_context(
         personality=character.personality or "",
         speech_style=character.speech_style or "",
         emotion_style=EMOTION_STYLE.get(_mood(case, npc), "平静"),
+        background=case_background(case),
+        portrayal=character_portrayal(case, npc_id),
         authorized="\n".join(lines),
     )
     messages: list[dict] = [{"role": "system", "content": system_text}]

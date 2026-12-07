@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ElAlert, ElButton, ElInput, ElTag } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElAlert, ElButton, ElInput, ElTag, type InputInstance } from 'element-plus'
 import { poseFor, portraitFor, stateLabel } from '../../assets/stageManifest'
 import { useTypewriter } from '../../composables/useTypewriter'
 import { useGameStore } from '../../stores/game'
+import { useStageStore } from '../../stores/stage'
 import { isPendingRound } from '../../api/types'
 
 const game = useGameStore()
+const stage = useStageStore()
 const question = ref('')
+const chatInput = ref<InputInstance | null>(null)
+onMounted(() => {
+  if (stage.pointerLocked) chatInput.value?.focus()
+})
 const testimonyId = ref('')
 const contradictionEvidenceId = ref('')
 const move = ref<'present' | 'contradict'>('present')
@@ -23,16 +29,6 @@ const typewriter = useTypewriter(
   () => game.conversations,
   () => game.freshRoundId,
 )
-// Why a round fell back to the fixed reply; shown next to it, never as an error of the player.
-const FALLBACK_REASONS: Record<string, string> = {
-  MODEL_TIMEOUT: '模型超时',
-  MODEL_RATE_LIMITED: '模型限流',
-  MODEL_UNAVAILABLE: '模型暂不可用',
-  MODEL_OUTPUT_REJECTED: '生成内容未通过检查',
-  CONTEXT_BUDGET_EXCEEDED: '超出本轮上下文预算',
-  GENERATION_INTERRUPTED: '生成被中断',
-  GENERATION_BUDGET_EXHAUSTED: '本局生成额度已用完',
-}
 
 function isPending(round: { generation_status: string }): boolean {
   return isPendingRound(round)
@@ -41,10 +37,21 @@ function isPending(round: { generation_status: string }): boolean {
 const portrait = computed(() =>
   active.value ? portraitFor(active.value.npc_id, active.value.display_state) : null,
 )
-const portraitFailed = ref(false)
-watch(portrait, () => {
-  portraitFailed.value = false
-})
+const shownPortrait = ref<string | null>(null)
+watch(
+  [() => active.value?.npc_id, portrait],
+  ([id, url], [previousId], onCleanup) => {
+    if (id !== previousId || !url) {
+      shownPortrait.value = url
+      return
+    }
+    const image = new Image()
+    image.onload = () => (shownPortrait.value = url)
+    onCleanup(() => (image.onload = null))
+    image.src = url
+  },
+  { immediate: true },
+)
 const jolted = ref(false)
 let joltTimer: ReturnType<typeof setTimeout> | null = null
 watch(
@@ -113,11 +120,11 @@ function contradict() {
     >
       <div class="portrait" :class="{ thinking, jolted }" aria-hidden="true">
         <img
-          v-if="portrait && !portraitFailed"
-          :src="portrait"
+          v-if="shownPortrait"
+          :src="shownPortrait"
           alt=""
           decoding="async"
-          @error="portraitFailed = true"
+          @error="shownPortrait = null"
         />
         <span v-else class="stand-in">{{ active.name.slice(0, 1) }}</span>
       </div>
@@ -131,13 +138,6 @@ function contradict() {
     </aside>
 
     <section class="talk tm-panel">
-      <ElAlert
-        v-if="game.view?.session.generation_available === false"
-        type="info"
-        title="本局生成额度已用完，已切换为固定回复；调查与指控不受影响。"
-        :closable="false"
-        show-icon
-      />
       <blockquote class="statement">{{ active.name }}：{{ active.fixed_statement }}</blockquote>
       <div data-testid="conversation-log" class="log">
         <article v-for="round in game.conversations" :key="round.conversation_id" class="round">
@@ -155,13 +155,6 @@ function contradict() {
               </span>
             </template>
             <template v-else>{{ active.name }}：{{ message.content }}</template>
-            <span
-              v-if="message.speaker !== 'PLAYER'"
-              class="origin-badge"
-              :data-origin="message.origin"
-            >
-              {{ message.origin === 'LLM' ? 'AI 演绎' : '固定回复' }}
-            </span>
           </p>
           <p v-if="isExpired(round)" data-testid="reply-expired" class="pending">
             回复未能按时生成，可以继续提问
@@ -181,7 +174,7 @@ function contradict() {
         <ElAlert
           data-testid="fallback-notice"
           type="warning"
-          :title="`已使用固定回复（${FALLBACK_REASONS[fallbackRound.fallback_reason ?? ''] ?? '生成未成功'}）`"
+          title="这轮暂时没有更多补充。"
           :closable="false"
           show-icon
         />
@@ -192,7 +185,7 @@ function contradict() {
           :disabled="game.busy"
           @click="game.retryReply(fallbackRound.conversation_id)"
         >
-          重试生成
+          再问一次
         </ElButton>
       </template>
       <ElAlert
@@ -217,6 +210,7 @@ function contradict() {
       </div>
       <div class="row">
         <ElInput
+          ref="chatInput"
           v-model="question"
           data-testid="chat-input"
           maxlength="2000"
@@ -306,6 +300,7 @@ function contradict() {
       <p class="hint">
         出示无关材料或指错矛盾会让对方更戒备；接连这样做，对方会开始回避，直到你结束审讯。
       </p>
+      <p v-if="stage.pointerLocked" class="hint">Tab 切换控件 · Esc 释放鼠标</p>
       <ElButton data-testid="leave-interrogation" :disabled="game.busy" @click="game.endTalk()">
         结束审讯
       </ElButton>
@@ -392,19 +387,6 @@ function contradict() {
   font-size: clamp(4rem, 10vw, 9rem);
   color: var(--tm-paper);
   opacity: 0.35;
-}
-.person[data-state='EVADING'] .portrait {
-  filter: brightness(0.6);
-}
-.person[data-state='EVADING'] .portrait::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--tm-amber) 18%, transparent) 0 6px,
-    transparent 6px 22px
-  );
 }
 .portrait.thinking {
   animation: breathe calc(var(--tm-motion-duration) * 12) ease-in-out infinite alternate;
@@ -499,19 +481,6 @@ function contradict() {
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
-}
-.origin-badge {
-  margin-left: 8px;
-  padding: 0 6px;
-  border: 1px solid var(--tm-border);
-  border-radius: 4px;
-  font-size: 0.75rem;
-  color: var(--tm-text-muted);
-  white-space: nowrap;
-}
-.origin-badge[data-origin='LLM'] {
-  color: var(--tm-amber);
-  border-color: var(--tm-amber);
 }
 .moves,
 .tray {

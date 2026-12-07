@@ -68,6 +68,7 @@ export const useStageStore = defineStore('stage', () => {
   const dossier = ref<DossierTab | null>(null)
   const prologueSessionId = ref<string | null>(null)
   const settingsOpen = ref(false)
+  const homeOpen = ref(true)
 
   // 3D exploration. `world3d` turns true only once the engine is actually rendering;
   // without WebGL the floorplan survey list is the whole stage.
@@ -91,7 +92,7 @@ export const useStageStore = defineStore('stage', () => {
 
   const mode = computed<StageMode>(() => {
     const view = game.view
-    if (!view) return 'lobby'
+    if (homeOpen.value || !view) return 'lobby'
     if (game.review) return 'review'
     if (view.session.phase === 'ACCUSATION') return 'accusation'
     if (view.session.active_npc_id) return 'interrogation'
@@ -149,6 +150,19 @@ export const useStageStore = defineStore('stage', () => {
 
   function toggleDossier(tab: DossierTab) {
     dossier.value = dossier.value === tab ? null : tab
+  }
+
+  function openHome() {
+    settingsOpen.value = false
+    inspect.value = null
+    peekEvidenceId.value = null
+    dossier.value = null
+    floorplanOpen.value = false
+    homeOpen.value = true
+  }
+
+  function enterCase() {
+    homeOpen.value = false
   }
 
   function say(text: string) {
@@ -223,6 +237,8 @@ export const useStageStore = defineStore('stage', () => {
     overlays,
     showScene,
     toggleDossier,
+    openHome,
+    enterCase,
     say,
     enterRegion,
     requestTeleport,

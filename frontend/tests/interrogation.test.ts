@@ -7,6 +7,7 @@ import { useGameStore } from '../src/stores/game'
 import type { KnownInformation, NpcView, SessionView } from '../src/api/types'
 import {
   caseSummary,
+  continueSavedCase,
   conversation,
   conversationPage,
   emptyDraft,
@@ -102,6 +103,7 @@ function button(wrapper: VueWrapper, text: string) {
 async function mountView() {
   const wrapper = mount(GameView, { global: { plugins: [createPinia()] }, attachTo: document.body })
   await flushPromises()
+  await continueSavedCase(wrapper)
   return wrapper
 }
 
@@ -136,7 +138,7 @@ describe('interrogation', () => {
     wrapper.unmount()
   })
 
-  it('marks each reply as acted by the model or fixed', async () => {
+  it('shows both reply sources in character without origin labels', async () => {
     const acted = conversation(2, '昨晚呢？', '（推了推眼镜）在休息区。')
     acted.generation_status = 'COMPLETED'
     acted.fallback_reason = null
@@ -147,8 +149,10 @@ describe('interrogation', () => {
       [log]: () => conversationPage([conversation(1, '你好', '晚上好。'), acted]),
     })
     const wrapper = await mountView()
-    const badges = wrapper.findAll('.origin-badge').map((badge) => badge.text())
-    expect(badges).toEqual(['固定回复', 'AI 演绎'])
+    const transcript = wrapper.get('[data-testid="conversation-log"]').text()
+    expect(transcript).toContain('晚上好。')
+    expect(transcript).toContain('在休息区。')
+    expect(transcript).not.toMatch(/固定回复|AI 演绎/)
     wrapper.unmount()
   })
 

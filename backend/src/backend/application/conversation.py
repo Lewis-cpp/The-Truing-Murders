@@ -12,8 +12,11 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from backend.application.memory import authorized_lines
+from backend.application.portrayal import case_introduction
 from backend.domain.models import Case, GameState, LieStage
 from backend.resources import resource_path
+
+PORTRAYAL_META = ("AI回答", "AI演绎", "我是AI", "作为AI", "固定回复")
 
 
 class GuardSecret(BaseModel):
@@ -136,7 +139,7 @@ def check_reply(case: Case, state: GameState, npc_id: str, text: str, guard: Gua
     needle = _norm(text)
     if _LINK.search(needle):
         return "LINK"
-    if any(_norm(phrase) in needle for phrase in guard.prompt_leak_phrases):
+    if any(_norm(phrase) in needle for phrase in (*guard.prompt_leak_phrases, *PORTRAYAL_META)):
         return "PROMPT_LEAK"
     if any(_norm(phrase) in needle for phrase in guard.state_claim_phrases):
         return "STATE_CLAIM"
@@ -156,7 +159,7 @@ def check_reply(case: Case, state: GameState, npc_id: str, text: str, guard: Gua
         elif any(_norm(p) in needle for p in secret.owner_phrases + secret.other_phrases):
             return "SECRET_LEAK"
     # The introduction is public: every player read it before the first question.
-    allowed = "\n".join([case.introduction, *authorized_lines(case, state, npc_id)[0]])
+    allowed = "\n".join([case_introduction(case), *authorized_lines(case, state, npc_id)[0]])
     # A time the person was never given is invented, whether the guess is right or wrong.
     if _times(text) - _times(allowed):
         return "UNAUTHORIZED_TIME"

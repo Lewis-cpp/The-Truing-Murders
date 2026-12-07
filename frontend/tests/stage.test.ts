@@ -6,7 +6,15 @@ import GameView from '../src/views/GameView.vue'
 import { backdropSpecFor, endingArtFor } from '../src/assets/stageManifest'
 import { useGameStore } from '../src/stores/game'
 import { useStageStore } from '../src/stores/stage'
-import { caseSummary, evidence, json, npc, sessionView, stubFetch } from './fixtures'
+import {
+  caseSummary,
+  continueSavedCase,
+  evidence,
+  json,
+  npc,
+  sessionView,
+  stubFetch,
+} from './fixtures'
 
 beforeEach(() => {
   localStorage.clear()
@@ -45,6 +53,7 @@ async function mountView() {
   })
   const wrapper = mount(GameView, { attachTo: document.body })
   await flushPromises()
+  await continueSavedCase(wrapper)
   return wrapper
 }
 
@@ -78,6 +87,7 @@ describe('single stage', () => {
     })
     const wrapper = mount(GameView, { attachTo: document.body })
     await flushPromises()
+    await continueSavedCase(wrapper)
 
     const room = wrapper.get('[data-testid="scene-S01"]')
     const total = view.scenes[0].actions.length

@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import GameView from '../src/views/GameView.vue'
 import type { SessionView } from '../src/api/types'
-import { emptyDraft as makeEmptyDraft, json, stubFetch } from './fixtures'
+import { continueSavedCase, emptyDraft as makeEmptyDraft, json, stubFetch } from './fixtures'
 
 beforeEach(() => setActivePinia(createPinia()))
 afterEach(() => vi.unstubAllGlobals())
@@ -91,6 +91,7 @@ async function mountView() {
     attachTo: document.body,
   })
   await flushPromises()
+  await continueSavedCase(wrapper)
   return wrapper
 }
 

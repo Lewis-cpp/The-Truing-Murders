@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import type { ConversationView, EvidenceView, NpcView, SessionView } from '../src/api/types'
 
 export const caseSummary = {
@@ -6,6 +7,14 @@ export const caseSummary = {
   case_version: '3-full',
   title: '停电之夜',
   synopsis: '简介',
+}
+
+export async function continueSavedCase(wrapper: VueWrapper) {
+  const resume = wrapper.find('[data-testid="continue-game"]')
+  if (resume.exists()) {
+    await resume.trigger('click')
+    await flushPromises()
+  }
 }
 
 export function emptyDraft(): SessionView['accusation_draft'] {

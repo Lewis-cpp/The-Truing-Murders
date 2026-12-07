@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import GameView from '../src/views/GameView.vue'
-import { caseSummary, json, sessionView, stubFetch } from './fixtures'
+import { caseSummary, continueSavedCase, json, sessionView, stubFetch } from './fixtures'
 
 beforeEach(() => setActivePinia(createPinia()))
 afterEach(() => vi.unstubAllGlobals())
@@ -25,7 +25,8 @@ describe('game page', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.text()).toContain('停电之夜')
-    expect(wrapper.text()).toContain('开始游戏')
+    expect(wrapper.text()).toContain('开始调查')
+    expect(wrapper.get('[data-testid="case-menu"]').text()).toContain('敬请期待')
     wrapper.unmount()
   })
 
@@ -38,6 +39,8 @@ describe('game page', () => {
     })
     const wrapper = mountView()
     await flushPromises()
+    expect(wrapper.find('[data-testid="case-menu"]').exists()).toBe(true)
+    await continueSavedCase(wrapper)
     expect(wrapper.text()).toContain('存档版本 4')
     expect(wrapper.text()).toContain('查看备用门禁终端')
     wrapper.unmount()
@@ -73,6 +76,7 @@ describe('game page', () => {
     })
     const wrapper = mountView()
     await flushPromises()
+    await continueSavedCase(wrapper)
     await wrapper
       .findAll('button')
       .find((b) => b.text() === '查看备用门禁终端')!

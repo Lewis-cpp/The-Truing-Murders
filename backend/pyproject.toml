@@ -35,7 +35,7 @@ packages = ["src/backend"]
 [tool.hatch.build.targets.wheel.force-include]
 "assets/cases/case_001/v1/case.json" = "backend/assets/cases/case_001/v1/case.json"
 "assets/cases/case_001/v1/guard.json" = "backend/assets/cases/case_001/v1/guard.json"
-"assets/prompts/npc_system.v4.txt" = "backend/assets/prompts/npc_system.v4.txt"
+"assets/prompts/npc_system.v5.txt" = "backend/assets/prompts/npc_system.v5.txt"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

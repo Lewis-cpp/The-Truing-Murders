@@ -25,6 +25,7 @@ def settings(monkeypatch):
     monkeypatch.setenv("LLM_ENABLED", "true")
     monkeypatch.setenv("LLM_BASE_URL", "http://llm.invalid/v1")
     monkeypatch.setenv("LLM_MODEL", "fake-model")
+    monkeypatch.setenv("LLM_PROVIDER", "openai-compatible")
     monkeypatch.setenv("LLM_API_KEY", "test-secret-key")
     monkeypatch.setenv("LLM_RESPONSE_FORMAT", "json_schema")
     return Settings()
@@ -100,6 +101,17 @@ def test_json_object_mode_still_requires_exactly_one_text_field(settings):
     assert (rejected.text, rejected.error_code) == (None, "PROTOCOL_INVALID")
     body = json.loads(recorder.requests[0].content)
     assert body["response_format"] == {"type": "json_object"}
+    assert "thinking" not in body
+
+
+def test_deepseek_disables_thinking_for_short_npc_replies(settings):
+    settings.llm_provider = "deepseek"
+    settings.llm_response_format = "json_object"
+    llm, recorder = gateway(
+        settings, lambda r: httpx2.Response(200, json=completion('{"text": "我得核对一下。"}'))
+    )
+    assert llm.generate(call()).text == "我得核对一下。"
+    assert json.loads(recorder.requests[0].content)["thinking"] == {"type": "disabled"}
 
 
 def test_json_object_mode_sends_earlier_replies_as_json(settings):

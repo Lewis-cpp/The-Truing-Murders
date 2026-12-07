@@ -10,7 +10,7 @@ v1.0 的规格实现与本地自动化验收已完成，包含全案玩法、关
 开发计划、规格与交付记录可从 Git 历史和已有版本标签查看。
 真实模型通关与评测、玩家试用和案件预期的真人复核尚未完成。
 
-v2.0 正在 `feat/v2-week1-stage` 分支推进（尚未合入 main）：网页端改为单一 AVG 舞台——
+v2.0 网页端采用单一 AVG 舞台：
 暗色主题、侧边侦探卷宗抽屉、序章、雨声与音效，以及第一人称 3D 漫游研究所楼层
 （见[网页版操作](#网页版操作)）。后端规则、接口与存档协议不变，3D 只是同一套 API 的新前端。
 
@@ -48,7 +48,7 @@ v0.2 的案件切片已退役：`slice.json` 从仓库删除，
 ```bash
 git clone https://github.com/Lewis-cpp/The-Truing-Murders.git
 cd The-Truing-Murders
-git switch feat/v2-week1-stage   # v2.0 舞台界面；main 上是 v1.0 工作台
+git switch feat/player-experience   # 本分支的片头、背包和角色对话改进
 
 # 终端一
 cd backend
@@ -65,7 +65,7 @@ npm ci
 npm run dev
 ```
 
-打开 [http://127.0.0.1:5173](http://127.0.0.1:5173)。默认是固定回复模式，不需要模型密钥；
+打开 [http://127.0.0.1:5173](http://127.0.0.1:5173)。第一次打开会播放可跳过的片头，然后进入案件目录；有存档时可选择「继续调查」。默认是固定回复模式，不需要模型密钥；
 要体验模型演绎见[启用模型](#启用模型)。不想装 Docker 和 Node.js 时用下面的命令行版。
 
 ### 网页版操作
@@ -74,14 +74,16 @@ npm run dev
 | --- | --- |
 | 点击画面 | 进入第一人称（锁定鼠标）；`Esc` 释放后仍可拖拽环顾、单击交互 |
 | `W` `A` `S` `D` / `Shift` | 移动 / 快走 |
-| `E` | 与准星对准的人物、门或线索交互 |
-| `Tab` | 打开或关闭侦探卷宗（证据、嫌疑人、案件板） |
+| `E` | 与准星对准的人物、门或线索交互；勘验中继续检查，完成后收起面板 |
+| `B` | 打开或关闭背包（证物、证词、嫌疑人及案件板） |
+| `Tab` | 在漫游时也可打开卷宗，在面板内用于切换控件 |
 | `M` | 平面图与勘查记录，可传送到已开放房间 |
 | `T` | 开关手电筒 |
 | `1`–`9` | 查看对应序号的证据 |
 | `F` | 满足条件后进入指控 |
 
-设置里可切换画质（电影 / 性能）、调整鼠标灵敏度、手电筒和静音。没有 WebGL 的环境
+第一人称中，可全程用 `E` 勘验并收起结果，期间保留鼠标锁定。询问时可以直接输入并用 `Tab` 操作，也可以按 `Esc` 释放鼠标。
+设置里可返回案件目录、切换画质（电影 / 性能）、调整鼠标灵敏度、手电筒和静音。没有 WebGL 的环境
 （旧显卡、测试环境）不渲染 3D，改用平面图勘查列表，玩法不受影响。
 `frontend/vite.fx-preview.config.ts` 是开发用的背景氛围预览页，不属于游戏流程。
 
@@ -269,7 +271,9 @@ LLM_MODEL=（供应商与模型名）
 LLM_API_KEY=（密钥，只存于 .env）
 ```
 
-- 服务商不支持结构化输出（`json_schema`，如 DeepSeek）时设 `LLM_RESPONSE_FORMAT=json_object`；
+- 使用 DeepSeek 官方 API 时设置 `LLM_PROVIDER=deepseek`、`LLM_BASE_URL=https://api.deepseek.com`、
+  `LLM_MODEL=deepseek-flash` 和 `LLM_RESPONSE_FORMAT=json_object`。此配置关闭思考模式以适配角色短回复。
+- 服务商不支持结构化输出（`json_schema`）时设 `LLM_RESPONSE_FORMAT=json_object`；
   两种模式下回复都必须恰好是 `{"text": ...}`，否则按无效输出回退。
 - `LLM_ENABLED=true` 但 `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` 缺任一项，后端启动直接失败，不静默降级。
 - 硬预算（整局不变）：单局调用 `LLM_SESSION_CALL_LIMIT=60`、单局 token `LLM_SESSION_TOKEN_LIMIT=200000`；

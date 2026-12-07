@@ -121,6 +121,10 @@ class LLMGateway:
     def __init__(self, settings, transport: httpx2.BaseTransport | None = None):
         self._model = settings.llm_model
         self._api_key = settings.llm_api_key.get_secret_value()
+        # DeepSeek Flash enables thinking by default. Keep the NPC budget for the reply.
+        self._provider_options = (
+            {"thinking": {"type": "disabled"}} if settings.llm_provider == "deepseek" else {}
+        )
         self._response_format = (
             {
                 "type": "json_schema",
@@ -170,6 +174,7 @@ class LLMGateway:
                     "messages": self._messages(call.messages),
                     "max_tokens": call.max_output_tokens,
                     "response_format": self._response_format,
+                    **self._provider_options,
                 },
                 headers={"Authorization": f"Bearer {self._api_key}"},
                 timeout=timeout,
