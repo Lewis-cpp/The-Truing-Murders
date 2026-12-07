@@ -4,16 +4,8 @@
 import { useAudio } from '../composables/useAudio'
 import type { Surface } from './floorplan'
 
-export type Cue =
-  | 'step'
-  | 'torch'
-  | 'doorOpen'
-  | 'locked'
-  | 'unlock'
-  | 'key'
-  | 'bootScan'
-  | 'bootReveal'
-  | 'bootDissolve'
+export type Cue = 'step' | 'torch' | 'doorOpen' | 'locked' | 'unlock' | 'key'
+export type BootCue = 'bootScan' | 'bootReveal' | 'bootDissolve'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -120,6 +112,25 @@ export function playCue(cue: Cue, surface: Surface = 'terrazzo') {
     case 'key':
       tone(c, envelope(c, 0.05 * v, 0.002, 0.04), 'sine', 1250, 1200, 0.04)
       break
+  }
+}
+
+export async function resumeBootAudio() {
+  const audio = useAudio()
+  if (audio.muted.value || audio.volume.value <= 0) return
+  const c = context()
+  if (c && c.state !== 'running') await c.resume().catch(() => undefined)
+}
+
+export function playBootCue(cue: BootCue): boolean {
+  const audio = useAudio()
+  const c = ctx
+  // Keep the visual timeline moving if autoplay is blocked. Never queue cues on a
+  // suspended clock, otherwise they would all sound at once after the first gesture.
+  if (!c || c.state !== 'running' || audio.muted.value || audio.volume.value <= 0) return false
+  const v = audio.volume.value * 1.35
+  const t = c.currentTime
+  switch (cue) {
     case 'bootScan':
       burst(c, envelope(c, 0.14 * v, 0.009, 0.11), 'bandpass', 2400, 0.15)
       tone(c, envelope(c, 0.09 * v, 0.01, 0.19), 'triangle', 190, 96, 0.2)
@@ -133,6 +144,7 @@ export function playCue(cue: Cue, surface: Surface = 'terrazzo') {
       burst(c, envelope(c, 0.09 * v, 0.07, 0.22, t + 0.32), 'bandpass', 860, 0.18, t + 0.32)
       break
   }
+  return true
 }
 
 /** Steps fire by distance walked, not time, so a slow walk is a slow rhythm. */
