@@ -1,12 +1,14 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { readStored, writeStored } from '../composables/storage'
-import { REGION_LABELS, type RegionId } from '../world3d/floorplan'
+import { REGION_LABELS, WORLD_CASE_ID, type RegionId } from '../world3d/floorplan'
 import type { Quality } from '../world3d/postProcess'
 import { useGameStore } from './game'
 
 export type DossierTab = 'evidence' | 'suspects' | 'board'
 export type StageMode = 'lobby' | 'scene' | 'interrogation' | 'accusation' | 'review'
+export type ViewMode = 'board' | 'world3d'
+export type WebglFallbackReason = 'lost' | 'failed'
 
 const EXPLORE_KEY = 'tm-explore-settings'
 
@@ -66,6 +68,9 @@ export const useStageStore = defineStore('stage', () => {
   const game = useGameStore()
   const chosenSceneId = ref<string | null>(null)
   const dossier = ref<DossierTab | null>(null)
+  const lobbyOpen = ref(false)
+  const notesOpen = ref(false)
+  const viewMode = ref<ViewMode>('board')
   const prologueSessionId = ref<string | null>(null)
   const settingsOpen = ref(false)
   const homeOpen = ref(true)
@@ -73,6 +78,7 @@ export const useStageStore = defineStore('stage', () => {
   // 3D exploration. `world3d` turns true only once the engine is actually rendering;
   // without WebGL the floorplan survey list is the whole stage.
   const world3d = ref(false)
+  const webglFallback = ref<WebglFallbackReason | null>(null)
   const pointerLocked = ref(false)
   const floorplanOpen = ref(false)
   const region = ref<RegionId>('S01')
@@ -92,7 +98,7 @@ export const useStageStore = defineStore('stage', () => {
 
   const mode = computed<StageMode>(() => {
     const view = game.view
-    if (homeOpen.value || !view) return 'lobby'
+    if (!view || homeOpen.value || lobbyOpen.value) return 'lobby'
     if (game.review) return 'review'
     if (view.session.phase === 'ACCUSATION') return 'accusation'
     if (view.session.active_npc_id) return 'interrogation'
@@ -112,17 +118,29 @@ export const useStageStore = defineStore('stage', () => {
       : (scenes[0]?.scene_id ?? null)
   })
 
-  const regionLabel = computed(
-    () =>
+  const regionLabel = computed(() => {
+    if (!world3d.value) {
+      return (
+        game.view?.scenes.find((s) => s.scene_id === sceneId.value)?.name ??
+        game.view?.session.title ??
+        ''
+      )
+    }
+    return (
       game.view?.scenes.find((s) => s.scene_id === region.value)?.name ??
-      REGION_LABELS[region.value],
-  )
+      REGION_LABELS[region.value]
+    )
+  })
+
+  const has3dCase = computed(() => game.view?.session.case_id === WORLD_CASE_ID)
 
   /** Anything that needs a free cursor and stops the walk, keyed by reason. */
   const overlays = computed(() => ({
+    lobby: homeOpen.value || lobbyOpen.value,
     prologue: prologueOpen.value,
     settings: settingsOpen.value,
     dossier: dossier.value !== null,
+    notes: notesOpen.value,
     floorplan: floorplanOpen.value,
     inspect: inspect.value !== null,
     peek: peekEvidenceId.value !== null,
@@ -132,16 +150,20 @@ export const useStageStore = defineStore('stage', () => {
   watch(explore, (value) => writeStored(EXPLORE_KEY, JSON.stringify(value)), { deep: true })
 
   // Per-game memory of which evidence each prop gave, so a revisit reopens the right card.
+  // Also align viewMode with the loaded case (3D floor for case_001, murder board for 2D/lobby).
   watch(
-    () => game.view?.session.session_id,
-    (id) => {
+    [() => game.view?.session.session_id, () => game.view?.session.case_id],
+    ([id, caseId]) => {
       actionEvidence.value = id ? loadActionEvidence(id) : {}
       enteredRegions.clear()
       inspect.value = null
       peekEvidenceId.value = null
       floorplanOpen.value = false
+      notesOpen.value = false
+      lobbyOpen.value = false
+      viewMode.value = caseId === WORLD_CASE_ID ? 'world3d' : 'board'
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
   )
 
   function showScene(id: string) {
@@ -152,17 +174,51 @@ export const useStageStore = defineStore('stage', () => {
     dossier.value = dossier.value === tab ? null : tab
   }
 
-  function openHome() {
+  function setViewMode(next: ViewMode) {
+    if (next === 'world3d' && !has3dCase.value) {
+      viewMode.value = 'board'
+      return
+    }
+    viewMode.value = next
+    if (next === 'board') {
+      floorplanOpen.value = false
+      pointerLocked.value = false
+    }
+  }
+
+  function toggleViewMode() {
+    setViewMode(viewMode.value === 'world3d' ? 'board' : 'world3d')
+  }
+
+  function toggleNotes(open?: boolean) {
+    notesOpen.value = typeof open === 'boolean' ? open : !notesOpen.value
+  }
+
+  function openLobby() {
+    lobbyOpen.value = true
+    homeOpen.value = false
+    dossier.value = null
+    notesOpen.value = false
+    floorplanOpen.value = false
     settingsOpen.value = false
     inspect.value = null
     peekEvidenceId.value = null
-    dossier.value = null
-    floorplanOpen.value = false
+    pointerLocked.value = false
+  }
+
+  function closeLobby() {
+    lobbyOpen.value = false
+  }
+
+  function openHome() {
+    openLobby()
     homeOpen.value = true
+    lobbyOpen.value = false
   }
 
   function enterCase() {
     homeOpen.value = false
+    closeLobby()
   }
 
   function say(text: string) {
@@ -218,9 +274,14 @@ export const useStageStore = defineStore('stage', () => {
     mode,
     sceneId,
     dossier,
+    homeOpen,
+    lobbyOpen,
+    notesOpen,
+    viewMode,
     prologueOpen,
     settingsOpen,
     world3d,
+    webglFallback,
     pointerLocked,
     floorplanOpen,
     region,
@@ -239,6 +300,11 @@ export const useStageStore = defineStore('stage', () => {
     toggleDossier,
     openHome,
     enterCase,
+    setViewMode,
+    toggleViewMode,
+    toggleNotes,
+    openLobby,
+    closeLobby,
     say,
     enterRegion,
     requestTeleport,

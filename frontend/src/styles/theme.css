@@ -1,7 +1,7 @@
-/* v2.0 rainy-institute theme: five locked colors on top of the official Element Plus
-   dark variables (html.dark), one motion switch, visible focus. Text keeps at least
-   4.5:1 on the panel surface; text never sits directly on a backdrop image, which
-   axe cannot measure. */
+/* v3.1 Dark Noir Tactile Dossier theme: locked noir + tactile dossier palette on top of
+   the official Element Plus dark variables (html.dark), one motion switch, visible focus.
+   Text keeps at least 4.5:1 on every panel surface; text never sits directly on a backdrop
+   image, which axe cannot measure. */
 
 :root {
   /* The single motion switch every transition and animation must use. */
@@ -18,6 +18,21 @@
   --tm-crimson-solid: #a83a2b;
   --tm-text-muted: #9aa5b5;
   --tm-border: rgba(201, 184, 150, 0.22);
+
+  /* Tactile dossier surfaces, accents and shadows:
+     - --tm-ink on --tm-parchment (13.9:1), --tm-parchment-muted on --tm-parchment (7.5:1),
+       --tm-crimson-ink on --tm-parchment (6.4:1), --tm-ink on --tm-tape (5.4:1).
+     - --tm-paper / --tm-text-muted / --tm-amber / --tm-crimson-text on --tm-cork* (>= 5.0:1). */
+  --tm-parchment: #e8dec8;
+  --tm-parchment-edge: #d6c7a9;
+  --tm-parchment-muted: #4a4134;
+  --tm-cork: #171a20;
+  --tm-cork-elevated: #1e232c;
+  --tm-tape: #9e8763;
+  --tm-pin: #b83227;
+  --tm-crimson-ink: #8f251b;
+  --tm-shadow-paper: 0 10px 28px rgba(0, 0, 0, 0.48);
+  --tm-shadow-polaroid: 0 8px 20px rgba(0, 0, 0, 0.55);
 }
 
 html.dark {
@@ -93,9 +108,17 @@ html.dark {
     border-color var(--tm-motion-duration);
 }
 
-/* Keyboard focus must always be visible, whatever the control. */
+/* Keyboard focus must always be visible, whatever the control or surface. */
 :focus-visible {
   outline: 2px solid var(--tm-amber);
+  outline-offset: 2px;
+}
+
+/* Amber on warm parchment/paper is below 3:1: switch focus rings inside them to dark ink.
+   Focusable cards/polaroids themselves keep the outer --tm-amber ring on dark surfaces. */
+.tm-parchment-card :focus-visible,
+.tm-polaroid :focus-visible {
+  outline: 2px solid var(--tm-ink);
   outline-offset: 2px;
 }
 

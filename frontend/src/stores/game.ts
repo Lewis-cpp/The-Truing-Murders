@@ -4,6 +4,7 @@ import {
   ApiError,
   ensureVisitor,
   get,
+  getVisitorRecords,
   newWrite,
   send,
   UncertainError,
@@ -21,6 +22,7 @@ import type {
   ReviewView,
   SessionView,
   UnsupportedSave,
+  VisitorRecords,
 } from '../api/types'
 
 interface Notice {
@@ -52,6 +54,7 @@ export const useGameStore = defineStore('game', () => {
   const loading = ref(true)
   const busy = ref(false)
   const cases = ref<CaseSummary[]>([])
+  const visitorRecords = ref<VisitorRecords | null>(null)
   const view = ref<SessionView | null>(null)
   const unsupported = ref<UnsupportedSave | null>(null)
   const review = ref<ReviewView | null>(null)
@@ -242,10 +245,17 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
+  async function loadVisitorRecords(): Promise<VisitorRecords | null> {
+    const data = await getVisitorRecords()
+    visitorRecords.value = data
+    return data
+  }
+
   return {
     loading,
     busy,
     cases,
+    visitorRecords,
     view,
     unsupported,
     review,
@@ -261,6 +271,7 @@ export const useGameStore = defineStore('game', () => {
     // Read-only: polls an expired round again, for a settlement after the page stopped waiting.
     checkRound: startPolling,
     init,
+    loadVisitorRecords,
     retry: () => pending.value && run(pending.value, summarize),
     start: (game: CaseSummary) => {
       const old = unsupported.value

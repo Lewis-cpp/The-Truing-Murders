@@ -19,6 +19,15 @@ MESSAGES = (
 )
 
 
+@pytest.fixture(autouse=True)
+def reset_global_llm_quota():
+    LLMGateway.reset_global_quota()
+    try:
+        yield
+    finally:
+        LLMGateway.reset_global_quota()
+
+
 @pytest.fixture
 def settings(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@127.0.0.1:1/x_test")
@@ -28,6 +37,8 @@ def settings(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "openai-compatible")
     monkeypatch.setenv("LLM_API_KEY", "test-secret-key")
     monkeypatch.setenv("LLM_RESPONSE_FORMAT", "json_schema")
+    monkeypatch.setenv("LLM_GLOBAL_CALL_LIMIT", "1000")
+    monkeypatch.setenv("LLM_KILL_SWITCH", "false")
     return Settings()
 
 

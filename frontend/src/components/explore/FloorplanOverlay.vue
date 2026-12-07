@@ -25,6 +25,7 @@ const scenes = computed(() =>
 )
 const present = computed(() => new Set((game.view?.npcs ?? []).map((n) => n.npc_id)))
 const heading = computed(() => (-stage.player.yaw * 180) / Math.PI)
+const panelLabel = computed(() => (stage.world3d ? '研究所平面图 · 勘查记录' : '勘查记录'))
 
 function rectProps(r: { minX: number; maxX: number; minZ: number; maxZ: number }) {
   return { x: r.minX, y: r.minZ, width: r.maxX - r.minX, height: r.maxZ - r.minZ }
@@ -54,13 +55,13 @@ watch(
     ref="el"
     class="floorplan tm-panel"
     :class="{ inline: !stage.world3d }"
-    aria-label="研究所平面图与勘查记录"
+    :aria-label="panelLabel"
     tabindex="-1"
     @keydown.esc="stage.floorplanOpen = false"
   >
     <header class="plan-head">
       <div>
-        <p class="eyebrow">研究所平面图 · 勘查记录</p>
+        <p class="eyebrow">{{ panelLabel }}</p>
         <p class="intro">{{ game.view?.intro_text }}</p>
       </div>
       <ElButton

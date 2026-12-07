@@ -1,6 +1,9 @@
 // The institute floor in metres: x runs east, z runs south, y up. Geometry only: no case
 // facts. Names and descriptions of rooms, actions and people come from the backend.
 
+// shortcut: only case_001 has a 3D floor; turn into a per-case module map when a second 3D case exists
+export const WORLD_CASE_ID = 'case_001'
+
 export interface Rect {
   minX: number
   maxX: number

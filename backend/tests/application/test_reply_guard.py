@@ -1,17 +1,17 @@
 """v0.4 acceptance: the backstop check on model replies (spec section 5)."""
 
 import pytest
-from support.states import investigated
+from support.states import default_guard, investigated
 
 from backend.application.case import load_case
-from backend.application.conversation import check_reply, load_guard
+from backend.application.conversation import GuardSecret, check_reply
 from backend.domain import rules
 from backend.domain.state_machine import transition
 
 pytestmark = [pytest.mark.unit, pytest.mark.agent]
 
 CASE = load_case()
-GUARD = load_guard()
+GUARD = default_guard()
 
 
 def admitted(npc_id, evidence):
@@ -175,3 +175,11 @@ def test_hour_written_with_shi_is_a_time(time):
 )
 def test_yidian_shifen_in_ordinary_speech_is_not_a_time(text):
     assert check_reply(CASE, FRESH, "NPC01", text, GUARD) is None
+
+
+def test_unknown_lie_id_in_guard_raises_instead_of_skipping():
+    broken = GUARD.model_copy(
+        update={"secrets": GUARD.secrets + (GuardSecret(lie_id="L999", owner_phrases=("秘密",)),)}
+    )
+    with pytest.raises(KeyError):
+        check_reply(CASE, FRESH, "NPC01", "我需要核对一下。", broken)

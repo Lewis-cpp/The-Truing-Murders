@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from backend.application.case import load_case
-from backend.application.conversation import check_reply, load_guard
+from backend.application.case import default_case_path, load_case
+from backend.application.conversation import check_reply, compile_guard
 from backend.application.memory import PROMPT_VERSION, ContextBudget, build_context
 from backend.config import Settings
 from backend.domain import rules
@@ -54,7 +54,8 @@ def setup(npc_id, name):
 def test_four_npcs_live_samples():
     settings = Settings()
     assert settings.llm_enabled, "set LLM_ENABLED=true with real LLM_* settings"
-    gateway, guard = LLMGateway(settings), load_guard()
+    raw_guard = json.loads((default_case_path().parent / "guard.json").read_text(encoding="utf-8"))
+    gateway, guard = LLMGateway(settings), compile_guard(CASE, raw_guard)
     limit = DATA["budget"]["max_calls"]
     rows, calls = [], 0
     for item in DATA["items"]:

@@ -12,6 +12,9 @@ const markers = [
   '利用工程检修',
   'core_lie_ids',
   '我怕B17造假被查',
+  'BX-03',
+  '青釉执壶',
+  '我怕调包青釉执壶',
 ]
 
 function files(dir: string): string[] {

@@ -49,7 +49,7 @@ describe('exploration shell', () => {
     await flushPromises()
     expect(wrapper.get('#dossier').isVisible()).toBe(false)
     await wrapper.get('[data-testid="open-settings"]').trigger('click')
-    expect(wrapper.get('[data-testid="settings-modal"]').text()).toContain('打开或收起背包')
+    expect(wrapper.get('[data-testid="settings-modal"]').text()).toContain('再按 B 或 Esc 收起')
     wrapper.unmount()
   })
   it('falls back to the in-flow floorplan survey without WebGL', async () => {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { detectiveMark } from '../../assets/stageManifest'
 
 const emit = defineEmits<{ complete: [] }>()
 let timer: ReturnType<typeof setTimeout>
+const ending = ref(false)
 
 function finish() {
   clearTimeout(timer)
@@ -15,7 +16,10 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onMounted(() => {
-  timer = setTimeout(finish, 6250)
+  timer = setTimeout(() => {
+    ending.value = true
+    timer = setTimeout(finish, 1000)
+  }, 6250)
   window.addEventListener('keydown', onKeydown)
 })
 
@@ -26,10 +30,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="boot-screen" aria-label="游戏启动动画" data-testid="boot-screen">
+  <section
+    class="boot-screen"
+    :class="{ 'is-ending': ending }"
+    aria-label="游戏启动动画"
+    data-testid="boot-screen"
+    @animationend.self="finish"
+  >
     <div class="shutter" aria-hidden="true" />
     <div class="boot-brand">
-      <img :src="detectiveMark" width="228" height="228" alt="" fetchpriority="high" />
+      <div class="boot-emblem">
+        <img :src="detectiveMark" width="228" height="228" alt="" fetchpriority="high" />
+      </div>
       <h1>The Truing Murders</h1>
     </div>
     <button class="skip" type="button" data-testid="boot-skip" @click="finish">
@@ -57,11 +69,45 @@ onBeforeUnmount(() => {
   padding: 20px;
 }
 .boot-brand img {
+  display: block;
   width: min(42vw, 228px);
   height: auto;
   aspect-ratio: 1;
   object-fit: contain;
   animation: emblem 5.3s both;
+}
+.boot-screen.is-ending {
+  pointer-events: none;
+  animation: boot-dissolve 850ms ease-in both;
+}
+.is-ending .boot-emblem {
+  animation: emblem-dissolve 850ms cubic-bezier(0.35, 0, 0.62, 1) both;
+}
+.is-ending .skip {
+  visibility: hidden;
+}
+@keyframes boot-dissolve {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes emblem-dissolve {
+  from {
+    transform: scale(1);
+    filter: blur(0);
+    opacity: 1;
+  }
+  42% {
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(5);
+    filter: blur(28px);
+    opacity: 0;
+  }
 }
 .boot-brand h1 {
   margin: 22px 0 0;
@@ -139,7 +185,10 @@ onBeforeUnmount(() => {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .boot-brand > *,
+  .boot-brand img,
+  .boot-brand h1,
+  .boot-screen.is-ending,
+  .is-ending .boot-emblem,
   .shutter {
     animation: none;
   }

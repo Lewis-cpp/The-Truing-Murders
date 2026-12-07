@@ -20,18 +20,21 @@ describe('portrait poses', () => {
     expect(poseFor('SOMETHING_NEW')).toBe('calm')
   })
 
-  it('returns calm, tense, and shaken portraits for all four NPCs, and null for unknown NPCs', () => {
+  it('returns calm, tense, and shaken portraits for case_001 NPCs, and null for unknown cases or NPCs', () => {
     for (const id of ['NPC01', 'NPC02', 'NPC03', 'NPC04']) {
       const slug = id.toLowerCase()
-      expect(portraitFor(id, 'CALM')).toBe(`/art/${slug}_calm.webp`)
+      expect(portraitFor('case_001', id, 'CALM')).toBe(`/art/${slug}_calm.webp`)
       for (const state of ['DEFENSIVE', 'NERVOUS', 'EVADING']) {
-        expect(portraitFor(id, state)).toBe(`/art/${slug}_tense.webp`)
+        expect(portraitFor('case_001', id, state)).toBe(`/art/${slug}_tense.webp`)
       }
       for (const state of ['PRESSURED', 'PARTIAL_CONFESSION', 'CONFESSION']) {
-        expect(portraitFor(id, state)).toBe(`/art/${slug}_shaken.webp`)
+        expect(portraitFor('case_001', id, state)).toBe(`/art/${slug}_shaken.webp`)
       }
     }
-    expect(portraitFor('NPC99', 'CALM')).toBeNull()
+    expect(portraitFor('case_001', 'NPC99', 'CALM')).toBeNull()
+    expect(portraitFor('case_002', 'NPC01', 'CALM')).toBeNull()
+    expect(portraitFor('case_002', 'NPC01')).toBeNull()
+    expect(portraitFor(null, 'NPC01', 'CALM')).toBeNull()
   })
 })
 

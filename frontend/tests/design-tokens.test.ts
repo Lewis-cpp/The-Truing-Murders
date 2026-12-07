@@ -75,4 +75,94 @@ describe('design tokens', () => {
     const theme = tokens()
     for (const [name, value] of Object.entries(GRAPH_TOKENS)) expect(theme[name]).toBe(value)
   })
+
+  it('define all locked Dark Noir Tactile Dossier tokens', () => {
+    const theme = tokens()
+    const locked: Record<string, string> = {
+      '--tm-ink': '#0f1319',
+      '--tm-surface': '#121822',
+      '--tm-paper': '#ece8df',
+      '--tm-amber': '#d49a45',
+      '--tm-crimson': '#c94a38',
+      '--tm-crimson-text': '#e0705f',
+      '--tm-crimson-solid': '#a83a2b',
+      '--tm-text-muted': '#9aa5b5',
+      '--tm-border': 'rgba(201, 184, 150, 0.22)',
+      '--tm-parchment': '#e8dec8',
+      '--tm-parchment-edge': '#d6c7a9',
+      '--tm-parchment-muted': '#4a4134',
+      '--tm-cork': '#171a20',
+      '--tm-cork-elevated': '#1e232c',
+      '--tm-tape': '#9e8763',
+      '--tm-pin': '#b83227',
+      '--tm-crimson-ink': '#8f251b',
+      '--tm-shadow-paper': '0 10px 28px rgba(0, 0, 0, 0.48)',
+      '--tm-shadow-polaroid': '0 8px 20px rgba(0, 0, 0, 0.55)',
+    }
+    expect(theme['--tm-motion-duration']).toBeDefined()
+    for (const [name, value] of Object.entries(locked)) {
+      expect(theme[name], name).toBe(value)
+    }
+  })
+
+  it('maintain WCAG AA+ contrast for tactile dossier text/surface pairs', () => {
+    const theme = tokens()
+    const luminance = (hex: string) => {
+      const rgb = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * rgb[0]! + 0.7152 * rgb[1]! + 0.0722 * rgb[2]!
+    }
+    const contrast = (fg: string, bg: string) => {
+      const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a)
+      return (hi! + 0.05) / (lo! + 0.05)
+    }
+
+    const pairs: Array<[string, string, number]> = [
+      ['--tm-ink', '--tm-parchment', 13],
+      ['--tm-parchment-muted', '--tm-parchment', 7],
+      ['--tm-crimson-ink', '--tm-parchment', 5.5],
+      ['--tm-ink', '--tm-tape', 5],
+      ['--tm-paper', '--tm-cork', 13],
+      ['--tm-paper', '--tm-cork-elevated', 12],
+      ['--tm-text-muted', '--tm-cork', 4.5],
+      ['--tm-text-muted', '--tm-cork-elevated', 4.5],
+      ['--tm-amber', '--tm-cork', 4.5],
+      ['--tm-crimson-text', '--tm-cork', 4.5],
+      ['--tm-crimson-text', '--tm-cork-elevated', 4.5],
+    ]
+    for (const [fg, bg, minRatio] of pairs) {
+      expect(contrast(theme[fg]!, theme[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(minRatio)
+    }
+  })
+
+  it('expose tactile utility classes in main.css with zero raw hex and motion-bound transitions', () => {
+    const css = readFileSync(join(SRC, 'styles/main.css'), 'utf8')
+    const requiredClasses = [
+      '.tm-parchment-card',
+      '.tm-torn-top',
+      '.tm-torn-bottom',
+      '.tm-cork-surface',
+      '.tm-tape-label',
+      '.tm-paperclip',
+      '.tm-pushpin',
+      '.tm-polaroid',
+      '.tm-double-frame',
+    ]
+    for (const cls of requiredClasses) {
+      expect(css, cls).toContain(cls)
+    }
+    // Zero raw hex values anywhere in main.css
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    // Every transition declaration in main.css must reference var(--tm-motion-duration)
+    for (const match of css.matchAll(/transition\s*:([^;]+);/g)) {
+      expect(match[1], match[0]).toContain('var(--tm-motion-duration)')
+      expect(match[1], match[0]).not.toMatch(/\b\d+(?:\.\d+)?m?s\b/)
+    }
+    // Polaroid motion neutralized under prefers-reduced-motion
+    expect(css).toMatch(
+      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.tm-polaroid[\s\S]*transform:\s*none/,
+    )
+  })
 })

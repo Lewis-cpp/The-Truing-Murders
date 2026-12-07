@@ -33,19 +33,10 @@ export function useInspection(kind: PropKind, el: Ref<HTMLElement | null>) {
       : all.filter((e) => e.source.id === p.sceneId)
   })
 
-  // E is usable with the pointer still locked. Esc remains the free-cursor close control.
   function onKeydown(event: KeyboardEvent) {
-    if (!prop.value || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      close()
-    } else if (event.code === 'KeyE' && stage.inspect?.fromWorld) {
-      event.preventDefault()
-      if (game.busy) return
-      if (action.value?.completed) close()
-      else if (stepsDone.value < prop.value.steps.length) step(stepsDone.value)
-      else void complete()
-    }
+    if (!prop.value || event.key !== 'Escape' || event.defaultPrevented) return
+    event.preventDefault()
+    close()
   }
   let returnTo: HTMLElement | null = null
   watch(prop, (now, before) => {
@@ -93,7 +84,5 @@ export function useInspection(kind: PropKind, el: Ref<HTMLElement | null>) {
     stage.inspect = null
   }
 
-  const keyboardInspect = computed(() => Boolean(stage.inspect?.fromWorld))
-
-  return { game, prop, action, stepsDone, findings, step, complete, close, keyboardInspect }
+  return { game, prop, action, stepsDone, findings, step, complete, close }
 }

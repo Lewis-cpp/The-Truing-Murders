@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElButton } from 'element-plus'
+import type { CaseSummary } from '../../api/types'
 import { useAudio } from '../../composables/useAudio'
 import { useGameStore } from '../../stores/game'
 import { useStageStore } from '../../stores/stage'
@@ -17,9 +18,9 @@ const keys = [
   ['点击画面', '进入第一人称（Esc 释放鼠标）'],
   ['W A S D / 方向键', '移动，按住 Shift 快步'],
   ['鼠标 / 左键拖拽', '环顾'],
-  ['E / 单击', '交互；勘验中按 E 逐步检查，完成后按 E 收起'],
+  ['E / 单击', '打开交互面板，用鼠标勘验或对话'],
   ['T', '手电筒'],
-  ['B', '打开或收起背包，查看卷宗中的证物与证词'],
+  ['B', '打开背包并显示鼠标，再按 B 或 Esc 收起并返回第一人称'],
   ['Tab', '漫游时可打开卷宗，面板中切换控件'],
   ['M', '平面图与快捷传送'],
   ['1–9', '复看证物'],
@@ -33,13 +34,25 @@ const caseInfo = computed(() => {
     ) ?? game.cases[0]
   )
 })
-// Restarting asks twice: the first click reveals the real confirm button.
+const otherCases = computed(() =>
+  game.cases.filter(
+    (c) => c.case_id !== caseInfo.value?.case_id || c.case_version !== caseInfo.value?.case_version,
+  ),
+)
+// Restarting or switching cases asks twice: the first click reveals the real confirm button.
 const restartArmed = ref(false)
+const switchArmedId = ref<string | null>(null)
 
 function confirmRestart() {
   const target = caseInfo.value
   restartArmed.value = false
   if (!target) return
+  close()
+  void game.restart(target)
+}
+
+function confirmSwitch(target: CaseSummary) {
+  switchArmedId.value = null
   close()
   void game.restart(target)
 }
@@ -75,6 +88,7 @@ watch(
       modal.value?.focus()
     } else {
       restartArmed.value = false
+      switchArmedId.value = null
       window.removeEventListener('keydown', onKeydown)
       opener?.focus()
       opener = null
@@ -185,7 +199,7 @@ onBeforeUnmount(() => {
             </template>
           </dl>
         </details>
-        <div v-if="game.view && stage.mode !== 'lobby'" class="settings-actions">
+        <div v-if="game.view && !stage.homeOpen" class="settings-actions">
           <ElButton
             data-testid="return-to-menu"
             size="small"
@@ -193,6 +207,14 @@ onBeforeUnmount(() => {
             @click="stage.openHome()"
           >
             返回案件目录
+          </ElButton>
+          <ElButton
+            v-if="!stage.lobbyOpen"
+            data-testid="settings-open-lobby"
+            size="small"
+            @click="stage.openLobby()"
+          >
+            返回卷宗大厅
           </ElButton>
           <ElButton data-testid="replay-prologue" size="small" @click="stage.replayPrologue()">
             重看开场序章
@@ -216,6 +238,27 @@ onBeforeUnmount(() => {
               @click="confirmRestart"
             >
               确认重开（旧局保留为只读）
+            </ElButton>
+          </template>
+          <template v-for="other in otherCases" :key="`${other.case_id}-${other.case_version}`">
+            <ElButton
+              v-if="switchArmedId !== other.case_id"
+              size="small"
+              :data-testid="`switch-case-${other.case_id}`"
+              :disabled="game.busy"
+              @click="switchArmedId = other.case_id"
+            >
+              切换至《{{ other.title }}》
+            </ElButton>
+            <ElButton
+              v-else
+              size="small"
+              type="danger"
+              :data-testid="`confirm-switch-${other.case_id}`"
+              :disabled="game.busy"
+              @click="confirmSwitch(other)"
+            >
+              确认切换至《{{ other.title }}》（旧局保留为只读）
             </ElButton>
           </template>
         </div>

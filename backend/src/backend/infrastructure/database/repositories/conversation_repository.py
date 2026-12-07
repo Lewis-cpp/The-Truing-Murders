@@ -2,8 +2,9 @@
 memory summaries built from them. The only writer of a round's status and NPC message."""
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import CursorResult, Integer, func, select, update
 from sqlalchemy.orm import Session
@@ -157,20 +158,28 @@ class ConversationRepository:
         for conversation in self.pending_rounds(session_id):
             self.stale_round(conversation, None, now)
 
-    def expire_pending(self, session_id: uuid.UUID, now: datetime) -> None:
-        """Before accepting a new command: clear expired placeholders. Never resend."""
+    def expire_pending(
+        self,
+        session_id: uuid.UUID,
+        now: datetime,
+        *,
+        grace: timedelta = timedelta(0),
+        is_context_current: Callable[[Conversation], bool] | None = None,
+    ) -> int:
+        """Clear expired pending rounds past `deadline + grace`. Never resend."""
+        cutoff = now - grace
         rounds = list(
             self._db.scalars(
                 select(Conversation).where(
                     Conversation.session_id == session_id,
                     Conversation.generation_status.in_(PENDING_STATUSES),
-                    Conversation.generation_deadline_at <= now,
+                    Conversation.generation_deadline_at <= cutoff,
                 )
             )
         )
         for conversation in rounds:
             attempt = (
-                self._db.get_one(LlmAttempt, conversation.active_attempt_id)
+                self._db.get(LlmAttempt, conversation.active_attempt_id)
                 if conversation.active_attempt_id
                 else None
             )
@@ -183,7 +192,32 @@ class ConversationRepository:
                 attempt.status = "UNKNOWN"
                 attempt.usage_status = "UNKNOWN"
                 attempt.finished_at = now
-            self.fallback_round(conversation, "GENERATION_INTERRUPTED", None, now)
+            if is_context_current is not None and not is_context_current(conversation):
+                self.stale_round(conversation, None, now)
+            else:
+                self.fallback_round(conversation, "GENERATION_INTERRUPTED", None, now)
+        return len(rounds)
+
+    def sessions_with_expired_pending(
+        self,
+        now: datetime,
+        *,
+        grace: timedelta = timedelta(0),
+        limit: int = 100,
+    ) -> list[uuid.UUID]:
+        """Sessions holding a pending round past `deadline + grace`, for zombie cleanup."""
+        cutoff = now - grace
+        return list(
+            self._db.scalars(
+                select(Conversation.session_id)
+                .where(
+                    Conversation.generation_status.in_(PENDING_STATUSES),
+                    Conversation.generation_deadline_at <= cutoff,
+                )
+                .distinct()
+                .limit(limit)
+            )
+        )
 
     # Round outcomes: the only writers of a round's terminal status and its NPC message.
 

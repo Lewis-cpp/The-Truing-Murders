@@ -136,7 +136,7 @@ def test_two_layer_confession_with_fixed_replies_and_reload(page):
     assert "时间未知" in page.get_by_test_id("timeline-T07").inner_text()
 
 
-def test_keyboard_inspection_retains_first_person_lock(page):
+def test_inspection_and_backpack_release_and_restore_first_person_lock(page):
     from playwright.sync_api import TimeoutError as BrowserTimeout
 
     page.goto(f"{page.url.rstrip('/')}/?debug3d")
@@ -160,15 +160,20 @@ def test_keyboard_inspection_retains_first_person_lock(page):
     page.keyboard.press("e")
     overlay = page.get_by_test_id("inspect-overlay")
     overlay.wait_for()
-    assert page.evaluate("!!document.pointerLockElement")
+    page.wait_for_function("() => !document.pointerLockElement")
     page.keyboard.press("e")
-    page.keyboard.press("e")
+    assert overlay.get_by_test_id("inspect-step-1").is_disabled()
+    overlay.get_by_test_id("inspect-step-0").click()
+    overlay.get_by_test_id("inspect-step-1").click()
     overlay.filter(has_text="E01 · 备用门禁记录").wait_for()
-    page.keyboard.press("e")
+    overlay.get_by_test_id("inspect-close").click()
     overlay.wait_for(state="detached")
-    assert page.evaluate("!!document.pointerLockElement")
+    page.wait_for_function("() => !!document.pointerLockElement")
 
-    page.keyboard.press("b")
-    page.locator("#dossier").wait_for()
-    page.keyboard.press("b")
-    page.locator("#dossier").wait_for(state="hidden")
+    for close_key in ("b", "Escape"):
+        page.keyboard.press("b")
+        page.locator("#dossier").wait_for()
+        page.wait_for_function("() => !document.pointerLockElement")
+        page.keyboard.press(close_key)
+        page.locator("#dossier").wait_for(state="hidden")
+        page.wait_for_function("() => !!document.pointerLockElement")

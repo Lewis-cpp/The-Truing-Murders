@@ -209,3 +209,338 @@ h1 {
   color: var(--tm-text-muted);
   font-size: 0.85rem;
 }
+
+/* Tactile dossier surfaces & physical accents: strictly var(--tm-*) tokens, zero raw hex,
+   all motion bound to var(--tm-motion-duration) and neutralized under reduced motion. */
+.tm-parchment-card {
+  position: relative;
+  background-color: var(--tm-parchment);
+  background-image:
+    radial-gradient(
+      ellipse at 50% 0%,
+      color-mix(in srgb, var(--tm-paper) 42%, transparent) 0%,
+      transparent 65%
+    ),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--tm-parchment-edge) 32%, transparent) 100%
+    );
+  color: var(--tm-ink);
+  border: 1px solid var(--tm-parchment-edge);
+  border-radius: 4px;
+  padding: 18px 20px;
+  box-shadow:
+    var(--tm-shadow-paper),
+    inset 0 0 0 1px color-mix(in srgb, var(--tm-paper) 40%, transparent);
+}
+
+.tm-torn-top {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  clip-path: polygon(
+    0% 8px,
+    3% 3px,
+    6% 7px,
+    10% 2px,
+    14% 6px,
+    18% 9px,
+    22% 3px,
+    26% 7px,
+    30% 1px,
+    35% 6px,
+    39% 4px,
+    44% 9px,
+    48% 2px,
+    53% 6px,
+    57% 3px,
+    62% 8px,
+    66% 1px,
+    71% 6px,
+    75% 4px,
+    80% 9px,
+    84% 2px,
+    89% 6px,
+    93% 3px,
+    97% 7px,
+    100% 4px,
+    100% 100%,
+    0% 100%
+  );
+}
+
+.tm-torn-bottom {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  clip-path: polygon(
+    0% 0%,
+    100% 0%,
+    100% calc(100% - 6px),
+    96% calc(100% - 2px),
+    92% calc(100% - 8px),
+    88% calc(100% - 3px),
+    83% calc(100% - 7px),
+    79% calc(100% - 1px),
+    74% calc(100% - 6px),
+    70% calc(100% - 9px),
+    65% calc(100% - 3px),
+    61% calc(100% - 7px),
+    56% calc(100% - 2px),
+    51% calc(100% - 8px),
+    47% calc(100% - 4px),
+    42% calc(100% - 9px),
+    38% calc(100% - 2px),
+    33% calc(100% - 6px),
+    28% calc(100% - 3px),
+    24% calc(100% - 8px),
+    19% calc(100% - 1px),
+    15% calc(100% - 6px),
+    10% calc(100% - 9px),
+    6% calc(100% - 3px),
+    2% calc(100% - 7px),
+    0% calc(100% - 4px)
+  );
+}
+
+.tm-torn-top.tm-torn-bottom {
+  clip-path: polygon(
+    0% 8px,
+    3% 3px,
+    6% 7px,
+    10% 2px,
+    14% 6px,
+    18% 9px,
+    22% 3px,
+    26% 7px,
+    30% 1px,
+    35% 6px,
+    39% 4px,
+    44% 9px,
+    48% 2px,
+    53% 6px,
+    57% 3px,
+    62% 8px,
+    66% 1px,
+    71% 6px,
+    75% 4px,
+    80% 9px,
+    84% 2px,
+    89% 6px,
+    93% 3px,
+    97% 7px,
+    100% 4px,
+    100% calc(100% - 6px),
+    96% calc(100% - 2px),
+    92% calc(100% - 8px),
+    88% calc(100% - 3px),
+    83% calc(100% - 7px),
+    79% calc(100% - 1px),
+    74% calc(100% - 6px),
+    70% calc(100% - 9px),
+    65% calc(100% - 3px),
+    61% calc(100% - 7px),
+    56% calc(100% - 2px),
+    51% calc(100% - 8px),
+    47% calc(100% - 4px),
+    42% calc(100% - 9px),
+    38% calc(100% - 2px),
+    33% calc(100% - 6px),
+    28% calc(100% - 3px),
+    24% calc(100% - 8px),
+    19% calc(100% - 1px),
+    15% calc(100% - 6px),
+    10% calc(100% - 9px),
+    6% calc(100% - 3px),
+    2% calc(100% - 7px),
+    0% calc(100% - 4px)
+  );
+}
+
+.tm-cork-surface {
+  position: relative;
+  background-color: var(--tm-cork);
+  background-image:
+    radial-gradient(
+      ellipse at 50% 32%,
+      color-mix(in srgb, var(--tm-amber) 7%, transparent) 0%,
+      transparent 58%
+    ),
+    radial-gradient(
+      ellipse at 50% 50%,
+      transparent 44%,
+      color-mix(in srgb, var(--tm-ink) 78%, transparent) 100%
+    ),
+    radial-gradient(
+      circle at 1px 1px,
+      color-mix(in srgb, var(--tm-tape) 12%, transparent) 1px,
+      transparent 0
+    ),
+    radial-gradient(
+      circle at 2px 2px,
+      color-mix(in srgb, var(--tm-cork-elevated) 55%, transparent) 1px,
+      transparent 0
+    ),
+    repeating-linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--tm-parchment-muted) 6%, transparent) 0 1px,
+      transparent 1px 7px
+    );
+  background-size:
+    100% 100%,
+    100% 100%,
+    13px 13px,
+    19px 19px,
+    100% 100%;
+  color: var(--tm-paper);
+}
+
+.tm-tape-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  background-color: var(--tm-tape);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tm-parchment) 24%, transparent) 0%,
+    transparent 62%
+  );
+  color: var(--tm-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+  border-top: 1px solid color-mix(in srgb, var(--tm-parchment) 30%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--tm-ink) 22%, transparent);
+  border-radius: 1px;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--tm-ink) 38%, transparent);
+}
+
+.tm-paperclip {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 16px;
+  height: 42px;
+  border: 2px solid var(--tm-text-muted);
+  border-radius: 10px;
+  pointer-events: none;
+  box-shadow:
+    1px 2px 4px color-mix(in srgb, var(--tm-ink) 55%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--tm-paper) 30%, transparent);
+}
+
+.tm-paperclip::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 2px;
+  bottom: 7px;
+  left: 2px;
+  border: 2px solid color-mix(in srgb, var(--tm-paper) 72%, var(--tm-text-muted));
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+}
+
+.tm-pushpin {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  pointer-events: none;
+  background-color: var(--tm-pin);
+  background-image: radial-gradient(
+    circle at 32% 28%,
+    color-mix(in srgb, var(--tm-paper) 65%, var(--tm-pin)) 0%,
+    var(--tm-pin) 38%,
+    var(--tm-crimson-ink) 85%,
+    var(--tm-ink) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--tm-ink) 45%, var(--tm-crimson-ink));
+  box-shadow:
+    0 3px 6px color-mix(in srgb, var(--tm-ink) 70%, transparent),
+    inset 0 1px 2px color-mix(in srgb, var(--tm-paper) 45%, transparent);
+}
+
+.tm-pushpin::after {
+  content: '';
+  position: absolute;
+  top: 82%;
+  left: 50%;
+  width: 3px;
+  height: 5px;
+  transform: translateX(-50%);
+  border-radius: 0 0 2px 2px;
+  background: color-mix(in srgb, var(--tm-ink) 72%, var(--tm-text-muted));
+  box-shadow: 0 2px 3px color-mix(in srgb, var(--tm-ink) 65%, transparent);
+}
+
+.tm-polaroid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 6px 6px 20px;
+  background: var(--tm-paper);
+  color: var(--tm-ink);
+  border: 1px solid var(--tm-parchment-edge);
+  border-radius: 2px;
+  box-shadow: var(--tm-shadow-polaroid);
+  transform: rotate(-1.5deg);
+  transition:
+    transform var(--tm-motion-duration),
+    box-shadow var(--tm-motion-duration),
+    border-color var(--tm-motion-duration);
+}
+
+.tm-polaroid:nth-child(even) {
+  transform: rotate(1.5deg);
+}
+
+.tm-polaroid:hover,
+.tm-polaroid:focus-visible {
+  transform: rotate(0deg) translateY(-3px);
+  border-color: var(--tm-amber);
+}
+
+.tm-polaroid img {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+}
+
+.tm-double-frame {
+  position: relative;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--tm-parchment-edge) 45%, transparent);
+  border-radius: 2px;
+}
+
+.tm-double-frame::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid color-mix(in srgb, var(--tm-parchment-edge) 32%, transparent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.tm-parchment-card .tm-double-frame {
+  border-color: color-mix(in srgb, var(--tm-parchment-muted) 58%, transparent);
+}
+
+.tm-parchment-card .tm-double-frame::after {
+  border-color: color-mix(in srgb, var(--tm-parchment-muted) 38%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-polaroid,
+  .tm-polaroid:nth-child(even),
+  .tm-polaroid:hover,
+  .tm-polaroid:focus-visible {
+    transform: none;
+  }
+}

@@ -6,6 +6,7 @@ from conftest import ORIGIN
 from fastapi.testclient import TestClient
 from player import CASE_VERSION, Player, error_code
 from sqlalchemy import select, text
+from support.states import write_case_bundle
 
 from backend.application.case import default_case_path
 from backend.application.catalog import import_case
@@ -153,8 +154,7 @@ def test_unsupported_save_is_kept_and_can_be_replaced(client, db, tmp_path):
 
     raw = json.loads(default_case_path().read_text())
     raw["version"] = "test-copy"
-    path = tmp_path / "case.json"
-    path.write_text(json.dumps(raw, ensure_ascii=False))
+    path = write_case_bundle(tmp_path, raw)
     import_case(db, path)
     offered = client.get("/api/v1/cases").json()["items"]
     assert [c["case_version"] for c in offered] == ["test-copy"]

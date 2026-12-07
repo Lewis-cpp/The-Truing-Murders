@@ -11,6 +11,7 @@ import {
   PROPS,
   ROOMS,
   SPAWN,
+  WORLD_CASE_ID,
   doorRect,
   rainProximity,
   regionAt,
@@ -39,6 +40,10 @@ export interface EngineCallbacks {
   onLockedDoor(sceneId: string): void
   /** Cinematic quality has run below a playable frame rate for a few seconds. */
   onLowFps(silent?: boolean): void
+  /** The browser reclaimed the WebGL context; 3D rendering is paused until restored. */
+  onContextLost?(): void
+  /** The WebGL context was restored and 3D rendering has resumed. */
+  onContextRestored?(): void
 }
 
 export interface NpcSyncState {
@@ -70,10 +75,10 @@ export class InstituteEngine {
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(68, 1, 0.05, 60)
-  private controller: FirstPersonController
-  private world: BuiltWorld
-  private post: PostPipeline
-  private torch: THREE.SpotLight
+  private controller!: FirstPersonController
+  private world!: BuiltWorld
+  private post!: PostPipeline
+  private torch!: THREE.SpotLight
   private torchAim = new THREE.Vector3()
   private timer = new THREE.Timer()
   private frame = 0
@@ -98,9 +103,10 @@ export class InstituteEngine {
   private raycaster = new THREE.Raycaster()
   private step = createStepper()
   private statics = staticColliders()
-  private targets: Target[]
+  private targets: Target[] = []
   private disposers: (() => void)[] = []
   private disposed = false
+  private contextLost = false
   private readonly tmpOrigin = new THREE.Vector3()
   private readonly tmpDir = new THREE.Vector3()
   private readonly tmpRight = new THREE.Vector3()
@@ -117,89 +123,108 @@ export class InstituteEngine {
       antialias: true,
       powerPreference: 'high-performance',
     })
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.1
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace
-    // r187 folded PCFSoftShadowMap into PCFShadowMap; softness comes from shadow.radius.
-    this.renderer.shadowMap.type = THREE.PCFShadowMap
-    this.scene.background = new THREE.Color(0x05080c)
-    this.scene.fog = new THREE.FogExp2(0x091018, 0.032)
-
-    this.world = buildWorld(options.roomLabels)
-    this.scene.add(this.world.root)
-    this.scene.add(this.camera)
-    this.controller = new FirstPersonController(this.camera)
-    this.controller.sensitivity = options.sensitivity
-    this.controller.reducedMotion = options.reducedMotion
-    this.controller.teleport(SPAWN.x, SPAWN.z, SPAWN.yaw)
-
-    this.torch = new THREE.SpotLight(0xe4eef8, 16, 16, 0.55, 0.75, 1.6)
-    this.torch.castShadow = true
-    this.torch.shadow.mapSize.set(1024, 1024)
-    this.torch.shadow.bias = -0.0008
-    this.torch.shadow.radius = 4
-    this.scene.add(this.torch, this.torch.target)
-    this.torch.visible = options.flashlight
-
-    this.targets = [
-      ...PROPS.map((p) => ({
-        id: `prop:${p.actionId}`,
-        box: {
-          min: { x: p.at.x - p.size.x / 2, y: p.at.y - p.size.y / 2, z: p.at.z - p.size.z / 2 },
-          max: { x: p.at.x + p.size.x / 2, y: p.at.y + p.size.y / 2, z: p.at.z + p.size.z / 2 },
-        },
-        priority: 1,
-      })),
-      ...[...this.world.npcs.values()].map((n) => ({
-        id: `npc:${n.anchor.npcId}`,
-        box: n.box,
-        priority: 2,
-        maxDistance: 3.6,
-      })),
-      ...[...this.world.doors.values()].map((d) => ({
-        id: `door:${d.spec.sceneId}`,
-        box: d.box,
-        maxDistance: 3,
-      })),
-    ]
-    for (const [id, rig] of this.world.props) {
-      const p = PROPS.find((item) => item.actionId === id)
-      const anchor = p ? { x: p.at.x, y: p.at.y - p.size.y / 2, z: p.at.z } : undefined
-      void fillSlot(
-        `prop_${id}`,
-        rig.holder,
-        rig.placeholder,
-        `prop:${id}`,
-        anchor,
-        () => this.disposed,
-      )
-    }
-    for (const [id, rig] of this.world.npcs)
-      void fillSlot(
-        `npc_${id}`,
-        rig.group,
-        rig.placeholder,
-        `npc:${id}`,
-        undefined,
-        () => this.disposed,
-      )
-
-    this.world.doors.get('S01')!.open = this.world.doors.get('S01')!.target = 1
-    // No GPU (a software rasteriser): start light without clobbering saved GPU preferences.
     const gl = this.renderer.getContext()
-    const info = gl.getExtension('WEBGL_debug_renderer_info')
-    const gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
-    if (/swiftshader|llvmpipe|software/i.test(gpu)) {
-      this.halfRes = this.lowFpsReported = true
-      const alreadyPerf = this.options.quality === 'performance'
-      this.options.quality = 'performance'
-      if (!alreadyPerf) queueMicrotask(() => this.callbacks.onLowFps(true))
+    if (!gl) {
+      this.renderer.dispose()
+      throw new Error('WebGL context unavailable')
     }
-    this.post = this.applyQuality(this.options.quality)
-    this.timer.connect(document)
-    this.listen()
-    this.resize()
-    this.loop()
+    try {
+      this.configureRenderer()
+      this.scene.background = new THREE.Color(0x05080c)
+      this.scene.fog = new THREE.FogExp2(0x091018, 0.032)
+
+      this.world = buildWorld(options.roomLabels)
+      this.scene.add(this.world.root)
+      this.scene.add(this.camera)
+      this.controller = new FirstPersonController(this.camera)
+      this.controller.sensitivity = options.sensitivity
+      this.controller.reducedMotion = options.reducedMotion
+      this.controller.teleport(SPAWN.x, SPAWN.z, SPAWN.yaw)
+
+      this.torch = new THREE.SpotLight(0xe4eef8, 16, 16, 0.55, 0.75, 1.6)
+      this.torch.castShadow = true
+      this.torch.shadow.mapSize.set(1024, 1024)
+      this.torch.shadow.bias = -0.0008
+      this.torch.shadow.radius = 4
+      this.scene.add(this.torch, this.torch.target)
+      this.torch.visible = options.flashlight
+
+      this.targets = [
+        ...PROPS.map((p) => ({
+          id: `prop:${p.actionId}`,
+          box: {
+            min: { x: p.at.x - p.size.x / 2, y: p.at.y - p.size.y / 2, z: p.at.z - p.size.z / 2 },
+            max: { x: p.at.x + p.size.x / 2, y: p.at.y + p.size.y / 2, z: p.at.z + p.size.z / 2 },
+          },
+          priority: 1,
+        })),
+        ...[...this.world.npcs.values()].map((n) => ({
+          id: `npc:${n.anchor.npcId}`,
+          box: n.box,
+          priority: 2,
+          maxDistance: 3.6,
+        })),
+        ...[...this.world.doors.values()].map((d) => ({
+          id: `door:${d.spec.sceneId}`,
+          box: d.box,
+          maxDistance: 3,
+        })),
+      ]
+      for (const [id, rig] of this.world.props) {
+        const p = PROPS.find((item) => item.actionId === id)
+        const anchor = p ? { x: p.at.x, y: p.at.y - p.size.y / 2, z: p.at.z } : undefined
+        void fillSlot(
+          `prop_${id}`,
+          rig.holder,
+          rig.placeholder,
+          `prop:${id}`,
+          anchor,
+          () => this.disposed,
+        )
+      }
+      for (const [id, rig] of this.world.npcs)
+        void fillSlot(
+          `npc_${id}`,
+          rig.group,
+          rig.placeholder,
+          `npc:${id}`,
+          undefined,
+          () => this.disposed,
+        )
+
+      this.world.doors.get('S01')!.open = this.world.doors.get('S01')!.target = 1
+      const initiallyLost = Boolean(gl.isContextLost?.())
+      // No GPU (a software rasteriser): start light without clobbering saved GPU preferences.
+      if (!initiallyLost) {
+        const info = gl.getExtension('WEBGL_debug_renderer_info')
+        const gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
+        if (/swiftshader|llvmpipe|software/i.test(gpu)) {
+          this.halfRes = this.lowFpsReported = true
+          const alreadyPerf = this.options.quality === 'performance'
+          this.options.quality = 'performance'
+          if (!alreadyPerf) queueMicrotask(() => this.callbacks.onLowFps(true))
+        }
+      }
+      this.post = this.applyQuality(this.options.quality)
+      this.timer.connect(document)
+      this.listen()
+      if (initiallyLost) {
+        this.contextLost = true
+        queueMicrotask(() => {
+          if (!this.disposed && this.contextLost) this.callbacks.onContextLost?.()
+        })
+      } else {
+        this.resize()
+        this.loop()
+      }
+    } catch (err) {
+      this.dispose()
+      throw err
+    }
+  }
+
+  get isContextLost(): boolean {
+    return this.contextLost
   }
 
   // ------------------------------------------------------------ host API
@@ -222,7 +247,7 @@ export class InstituteEngine {
       const state = npcStateMap.get(id)
       rig.group.visible = state !== undefined
       if (state !== undefined) {
-        rig.setPortrait(portraitFor(id, state))
+        rig.setPortrait(portraitFor(WORLD_CASE_ID, id, state))
       }
     }
     const actionMap = new Map(actions.map((a) => [a.actionId, a]))
@@ -275,6 +300,7 @@ export class InstituteEngine {
     this.options.quality = quality
     // Switching back to cinematic restores full pixel ratio instead of staying stuck at halfRes.
     if (quality === 'cinematic') this.halfRes = false
+    if (this.disposed || this.contextLost) return
     this.post.dispose()
     this.post = this.applyQuality(quality)
     this.resize()
@@ -342,6 +368,7 @@ export class InstituteEngine {
         region: this.region,
         target: this.target,
         fps: Math.round(this.fps),
+        contextLost: this.contextLost,
         doors: Object.fromEntries([...this.world.doors].map(([id, d]) => [id, d.open])),
       }),
     }
@@ -352,7 +379,14 @@ export class InstituteEngine {
   }
 
   requestLock() {
-    if (this.mode !== 'explore' || !this.inputEnabled || !this.options.capture.free || this.locked)
+    if (
+      this.disposed ||
+      this.contextLost ||
+      this.mode !== 'explore' ||
+      !this.inputEnabled ||
+      !this.options.capture.free ||
+      this.locked
+    )
       return
     try {
       const request = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined
@@ -364,18 +398,98 @@ export class InstituteEngine {
   }
 
   dispose() {
+    if (this.disposed) return
     this.disposed = true
     cancelAnimationFrame(this.frame)
+    this.frame = 0
     this.timer.dispose()
     for (const off of this.disposers) off()
+    this.disposers.length = 0
     this.exitLock()
-    this.post.dispose()
-    disposeWorld(this.world)
+    this.post?.dispose()
+    if (this.world) disposeWorld(this.world)
     disposeTextures()
     this.renderer.dispose()
   }
 
   // ------------------------------------------------------------ internals
+
+  private configureRenderer() {
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.1
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    // r187 folded PCFSoftShadowMap into PCFShadowMap; softness comes from shadow.radius.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap
+  }
+
+  private invalidateGpuResources() {
+    this.scene.traverse((node) => {
+      const light = node as THREE.Light & { shadow?: THREE.LightShadow }
+      if (light.shadow) {
+        if (light.shadow.map) {
+          light.shadow.map.depthTexture?.dispose()
+          light.shadow.map.depthTexture = null
+          light.shadow.map.dispose()
+          light.shadow.map = null
+        }
+        if (light.shadow.mapPass) {
+          light.shadow.mapPass.dispose()
+          light.shadow.mapPass = null
+        }
+        light.shadow.needsUpdate = true
+      }
+      const mesh = node as THREE.Mesh & {
+        instanceMatrix?: THREE.InstancedBufferAttribute
+        instanceColor?: THREE.InstancedBufferAttribute | null
+      }
+      if (mesh.instanceMatrix) mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      for (const m of [mesh.material ?? []].flat()) {
+        m.needsUpdate = true
+        const std = m as THREE.MeshStandardMaterial
+        for (const tex of [std.map, std.bumpMap, std.roughnessMap, std.emissiveMap, std.alphaMap]) {
+          if (tex) tex.needsUpdate = true
+        }
+      }
+    })
+  }
+
+  private handleContextLost(e: Event) {
+    e.preventDefault()
+    if (this.disposed || this.contextLost) return
+    this.contextLost = true
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    this.exitLock()
+    if (this.locked) {
+      this.locked = false
+      this.callbacks.onLockChange(false)
+    }
+    this.controller.clearKeys()
+    this.controller.resetLook()
+    this.drag = null
+    this.mouse = null
+    if (this.target !== null) {
+      this.target = null
+      this.callbacks.onTarget(null)
+    }
+    this.callbacks.onContextLost?.()
+  }
+
+  private handleContextRestored() {
+    if (this.disposed || !this.contextLost) return
+    this.contextLost = false
+    this.configureRenderer()
+    this.invalidateGpuResources()
+    this.post.dispose()
+    this.post = this.applyQuality(this.options.quality)
+    this.renderer.shadowMap.needsUpdate = true
+    this.slowFor = 0
+    this.timer.reset()
+    this.resize()
+    if (!this.frame) this.loop()
+    this.callbacks.onContextRestored?.()
+  }
 
   private applyQuality(quality: Quality): PostPipeline {
     const cinematic = quality === 'cinematic'
@@ -400,7 +514,7 @@ export class InstituteEngine {
   }
 
   private exitLock() {
-    if (document.pointerLockElement === this.canvas) document.exitPointerLock()
+    if (document.pointerLockElement === this.canvas) document.exitPointerLock?.()
   }
 
   private on<K extends keyof WindowEventMap>(
@@ -414,15 +528,18 @@ export class InstituteEngine {
 
   private listen() {
     const canvas = this.canvas
+    this.on(canvas, 'webglcontextlost', (e: Event) => this.handleContextLost(e))
+    this.on(canvas, 'webglcontextrestored', () => this.handleContextRestored())
     this.on(window, 'resize', () => this.resize())
     this.on(document, 'pointerlockchange', () => {
-      this.locked = document.pointerLockElement === canvas
+      this.locked = !this.contextLost && document.pointerLockElement === canvas
       this.controller.resetLook()
       this.callbacks.onLockChange(this.locked)
     })
     this.disposers.push(this.options.capture.onChange((free) => !free && this.exitLock()))
     this.on(document, 'mousemove', (e: MouseEvent) => {
-      if (this.locked && this.inputEnabled) this.controller.look(e.movementX, e.movementY)
+      if (!this.contextLost && this.locked && this.inputEnabled)
+        this.controller.look(e.movementX, e.movementY)
     })
     const updateMouse = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect()
@@ -434,12 +551,20 @@ export class InstituteEngine {
       )
     }
     this.on(canvas, 'pointerdown', (e: PointerEvent) => {
-      if (e.button !== 0 || this.locked || this.mode !== 'explore' || !this.inputEnabled) return
+      if (
+        this.contextLost ||
+        e.button !== 0 ||
+        this.locked ||
+        this.mode !== 'explore' ||
+        !this.inputEnabled
+      )
+        return
       updateMouse(e)
       this.drag = { x: e.clientX, y: e.clientY, moved: 0 }
       this.controller.resetLook()
     })
     this.on(canvas, 'pointermove', (e: PointerEvent) => {
+      if (this.contextLost) return
       updateMouse(e)
       if (!this.drag) return
       const dx = e.clientX - this.drag.x
@@ -451,7 +576,7 @@ export class InstituteEngine {
     this.on(window, 'pointerup', (e: PointerEvent) => {
       const drag = this.drag
       this.drag = null
-      if (!drag || drag.moved > 6 || e.target !== canvas) return
+      if (this.contextLost || !drag || drag.moved > 6 || e.target !== canvas) return
       // Re-pick at tap position so touch taps (without prior hover) still hit props/people.
       updateMouse(e)
       const hit = this.computeTarget()
@@ -464,10 +589,12 @@ export class InstituteEngine {
       else this.requestLock()
     })
     this.on(canvas, 'click', () => {
-      if (this.locked && this.target && this.inputEnabled) this.callbacks.onInteract(this.target)
+      if (!this.contextLost && this.locked && this.target && this.inputEnabled)
+        this.callbacks.onInteract(this.target)
     })
     this.on(window, 'keydown', (e: KeyboardEvent) => {
       if (
+        this.contextLost ||
         this.mode !== 'explore' ||
         !this.inputEnabled ||
         isTypingTarget(e.target) ||
@@ -489,8 +616,9 @@ export class InstituteEngine {
   }
 
   private resize() {
-    const w = this.canvas.clientWidth || window.innerWidth
-    const h = this.canvas.clientHeight || window.innerHeight
+    if (this.disposed || this.contextLost) return
+    const w = Math.max(1, this.canvas.clientWidth || window.innerWidth || 1)
+    const h = Math.max(1, this.canvas.clientHeight || window.innerHeight || 1)
     this.renderer.setSize(w, h, false)
     this.post.setSize(w, h)
     this.camera.aspect = w / h
@@ -532,6 +660,10 @@ export class InstituteEngine {
   }
 
   private loop = (now?: number) => {
+    if (this.disposed || this.contextLost) {
+      this.frame = 0
+      return
+    }
     this.frame = requestAnimationFrame(this.loop)
     this.timer.update(now)
     const raw = this.timer.getDelta()
@@ -558,7 +690,9 @@ export class InstituteEngine {
     if (this.mode === 'orbit') this.orbit(t)
     else this.explore(dt)
     this.animate(dt, t, calm)
-    this.post.render(t, this.flash(t, calm))
+    if (!this.renderer.getContext()?.isContextLost?.()) {
+      this.post.render(t, this.flash(t, calm))
+    }
   }
 
   private orbit(t: number) {

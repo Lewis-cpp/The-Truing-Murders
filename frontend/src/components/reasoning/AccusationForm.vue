@@ -26,7 +26,8 @@ const form = reactive<AccusationContent>(
 const confirmed = ref(false)
 const avatarFailed = reactive<Record<string, boolean>>({})
 function suspectAvatar(id: string): string | null {
-  return avatarFailed[id] ? null : portraitFor(id, 'CALM')
+  const caseId = game.view?.session.case_id
+  return !caseId || avatarFailed[id] ? null : portraitFor(caseId, id, 'CALM')
 }
 // Incompleteness is a server-side business rule (ACCUSATION_INCOMPLETE); the checkbox is
 // the only client gate so the player can always ask the server to judge a draft.

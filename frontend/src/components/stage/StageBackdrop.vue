@@ -2,16 +2,19 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { backdropSpecFor } from '../../assets/stageManifest'
 import { useAtmosphereCanvas } from '../../composables/useAtmosphereCanvas'
+import { useGameStore } from '../../stores/game'
 import { useStageStore } from '../../stores/stage'
 
+const game = useGameStore()
 const stage = useStageStore()
+const caseId = computed(() => game.view?.session.case_id ?? null)
 const key = computed(() => {
   if (stage.prologueOpen) return 'cover'
   if (stage.mode === 'scene') return stage.sceneId ?? 'cover'
   if (stage.mode === 'interrogation' || stage.mode === 'accusation') return 'interrogation'
   return 'cover'
 })
-const spec = computed(() => backdropSpecFor(key.value))
+const spec = computed(() => backdropSpecFor(caseId.value, key.value))
 const failed = reactive<Record<string, boolean>>({})
 const canvas = ref<HTMLCanvasElement | null>(null)
 const parallax = reactive({ x: 0, y: 0 })
@@ -71,7 +74,7 @@ onBeforeUnmount(() => {
   >
     <Transition name="backdrop-fade">
       <div
-        :key="key"
+        :key="`${caseId ?? 'lobby'}:${key}`"
         class="layer"
         :data-stage="key"
         :data-atmosphere="spec.atmosphere ?? 'none'"

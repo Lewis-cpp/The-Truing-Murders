@@ -201,7 +201,7 @@ def run(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="《停电之夜》离线命令行（全案固定模式）")
+    parser = argparse.ArgumentParser(description="离线探案命令行（全案固定模式）")
     parser.add_argument("--case", type=Path, help="载入另一个符合全案契约的案件文件")
     args = parser.parse_args()
     try:

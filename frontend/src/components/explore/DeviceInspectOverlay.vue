@@ -6,8 +6,10 @@ import { ElButton } from 'element-plus'
 import { useInspection } from '../../composables/useInspection'
 
 const el = ref<HTMLElement | null>(null)
-const { game, prop, action, stepsDone, findings, step, complete, close, keyboardInspect } =
-  useInspection('device', el)
+const { game, prop, action, stepsDone, findings, step, complete, close } = useInspection(
+  'device',
+  el,
+)
 </script>
 
 <template>
@@ -51,7 +53,6 @@ const { game, prop, action, stepsDone, findings, step, complete, close, keyboard
         </ElButton>
       </div>
       <footer class="foot">
-        <p v-if="keyboardInspect && !action.completed" class="line">按 E 调取下一项记录</p>
         <ElButton
           v-if="!action.completed"
           text
@@ -62,9 +63,7 @@ const { game, prop, action, stepsDone, findings, step, complete, close, keyboard
         >
           直接完成勘验
         </ElButton>
-        <ElButton size="small" data-testid="inspect-close" @click="close">
-          收起 {{ keyboardInspect && action.completed ? '[E]' : '[Esc]' }}
-        </ElButton>
+        <ElButton size="small" data-testid="inspect-close" @click="close"> 收起 [Esc] </ElButton>
       </footer>
     </section>
   </div>

@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
       </p>
       <footer class="prologue-actions">
         <ElButton type="primary" data-testid="prologue-next" @click="advance">
-          {{ typing ? '显示整句' : isLast ? '进入档案室' : '继续' }}
+          {{ typing ? '显示整句' : isLast ? '进入现场' : '继续' }}
         </ElButton>
         <ElButton data-testid="prologue-skip" @click="skip">跳过序章</ElButton>
       </footer>

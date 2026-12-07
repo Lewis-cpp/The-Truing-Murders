@@ -57,6 +57,7 @@ uv sync --locked
 docker compose up -d --wait
 uv run alembic upgrade head
 uv run python -m backend.import_case assets/cases/case_001/v1/case.json
+uv run python -m backend.import_case assets/cases/case_002/v1/case.json
 uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload --reload-dir src/backend
 
 # 终端二
@@ -82,7 +83,7 @@ npm run dev
 | `1`–`9` | 查看对应序号的证据 |
 | `F` | 满足条件后进入指控 |
 
-第一人称中，可全程用 `E` 勘验并收起结果，期间保留鼠标锁定。询问时可以直接输入并用 `Tab` 操作，也可以按 `Esc` 释放鼠标。
+第一人称中，按 `E` 打开勘验或审讯面板并显示鼠标。用鼠标点击勘验步骤，按 `Esc` 或点击收起可回到第一人称。按 `B` 打开背包，再按 `B` 或 `Esc` 收起并恢复鼠标锁定。
 设置里可返回案件目录、切换画质（电影 / 性能）、调整鼠标灵敏度、手电筒和静音。没有 WebGL 的环境
 （旧显卡、测试环境）不渲染 3D，改用平面图勘查列表，玩法不受影响。
 `frontend/vite.fx-preview.config.ts` 是开发用的背景氛围预览页，不属于游戏流程。
@@ -186,13 +187,14 @@ uv sync --locked
 docker compose up -d --wait
 uv run alembic upgrade head
 uv run python -m backend.import_case assets/cases/case_001/v1/case.json
+uv run python -m backend.import_case assets/cases/case_002/v1/case.json
 
 cd ../frontend
 npm ci
 ```
 
-`import_case` 是离线发布步骤：校验案件文件，写入静态定义表，确认数据库能还原出同一份定义后发布。
-同一版本重复导入内容一致时不做修改；已发布版本内容不同会被拒绝，修订必须换版本号。
+`import_case` 是离线发布步骤：校验案件文件（`guard.json` 与 `case.json` 同目录，必需），写入静态定义表，确认数据库能还原出同一份定义后发布。
+同一版本重复导入内容与护栏一致时不做修改；已发布版本内容或护栏不同会被拒绝，修订必须换版本号。
 后端启动时不会自动导入案件。
 
 `backend/.env.example` 中是仅限本机开发的示例数据库账号，不含模型密钥。
@@ -265,7 +267,7 @@ docker compose stop
 
 ```bash
 LLM_ENABLED=true
-LLM_ENABLED_NPCS=["NPC01"]
+LLM_ENABLED_NPCS=["*"]
 LLM_BASE_URL=https://api.example.com/v1
 LLM_MODEL=（供应商与模型名）
 LLM_API_KEY=（密钥，只存于 .env）
@@ -278,7 +280,7 @@ LLM_API_KEY=（密钥，只存于 .env）
 - `LLM_ENABLED=true` 但 `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` 缺任一项，后端启动直接失败，不静默降级。
 - 硬预算（整局不变）：单局调用 `LLM_SESSION_CALL_LIMIT=60`、单局 token `LLM_SESSION_TOKEN_LIMIT=200000`；
   单轮时限 `LLM_TIMEOUT_SECONDS=30`，输出上限 400 token。额度用尽后只返回固定回复，重试返回 429。
-- 只有 `LLM_ENABLED_NPCS` 列表内的角色走模型，其余角色保持固定回复；每个角色的记忆按
+- `LLM_ENABLED_NPCS` 默认为 `["*"]`（全部可审讯角色走模型），也可指定角色编号列表限制范围；每个角色的记忆按
   授权段隔离，旧段历史退出模型上下文，玩家回看不受影响。
 - 密钥不进日志、API 响应或 `llm_attempt` 表；发给模型的 messages 只含该角色获准内容，
   服务端再做泄漏词表兜底检查，命中即丢弃并回退固定回复。
@@ -375,9 +377,10 @@ uv run alembic upgrade head
 ```bash
 uv run alembic upgrade head
 uv run python -m backend.import_case assets/cases/case_001/v1/case.json
+uv run python -m backend.import_case assets/cases/case_002/v1/case.json
 ```
 
-迁移 `0004` 增加模型调用记录与生成字段，`0005` 增加记忆授权段与摘要。
+迁移 `0004` 增加模型调用记录与生成字段，`0005` 增加记忆授权段与摘要，`0006` 为案件模板增加 `guard_json` 护栏列（升级到 `0006` 后需对已发布案件重跑一次 `import_case` 回填护栏，否则该案的模型生成会保持关闭）。
 规则执行版本升为 `full-1` 后，旧的 `2-slice` 及更早存档原样保留，但不能继续。
 页面会提示存档无法读取并显示案件列表；玩家确认后，新局取代它成为当前存档。
 注意：`alembic downgrade 0002` 会丢弃全案静态新增列与 `lie_chain`、`relationship`、
@@ -402,9 +405,10 @@ cp backend/deploy/.env.example backend/deploy/.env
 # 4. 启动数据库与 API、web
 docker compose -f backend/deploy/compose.yaml --env-file backend/deploy/.env up -d --wait db
 
-# 5. 一次性命令：迁移与案件导入（不随容器启动自动执行）
+# 5. 一次性命令：迁移与案件导入（不随容器启动自动执行；guard.json 与 case.json 同目录，必需）
 docker compose -f backend/deploy/compose.yaml --env-file backend/deploy/.env run --rm   --entrypoint "" api uv run alembic upgrade head
 docker compose -f backend/deploy/compose.yaml --env-file backend/deploy/.env run --rm   --entrypoint "" api uv run python -m backend.import_case assets/cases/case_001/v1/case.json
+docker compose -f backend/deploy/compose.yaml --env-file backend/deploy/.env run --rm   --entrypoint "" api uv run python -m backend.import_case assets/cases/case_002/v1/case.json
 
 # 6. 启动 web 与 api
 docker compose -f backend/deploy/compose.yaml --env-file backend/deploy/.env up -d
@@ -415,7 +419,7 @@ docker compose -f backend/deploy/compose.yaml --env-file backend/deploy/.env up 
 - HTTP 演示环境把 `COOKIE_SECURE` 设为 `false`，否则浏览器不带会话 Cookie；
   走 HTTPS 反代时保持 `true`。
 - 升级：重新构建镜像与前端后，先 `docker compose ... up -d --wait db`，再执行第 5 步的
-  迁移命令，然后 `docker compose ... up -d` 替换 api/web。
+  迁移命令（升级到 `0006` 后对已发布案件重跑一次 `import_case`），然后 `docker compose ... up -d` 替换 api/web。
 - 备份（与开发库相同的命令，替换端口与口令）：
 
 ```bash

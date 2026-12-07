@@ -10,7 +10,12 @@ from pathlib import Path
 
 from fastapi.routing import APIRoute
 
-from backend.api.dependencies import idempotency_key, require_origin, visitor_id
+from backend.api.dependencies import (
+    idempotency_key,
+    optional_visitor_id,
+    require_origin,
+    visitor_id,
+)
 from backend.application.errors import STATUS_BY_CODE
 from backend.application.generation import SessionBudget
 from backend.config import Settings
@@ -235,6 +240,7 @@ def _api_routes(entries) -> list[APIRoute]:
 
 
 PUBLIC_ROUTES = {"/api/v1/health", "/api/v1/ready", "/api/v1/cases", "/api/v1/visitors"}
+OPTIONAL_VISITOR_ROUTES = {"/api/v1/visitors/me/records"}
 
 
 def test_routes_carry_origin_visitor_and_idempotency_checks():
@@ -249,7 +255,9 @@ def test_routes_carry_origin_visitor_and_idempotency_checks():
         where = f"{sorted(route.methods)} {route.path}"
         if writes:
             assert require_origin in calls, where
-        if route.path not in PUBLIC_ROUTES:
+        if route.path in OPTIONAL_VISITOR_ROUTES:
+            assert optional_visitor_id in calls, where
+        elif route.path not in PUBLIC_ROUTES:
             assert visitor_id in calls, where
         if writes and route.path != "/api/v1/visitors":
             assert idempotency_key in calls, where

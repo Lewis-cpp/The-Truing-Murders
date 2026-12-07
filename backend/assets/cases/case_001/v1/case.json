@@ -10,6 +10,10 @@
   "review_status": "pending_human_review",
   "timeline_origin_label": "案发当日 00:00",
   "show_key_badges": false,
+  "difficulty": 4,
+  "estimated_minutes": 45,
+  "location": "澄明研究所",
+  "tags": ["3D现场", "AI审讯", "密室推理"],
   "characters": [
     {
       "id": "NPC01",
