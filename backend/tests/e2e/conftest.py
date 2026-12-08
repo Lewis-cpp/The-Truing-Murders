@@ -4,8 +4,10 @@ Run with: uv run pytest tests/e2e -m e2e   (needs `npm run build` and Playwright
 """
 
 import os
+import shutil
 import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -40,9 +42,8 @@ def servers(migrated_url):
     }
     api = subprocess.Popen(
         [
-            "uv",
-            "run",
-            "--offline",
+            sys.executable,
+            "-m",
             "uvicorn",
             "backend.main:app",
             "--host",
@@ -53,9 +54,13 @@ def servers(migrated_url):
         cwd=BACKEND,
         env=env,
     )
-    # Start vite directly: terminating the npm wrapper orphans the actual server
-    # and the next run finds the port busy.
-    web = subprocess.Popen([str(FRONTEND / "node_modules/.bin/vite"), "preview"], cwd=FRONTEND)
+    # Start the Vite CLI through node directly: on Windows the .cmd launcher is a wrapper
+    # whose child outlives `terminate()` and holds the preview port for the next run.
+    vite = FRONTEND / "node_modules/vite/bin/vite.js"
+    web = subprocess.Popen(
+        [shutil.which("node") or "node", str(vite), "preview", "--port", "4173", "--strictPort"],
+        cwd=FRONTEND,
+    )
     try:
         wait_for(8000, api)
         wait_for(4173, web)
@@ -63,7 +68,11 @@ def servers(migrated_url):
     finally:
         for process in (web, api):
             process.terminate()
-            process.wait(timeout=10)
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=10)
 
 
 @pytest.fixture
