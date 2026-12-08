@@ -144,9 +144,7 @@ def test_no_confession_path_scores_full_marks(page):
     world = start(page)
     investigate(page, world)
     assert "深入调查" in page.get_by_test_id("phase").inner_text()
-    accuse(
-        page, world, "NPC01", "W01", "M01", ["P_ENTER", "P_ATTACK", "P_STAGE"], CORRECT_LINKS
-    )
+    accuse(page, world, "NPC01", "W01", "M01", ["P_ENTER", "P_ATTACK", "P_STAGE"], CORRECT_LINKS)
     assert page.get_by_test_id("verdict-category").inner_text().strip() == "正确"
     assert "100.00" in page.get_by_test_id("verdict-score").inner_text()
     assert "21:12" in page.get_by_test_id("review-panel").inner_text()
