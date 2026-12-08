@@ -300,8 +300,8 @@ describe('game page', () => {
 
     expect(wrapper.findComponent(InstituteWorld3D).exists()).toBe(false)
     expect(wrapper.find('.backdrop img.art').exists()).toBe(false)
-    expect(wrapper.find('.portrait img').exists()).toBe(false)
-    expect(wrapper.get('.portrait .stand-in').text()).toBe('周')
+    // 没有立绘资产就不演立绘，ADV 画面宁可空出角色位也不摆一个破图或大字母。
+    expect(wrapper.find('[data-testid="sprite"]').exists()).toBe(false)
 
     // Accusation form in case_002 also renders initial placeholder, no portrait img.
     view2.session.phase = 'ACCUSATION'

@@ -17,7 +17,7 @@ import ExploreHud from '../components/explore/ExploreHud.vue'
 import FloorplanOverlay from '../components/explore/FloorplanOverlay.vue'
 import DeviceInspectOverlay from '../components/explore/DeviceInspectOverlay.vue'
 import PhysicalInspectOverlay from '../components/explore/PhysicalInspectOverlay.vue'
-import RoomInvestigationModal from '../components/investigation/RoomInvestigationModal.vue'
+import RoomInvestigationPage from '../components/investigation/RoomInvestigationPage.vue'
 import MurderBoard from '../components/stage/MurderBoard.vue'
 import DetectiveNotes from '../components/stage/DetectiveNotes.vue'
 import DossierDrawer from '../components/stage/DossierDrawer.vue'
@@ -197,18 +197,19 @@ onUnmounted(() => {
     <MainMenu v-else-if="stage.homeOpen" />
     <StartPanel v-else-if="(!game.view || stage.lobbyOpen) && !game.error" />
     <template v-else-if="game.view && stage.mode !== 'lobby'">
-      <!-- Talk, accusation and review float over the paused floor like a darkened room. -->
-      <div v-if="stage.mode !== 'scene'" class="cinema">
+      <!-- Accusation and review float over the paused floor like a darkened room. -->
+      <div v-if="stage.mode !== 'scene' && stage.mode !== 'interrogation'" class="cinema">
         <div class="cinema-inner">
           <ReviewPanel v-if="stage.mode === 'review'" />
           <AccusationForm v-else-if="stage.mode === 'accusation'" />
-          <!-- A new game must not inherit the last game's selections. -->
-          <InterrogationPanel
-            v-else-if="stage.mode === 'interrogation'"
-            :key="game.view.session.session_id"
-          />
         </div>
       </div>
+      <!-- 审讯是全屏 ADV：立绘、台词与卷宗窄条直接压在暂停的场景上。 -->
+      <InterrogationPanel
+        v-else-if="stage.mode === 'interrogation'"
+        :key="game.view.session.session_id"
+        :live3d="showWorld3d"
+      />
       <template v-else>
         <div v-if="showBoard" class="board-workspace">
           <MurderBoard :has3d="has3d">
@@ -223,7 +224,7 @@ onUnmounted(() => {
         </template>
         <DeviceInspectOverlay />
         <PhysicalInspectOverlay />
-        <RoomInvestigationModal />
+        <RoomInvestigationPage />
 
         <!-- Persistent dock: 3D exploration only; the 2D board carries the same tools as sections. -->
         <nav
@@ -340,7 +341,7 @@ onUnmounted(() => {
           </div>
         </nav>
       </template>
-      <DossierDrawer v-if="stage.world3d || stage.dossier || stage.mode === 'interrogation'" />
+      <DossierDrawer v-if="stage.mode !== 'interrogation' && (stage.world3d || stage.dossier)" />
     </template>
     <PrologueOverlay />
     <SettingsModal />

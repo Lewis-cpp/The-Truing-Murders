@@ -65,8 +65,10 @@ describe('single stage', () => {
     await wrapper.get('[data-testid="room-S02"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="room-backdrop"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="scene-S01"]').isVisible()).toBe(false)
-    expect(wrapper.get('[data-testid="scene-S02"]').isVisible()).toBe(true)
+    // 房间页一次只演一间：标题换成新房间，旧房间的动作不再挂载。
+    expect(wrapper.get('[data-testid="room-page-title"]').text()).toContain('资料室')
+    expect(wrapper.find('[data-testid="room-card-A05"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="room-card-A01"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -103,8 +105,8 @@ describe('single stage', () => {
     await flushPromises()
     const room = wrapper.get('[data-testid="scene-S01"]')
     const total = view.scenes[0].actions.length
-    expect(wrapper.get('.room-window').text()).toContain(`1/${total}`)
-    expect(room.text()).toContain('已调查')
+    expect(wrapper.get('[data-testid="room-page-progress"]').text()).toContain(`1 / ${total}`)
+    expect(room.text()).toContain('已勘查')
 
     await wrapper.get('[data-testid="close-room"]').trigger('click')
     await flushPromises()
@@ -155,7 +157,8 @@ describe('single stage', () => {
     game.view!.session.active_npc_id = 'NPC01'
     game.view!.npcs[0].is_active = true
     await flushPromises()
-    expect(wrapper.get('#dossier').isVisible()).toBe(false)
+    // 审讯接管舞台后，底部卷宗抽屉整个让位给右侧卷宗窄条。
+    expect(wrapper.find('#dossier').exists()).toBe(false)
     expect(wrapper.find('[data-testid="interrogation-panel"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="scene-list"]').exists()).toBe(false)
     wrapper.unmount()
@@ -200,14 +203,17 @@ describe('single stage', () => {
 
     const backdropImg = wrapper.get('.backdrop img.art')
     expect(backdropImg.attributes('src')).toBe('/art/scene_interrogation.webp')
-    const portraitImg = wrapper.get('.portrait img')
+    // 立绘只在 2D 勘查里演，3D 现场让位给场景。
+    const stage = useStageStore()
+    stage.viewMode = 'board'
+    await flushPromises()
+    const portraitImg = wrapper.get('[data-testid="sprite"] img')
     expect(portraitImg.attributes('src')).toBe('/art/npc01_calm.webp')
 
     await backdropImg.trigger('error')
     await portraitImg.trigger('error')
     expect(wrapper.find('.backdrop img.art').exists()).toBe(false)
-    expect(wrapper.find('.portrait img').exists()).toBe(false)
-    expect(wrapper.get('.portrait .stand-in').text()).toBe('甲')
+    expect(wrapper.find('[data-testid="sprite"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

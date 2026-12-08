@@ -398,12 +398,15 @@ describe('full case page', () => {
         }),
     })
     const wrapper = await mountView()
+    await wrapper.get('[data-testid="backlog-open"]').trigger('click')
     const log = byTestId(wrapper, 'conversation-log').text()
     expect(log.indexOf('第一问')).toBeGreaterThan(-1)
     expect(log.indexOf('第一问')).toBeLessThan(log.indexOf('第二问'))
+    await wrapper.get('[data-testid="backlog-close"]').trigger('click')
     expect(byTestId(wrapper, 'interrogation-panel').text()).toContain('我只能说明已核对的记录。')
-    expect(wrapper.find('[data-testid="topic-Q04"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="chat-input"]').exists()).toBe(true)
+    // ADV 审讯把提问交还给剧本话题：预设问题上台，自由输入框不再存在。
+    expect(wrapper.find('[data-testid="topic-Q04"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="chat-input"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

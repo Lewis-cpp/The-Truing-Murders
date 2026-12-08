@@ -27,6 +27,7 @@ const base = {
 }
 const session = '/api/v1/sessions/00000000-0000-4000-8000-000000000001'
 const log = `GET ${session}/npcs/NPC01/conversations?limit=20`
+const questions = `POST ${session}/npcs/NPC01/questions`
 
 function testimony(id: string, kind: string, sourceId: string | null): KnownInformation {
   return {
@@ -121,7 +122,7 @@ async function mountView() {
 }
 
 describe('interrogation', () => {
-  it('sends a topic as a chat message and lets the player mark the reply', async () => {
+  it('plays the reply, marks it into the dossier, then lets a topic answer take the stage', async () => {
     const after = interrogation({ topics: [{ topic_id: 'Q01', label: '丢了什么？', asked: true }] })
     after.known_information = [testimony('K03', 'NPC', 'NPC01')]
     const requests: ReturnType<typeof sent>[] = []
@@ -129,7 +130,7 @@ describe('interrogation', () => {
       ...base,
       'GET /api/v1/sessions/current': views(interrogation(), after),
       [log]: () => conversationPage([conversation(1, '丢了什么？', '肯定是被偷了。')]),
-      [`POST ${session}/npcs/NPC01/conversations`]: (init) => {
+      [questions]: (init) => {
         requests.push(sent(init))
         return json(
           201,
@@ -140,18 +141,23 @@ describe('interrogation', () => {
       },
     })
     const wrapper = await mountView()
-    await wrapper.get('[data-testid="chat-input"]').setValue('丢了什么？')
-    await wrapper.get('[data-testid="chat-send"]').trigger('click')
-    await flushPromises()
-    expect(requests).toEqual([{ body: { message: '丢了什么？' }, version: '5' }])
-    expect(wrapper.get('[data-testid="conversation-log"]').text()).toContain('甲：肯定是被偷了。')
+    // 已有回复已经上台，可以记入卷宗
+    expect(wrapper.get('[data-testid="adv-line"]').text()).toContain('肯定是被偷了。')
     const mark = wrapper.get('[data-testid="record-dialogue-quote"]')
     await mark.trigger('click')
     expect(mark.attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-testid="dossier-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="rail-tab-testimony"]').trigger('click')
     expect(wrapper.get('[data-testid="dossier-interview-quote"]').text()).toContain(
       '肯定是被偷了。',
     )
-    await mark.trigger('click')
+    await wrapper.get('[data-testid="dossier-collapse"]').trigger('click')
+
+    // 追问话题：后端只记证词、不生成对话轮次，答案必须自己上台
+    await wrapper.get('[data-testid="topic-Q01"]').trigger('click')
+    await flushPromises()
+    expect(requests).toEqual([{ body: { topic_id: 'Q01' }, version: '5' }])
+    expect(wrapper.get('[data-testid="adv-line"]').text()).toContain('K03 的内容')
     wrapper.unmount()
   })
 
@@ -166,6 +172,7 @@ describe('interrogation', () => {
       [log]: () => conversationPage([conversation(1, '你好', '晚上好。'), acted]),
     })
     const wrapper = await mountView()
+    await wrapper.get('[data-testid="backlog-open"]').trigger('click')
     const transcript = wrapper.get('[data-testid="conversation-log"]').text()
     expect(transcript).toContain('晚上好。')
     expect(transcript).toContain('在休息区。')
@@ -217,7 +224,7 @@ describe('interrogation', () => {
       ...base,
       'GET /api/v1/sessions/current': views(interrogation(), evading, left, interrogation({}, 8)),
       [log]: () => conversationPage([conversation(1, '出示', '我现在不想再谈了。')]),
-      [`POST ${session}/npcs/NPC01/conversations`]: () =>
+      [questions]: () =>
         json(
           201,
           result({
@@ -229,15 +236,12 @@ describe('interrogation', () => {
       [`PUT ${session}/interrogation`]: () => json(201, result({}, 8)),
     })
     const wrapper = await mountView()
-    await wrapper.get('[data-testid="chat-input"]').setValue('这件证物你怎么解释？')
-    await wrapper.get('[data-testid="chat-send"]').trigger('click')
+    await wrapper.get('[data-testid="topic-Q01"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role="status"] .el-alert--warning').text()).toContain('开始回避')
     expect(wrapper.get('[data-testid="npc-NPC01"]').find('.el-tag').text()).toBe('回避中')
     expect(wrapper.text()).toContain('对方在回避。可以结束审讯后再回来。')
-    expect(wrapper.get('[data-testid="conversation-log"]').text()).toContain(
-      '甲：我现在不想再谈了。',
-    )
+    expect(wrapper.get('[data-testid="adv-line"]').text()).toContain('我现在不想再谈了。')
     await button(wrapper, '结束审讯').trigger('click')
     await flushPromises()
     // Outside the interrogation the transcript is gone; the server keeps the rounds.
@@ -246,7 +250,7 @@ describe('interrogation', () => {
     await flushPromises()
     expect(wrapper.text()).not.toContain('在回避')
     // Re-entering reads the stored history again; it is not a live transcript.
-    expect(wrapper.get('[data-testid="conversation-log"]').text()).toContain('我现在不想再谈了。')
+    expect(wrapper.get('[data-testid="adv-line"]').text()).toContain('我现在不想再谈了。')
     wrapper.unmount()
   })
 })

@@ -36,6 +36,7 @@ function view(phase: string, activeNpc: string | null): SessionView {
               'SET_INTERROGATION',
               'END_INTERROGATION',
               'CHAT',
+              'ASK_TOPIC',
               'PRESENT_EVIDENCE',
               'OPEN_ACCUSATION',
               'RESTART',
@@ -58,7 +59,7 @@ function view(phase: string, activeNpc: string | null): SessionView {
         fixed_statement: activeNpc ? '我没有把B17材料借给别人。' : null,
         presented_evidence_ids: [],
         known_statements: [],
-        topics: [],
+        topics: [{ topic_id: 'Q99', label: '你好', asked: false }],
       },
     ],
     known_information: [],
@@ -96,7 +97,7 @@ async function mountView() {
 }
 
 describe('recovery', () => {
-  it('looks up a chat whose response was lost and retries it with the same key', async () => {
+  it('looks up a question whose response was lost and retries it with the same key', async () => {
     const keys: string[] = []
     const bodies: string[] = []
     let lookups = 0
@@ -113,7 +114,7 @@ describe('recovery', () => {
           state_version: 9,
           data: { items: [], next_before_seq: null },
         }),
-      [`POST ${session}/npcs/NPC02/conversations`]: (init) => {
+      [`POST ${session}/npcs/NPC02/questions`]: (init) => {
         keys.push((init!.headers as Record<string, string>)['Idempotency-Key'])
         bodies.push(init!.body as string)
         if (keys.length === 1) throw new TypeError('network down')
@@ -144,12 +145,7 @@ describe('recovery', () => {
       },
     })
     const wrapper = await mountView()
-    await wrapper
-      .get(
-        '[data-testid="chat-input"] textarea, [data-testid="chat-input"] input, textarea[data-testid="chat-input"], input[data-testid="chat-input"]',
-      )
-      .setValue('你好')
-    await wrapper.get('[data-testid="chat-send"]').trigger('click')
+    await wrapper.get('[data-testid="topic-Q99"]').trigger('click')
     await flushPromises()
     expect(lookups).toBe(1)
     expect(wrapper.text()).toContain('未确认保存')

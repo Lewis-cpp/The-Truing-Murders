@@ -3,6 +3,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { ElAlert } from 'element-plus'
 import { useAudio } from '../../composables/useAudio'
 import { useGameStore } from '../../stores/game'
+import { useStageStore } from '../../stores/stage'
 
 interface Callout {
   id: number
@@ -19,6 +20,7 @@ const EVIDENCE_KINDS: Record<string, string> = {
 }
 
 const game = useGameStore()
+const stage = useStageStore()
 const audio = useAudio()
 const callouts = ref<Callout[]>([])
 
@@ -148,7 +150,8 @@ onBeforeUnmount(() => {
       :closable="false"
     />
   </div>
-  <div v-if="callouts.length" class="callouts" aria-hidden="true">
+  <!-- 审讯是全屏 ADV，右下角的战报会压住卷宗窄条；台词与立绘已经承担了同样的反馈。 -->
+  <div v-if="callouts.length && stage.mode !== 'interrogation'" class="callouts" aria-hidden="true">
     <div v-for="item in callouts" :key="item.id" class="callout tm-panel" :data-kind="item.kind">
       <p class="callout-eyebrow">{{ item.eyebrow }}</p>
       <p class="callout-title">{{ item.title }}</p>
