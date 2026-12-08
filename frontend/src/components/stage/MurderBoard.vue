@@ -1189,6 +1189,7 @@ function enterWorld3d() {
 
 .polaroid-stage {
   position: relative;
+  box-sizing: border-box;
   width: 100%;
   min-height: 600px;
   border-radius: 10px;
