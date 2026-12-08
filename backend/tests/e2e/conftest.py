@@ -40,8 +40,6 @@ def servers(migrated_url):
         "ALLOWED_ORIGINS": f'["{WEB}"]',
         "COOKIE_SECURE": "false",
     }
-    # Run the server with the test interpreter so terminate() stops uvicorn itself; the
-    # `uv run` wrapper leaves a child holding port 8000 after the wrapper is killed.
     api = subprocess.Popen(
         [
             sys.executable,
@@ -56,13 +54,11 @@ def servers(migrated_url):
         cwd=BACKEND,
         env=env,
     )
-    # Start vite directly: terminating the npm wrapper orphans the actual server
-    # and the next run finds the port busy. Run the JS entry point through node so the
-    # same command works on Windows, where node_modules/.bin/vite is a shell script.
-    node = shutil.which("node")
-    assert node is not None, "node must be on PATH to run the browser checks"
+    # Start the Vite CLI through node directly: on Windows the .cmd launcher is a wrapper
+    # whose child outlives `terminate()` and holds the preview port for the next run.
+    vite = FRONTEND / "node_modules/vite/bin/vite.js"
     web = subprocess.Popen(
-        [node, str(FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"), "preview"],
+        [shutil.which("node") or "node", str(vite), "preview", "--port", "4173", "--strictPort"],
         cwd=FRONTEND,
     )
     try:
@@ -72,7 +68,11 @@ def servers(migrated_url):
     finally:
         for process in (web, api):
             process.terminate()
-            process.wait(timeout=10)
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=10)
 
 
 @pytest.fixture

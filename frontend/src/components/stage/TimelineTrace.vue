@@ -130,8 +130,8 @@ function conflicts(item: (typeof items.value)[number]) {
 .timeline-trace {
   position: relative;
   box-sizing: border-box;
-  width: min(1020px, 100%);
-  margin-inline: auto;
+  width: 100%;
+  margin-inline: 0;
   padding: 16px 16px 18px;
   border: 1px solid var(--tm-border);
   border-radius: 10px;

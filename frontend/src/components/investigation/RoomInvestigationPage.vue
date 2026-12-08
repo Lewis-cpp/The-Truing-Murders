@@ -157,7 +157,6 @@ watch(
         :style="{ '--x': `${slots[index].x}%`, '--y': `${slots[index].y}%` }"
         :data-testid="`room-pin-${action.action_id}`"
         :data-state="stateOf(action)"
-        :aria-label="`${action.label}（${STATE_LABELS[stateOf(action)]}）`"
         tabindex="-1"
         @click="survey(action)"
       >

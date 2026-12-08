@@ -244,7 +244,7 @@ describe('interrogation', () => {
     expect(wrapper.get('[data-testid="npc-NPC01"]').find('.el-tag').text()).toBe('回避中')
     expect(wrapper.text()).toContain('对方在回避。可以结束审讯后再回来。')
     expect(wrapper.get('[data-testid="adv-line"]').text()).toContain('我现在不想再谈了。')
-    await button(wrapper, '结束审讯').trigger('click')
+    await wrapper.get('[data-testid="leave-interrogation"]').trigger('click')
     await flushPromises()
     // Outside the interrogation the transcript is gone; the server keeps the rounds.
     expect(wrapper.find('[data-testid="conversation-log"]').exists()).toBe(false)
