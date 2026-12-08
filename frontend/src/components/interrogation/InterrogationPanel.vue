@@ -198,6 +198,12 @@ function onKey(event: KeyboardEvent) {
     return
   }
   if (backlogOpen.value) return
+  // Enter/Space belong to the focused control (topic, present, leave); only the stage
+  // itself advances the line.
+  const control = (event.target as HTMLElement | null)?.closest?.(
+    'button, a, input, textarea, select, [role="button"]',
+  )
+  if (control && (event.key === ' ' || event.key === 'Enter')) return
   if (event.key === ' ' || event.key === 'Enter') {
     event.preventDefault()
     advance()
@@ -266,6 +272,17 @@ const railPeople = computed(() =>
     :class="{ 'rail-open': railOpen, 'chrome-hidden': chromeHidden }"
     data-testid="interrogation-panel"
   >
+    <button
+      v-if="!chromeHidden"
+      type="button"
+      class="back"
+      data-testid="leave-interrogation"
+      :disabled="game.busy"
+      @click.stop="game.endTalk()"
+    >
+      返回
+    </button>
+
     <div
       v-if="showSprite"
       class="sprite"
@@ -337,15 +354,6 @@ const railPeople = computed(() =>
         <button type="button" data-testid="adv-hide-ui" @click.stop="chromeHidden = !chromeHidden">
           {{ chromeHidden ? '显示 UI' : '隐藏 UI' }}
         </button>
-        <ElButton
-          data-testid="leave-interrogation"
-          size="small"
-          :disabled="game.busy"
-          link
-          @click.stop="game.endTalk()"
-        >
-          结束审讯
-        </ElButton>
       </div>
 
       <p class="line" data-testid="adv-line" aria-live="polite">
@@ -476,17 +484,47 @@ const railPeople = computed(() =>
 .adv {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  /* 全屏 ADV 必须盖住探索 HUD：否则状态条会截住回看弹层的关闭按钮。 */
+  z-index: 1500;
   background: color-mix(in srgb, var(--tm-ink) 72%, transparent);
   backdrop-filter: blur(2px);
   overflow: hidden;
+}
+
+.back {
+  position: absolute;
+  left: 24px;
+  top: 20px;
+  z-index: 8;
+  height: 38px;
+  padding: 0 18px;
+  border: 1px solid var(--tm-crimson);
+  border-radius: 6px;
+  background: var(--tm-crimson-solid);
+  color: var(--tm-paper);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition:
+    filter var(--tm-motion-duration),
+    border-color var(--tm-motion-duration);
+}
+.back:hover:not(:disabled) {
+  filter: brightness(1.12);
+  border-color: var(--tm-paper);
+}
+.back:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ---------- 立绘：四边 mask 淡出，让深色画底融进场景 ---------- */
 .sprite {
   position: absolute;
   left: 96px;
-  top: 108px;
+  top: 84px;
   width: 620px;
   height: 940px;
   pointer-events: none;
@@ -589,9 +627,9 @@ const railPeople = computed(() =>
   left: 32px;
   right: 104px;
   bottom: 32px;
-  height: 200px;
+  height: 122px;
   z-index: 6;
-  padding: 30px 30px 20px;
+  padding: 26px 30px 16px;
   border: 1px solid var(--tm-border);
   border-radius: 10px;
   background: linear-gradient(
@@ -655,14 +693,14 @@ const railPeople = computed(() =>
   margin: 0;
   max-width: 1520px;
   font-size: 19px;
-  line-height: 1.95;
+  line-height: 1.72;
   color: var(--tm-paper);
   overflow-wrap: anywhere;
 }
 .hint {
   position: absolute;
   left: 30px;
-  bottom: 20px;
+  bottom: 18px;
   margin: 0;
   font-size: 12.5px;
   color: color-mix(in srgb, var(--tm-text-muted) 72%, transparent);
@@ -670,7 +708,7 @@ const railPeople = computed(() =>
 .pager {
   position: absolute;
   right: 30px;
-  bottom: 20px;
+  bottom: 18px;
   margin: 0;
   font-size: 12.5px;
   color: var(--tm-text-muted);
@@ -786,7 +824,7 @@ const railPeople = computed(() =>
 @media (max-width: 1439px) {
   .sprite {
     left: 48px;
-    top: 132px;
+    top: 104px;
     width: 460px;
     height: 700px;
   }
@@ -798,9 +836,6 @@ const railPeople = computed(() =>
   .topics {
     left: 520px;
     bottom: 300px;
-  }
-  .box {
-    height: 176px;
   }
   .line {
     font-size: 17px;
@@ -823,7 +858,7 @@ const railPeople = computed(() =>
 /* 1366×768 这类矮屏：立绘再收一档，保证脸和文本框都完整落在首屏 */
 @media (min-width: 1100px) and (max-height: 820px) {
   .sprite {
-    top: 92px;
+    top: 68px;
     width: 400px;
     height: 600px;
   }
