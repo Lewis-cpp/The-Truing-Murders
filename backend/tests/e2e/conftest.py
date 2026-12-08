@@ -4,8 +4,10 @@ Run with: uv run pytest tests/e2e -m e2e   (needs `npm run build` and Playwright
 """
 
 import os
+import shutil
 import socket
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -38,11 +40,12 @@ def servers(migrated_url):
         "ALLOWED_ORIGINS": f'["{WEB}"]',
         "COOKIE_SECURE": "false",
     }
+    # Run the server with the test interpreter so terminate() stops uvicorn itself; the
+    # `uv run` wrapper leaves a child holding port 8000 after the wrapper is killed.
     api = subprocess.Popen(
         [
-            "uv",
-            "run",
-            "--offline",
+            sys.executable,
+            "-m",
             "uvicorn",
             "backend.main:app",
             "--host",
@@ -54,8 +57,14 @@ def servers(migrated_url):
         env=env,
     )
     # Start vite directly: terminating the npm wrapper orphans the actual server
-    # and the next run finds the port busy.
-    web = subprocess.Popen([str(FRONTEND / "node_modules/.bin/vite"), "preview"], cwd=FRONTEND)
+    # and the next run finds the port busy. Run the JS entry point through node so the
+    # same command works on Windows, where node_modules/.bin/vite is a shell script.
+    node = shutil.which("node")
+    assert node is not None, "node must be on PATH to run the browser checks"
+    web = subprocess.Popen(
+        [node, str(FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"), "preview"],
+        cwd=FRONTEND,
+    )
     try:
         wait_for(8000, api)
         wait_for(4173, web)

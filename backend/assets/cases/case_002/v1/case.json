@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "full_case",
   "case_id": "case_002",
-  "version": "1-full",
-  "rules_version": "full-1",
+  "version": "2-full",
+  "rules_version": "full-2",
   "title": "夜行列车",
   "synopsis": "风雪夜行的K79次列车穿过隧道群后，押运顾问韩铮死在1号软卧包厢，宋代青釉执壶不翼而飞。查明凶手、凶器、动机与作案经过。",
   "introduction": "K79次夜间列车，发车当晚。22:30至23:10列车穿行长风峡隧道群，中途未停靠。23:20驶出隧道后，乘务长顾言前往1号软卧车厢唤醒文博押运顾问韩铮，发现韩铮倒在甲字包厢铺位旁身亡，桌上的N42押运箱锁扣敞开。三名相关人员仍在车上：列车乘务长顾言、随车文物修复师温静、古董商乘客裴牧。你受托核对车上记录与物证，查明凶手、凶器、动机与作案经过。",
@@ -680,7 +680,7 @@
         "id": "C_CULPRIT",
         "label": "凶手",
         "kind": "culprit",
-        "points": 30,
+        "points": 40,
         "step_id": null,
         "evidence_ids": [],
         "explanation": "行凶者为温静；选错凶手时总类别直接判错。"
@@ -689,7 +689,7 @@
         "id": "C_WEAPON",
         "label": "凶器",
         "kind": "weapon",
-        "points": 15,
+        "points": 20,
         "step_id": null,
         "evidence_ids": [],
         "explanation": "致命伤对应钢制检车锤。"
@@ -698,7 +698,7 @@
         "id": "C_MOTIVE",
         "label": "动机",
         "kind": "motive",
-        "points": 15,
+        "points": 20,
         "step_id": null,
         "evidence_ids": [],
         "explanation": "温静试图阻止调包青釉执壶在次日胎体复检中败露。"
@@ -707,37 +707,10 @@
         "id": "C_PROCESS",
         "label": "过程顺序",
         "kind": "process",
-        "points": 15,
+        "points": 20,
         "step_id": null,
         "evidence_ids": [],
         "explanation": "必须恰好按刷卡潜入、袭击韩铮、藏匿仿品伪装劫掠的顺序选择步骤，不能加入干扰步骤。"
-      },
-      {
-        "id": "C_ENTRY",
-        "label": "到场依据",
-        "kind": "support",
-        "points": 10,
-        "step_id": "P_ENTER",
-        "evidence_ids": ["E01", "E06"],
-        "explanation": "潜入步骤必须同时关联E01风挡门禁刷卡记录和E06独立供电与校时核验单。"
-      },
-      {
-        "id": "C_ATTACK",
-        "label": "袭击依据",
-        "kind": "support",
-        "points": 10,
-        "step_id": "P_ATTACK",
-        "evidence_ids": ["E02"],
-        "explanation": "袭击步骤必须关联E02钢制检车锤与初检单。"
-      },
-      {
-        "id": "C_STAGE",
-        "label": "善后依据",
-        "kind": "support",
-        "points": 5,
-        "step_id": "P_STAGE",
-        "evidence_ids": ["E03", "E08"],
-        "explanation": "伪装步骤必须同时关联E03胎体复检移交单与箱内血迹、E08藏匿的高仿青釉执壶。"
       }
     ]
   }

@@ -228,8 +228,8 @@ def test_accusation_is_final_and_reviews_wait_for_closure(client):
     key = uuid.uuid4()
     first = player.submit(guess, key=key)
     assert first.status_code == 201
-    assert first.json()["data"]["verdict"]["category"] == "PARTIALLY_CORRECT"
-    assert first.json()["data"]["verdict"]["score"] == "75.00"
+    assert first.json()["data"]["verdict"]["category"] == "CORRECT"
+    assert first.json()["data"]["verdict"]["score"] == "100.00"
     assert first.headers["location"] == player.path("/accusation")
     replay = player.submit(guess, key=key, version=first.json()["state_version_before"])
     assert replay.json() == first.json()

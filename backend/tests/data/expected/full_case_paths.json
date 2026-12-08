@@ -1,5 +1,5 @@
 {
-  "_note": "Hand-written expectations for case_001 3-full. Never regenerate from the rule functions. Outcome codes are domain codes; the API reports EVASION_STARTED as NPC_EVADING.",
+  "_note": "Hand-written expectations for case_001 4-full. Never regenerate from the rule functions. Outcome codes are domain codes; the API reports EVASION_STARTED as NPC_EVADING.",
   "no_confession": [
     { "op": "inspect", "action": "A01", "expect": { "phase": "INVESTIGATION", "open_scenes": ["S01", "S02", "S04"], "evidence": ["E01"] } },
     { "op": "inspect", "action": "A02", "expect": { "phase": "INVESTIGATION", "open_scenes": ["S01", "S02", "S04"], "evidence": ["E01", "E02"] } },

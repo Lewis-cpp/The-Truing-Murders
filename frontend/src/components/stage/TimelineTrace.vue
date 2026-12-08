@@ -43,19 +43,6 @@ function conflicts(item: (typeof items.value)[number]) {
     return title ? [title] : []
   })
 }
-
-function canCite(source: { kind: string; id: string | null }) {
-  return (
-    game.view?.session.phase === 'ACCUSATION' &&
-    source.kind === 'EVIDENCE' &&
-    source.id != null &&
-    (game.view?.evidence ?? []).some((entry) => entry.evidence_id === source.id)
-  )
-}
-
-function cite(source: { id: string | null }) {
-  if (source.id) void game.citeEvidence(source.id)
-}
 </script>
 
 <template>
@@ -131,17 +118,6 @@ function cite(source: { id: string | null }) {
             >
               与 {{ label }} 矛盾
             </span>
-
-            <button
-              v-if="canCite(item.source)"
-              type="button"
-              class="trace-cite"
-              :data-testid="`cite-${item.source.id}`"
-              :disabled="game.busy"
-              @click="cite(item.source)"
-            >
-              引用 {{ item.source.label }}
-            </button>
           </div>
         </article>
       </li>
@@ -486,24 +462,6 @@ function cite(source: { id: string | null }) {
   border: 1px solid color-mix(in srgb, var(--tm-crimson) 55%, transparent);
   color: var(--tm-crimson-solid);
   font-size: 0.72rem;
-}
-
-.trace-cite {
-  margin-left: auto;
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 1px solid var(--tm-parchment-edge);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--tm-parchment-muted);
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.trace-cite:hover {
-  border-color: var(--tm-amber);
-  color: var(--tm-ink);
 }
 
 .trace-empty {

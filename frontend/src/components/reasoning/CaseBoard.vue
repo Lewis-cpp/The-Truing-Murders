@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as echarts from 'echarts/core'
 import { GraphChart } from 'echarts/charts'
 import { SVGRenderer } from 'echarts/renderers'
-import { ElButton, ElCard, ElTag } from 'element-plus'
+import { ElCard, ElTag } from 'element-plus'
 import { useGameStore } from '../../stores/game'
 import { graphOption } from '../../composables/relationshipGraph'
 import { timelineRows, type TimelineRow } from '../../composables/timeline'
@@ -18,7 +18,6 @@ let chart: echarts.ECharts | null = null
 
 interface DisplayRow extends TimelineRow {
   description: string
-  source: { kind: string; id: string | null; label: string }
 }
 
 const rows = computed<DisplayRow[]>(() => {
@@ -29,25 +28,9 @@ const rows = computed<DisplayRow[]>(() => {
     return {
       ...row,
       description: item?.description ?? '',
-      source: item?.source ?? { kind: '', id: null, label: '' },
     }
   })
 })
-
-function evidenceHeld(evidenceId: string | null): boolean {
-  return (
-    evidenceId != null &&
-    (game.view?.evidence ?? []).some((item) => item.evidence_id === evidenceId)
-  )
-}
-
-function canCite(source: { kind: string; id: string | null }): boolean {
-  return (
-    game.view?.session.phase === 'ACCUSATION' &&
-    source.kind === 'EVIDENCE' &&
-    evidenceHeld(source.id)
-  )
-}
 
 function renderGraph() {
   const el = chartEl.value
@@ -106,15 +89,6 @@ onUnmounted(() => {
           <ElTag size="small" :type="edge.credibility === 'VERIFIED' ? 'success' : 'warning'">
             {{ edge.credibility === 'VERIFIED' ? '已核验' : '证词' }}
           </ElTag>
-          <ElButton
-            v-if="canCite(edge.source)"
-            :data-testid="`cite-${edge.source.id}`"
-            size="small"
-            :disabled="game.busy"
-            @click="game.citeEvidence(edge.source.id!)"
-          >
-            引用 {{ edge.source.label }}
-          </ElButton>
         </li>
       </ul>
     </ElCard>
@@ -129,15 +103,6 @@ onUnmounted(() => {
           <span v-if="row.conflicts.length" class="conflict">
             与{{ row.conflicts.join('、') }}矛盾
           </span>
-          <ElButton
-            v-if="canCite(row.source)"
-            :data-testid="`cite-${row.source.id}`"
-            size="small"
-            :disabled="game.busy"
-            @click="game.citeEvidence(row.source.id!)"
-          >
-            引用该条目的证据
-          </ElButton>
         </li>
       </ul>
     </ElCard>

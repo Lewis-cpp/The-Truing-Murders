@@ -102,7 +102,7 @@ def test_core_path_with_the_keyboard_only(page):
         if world:
             page.keyboard.press("Escape")
             page.get_by_test_id("inspect-overlay").wait_for(state="detached")
-    tab_to("dossier-evidence")
+    tab_to("dock-evidence")
     page.keyboard.press("Enter")
     tab_to("dossier-suspects")
     page.keyboard.press("Enter")
@@ -116,7 +116,7 @@ def test_core_path_with_the_keyboard_only(page):
     page.get_by_test_id("conversation-log").filter(has_text="E01").wait_for()
     tab_to("leave-interrogation")
     page.keyboard.press("Enter")
-    tab_to("open-accusation")
+    tab_to("dock-accusation" if world else "board-accusation-submit")
     page.keyboard.press("Enter")
     page.get_by_test_id("accusation-form").wait_for()
     status = page.locator('[role="status"]').first

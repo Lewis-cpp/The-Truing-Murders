@@ -4,7 +4,7 @@ import type { ConversationView, EvidenceView, NpcView, SessionView } from '../sr
 
 export const caseSummary = {
   case_id: 'case_001',
-  case_version: '3-full',
+  case_version: '4-full',
   title: '停电之夜',
   synopsis: '简介',
 }
@@ -69,7 +69,7 @@ export function sessionView(overrides: Partial<SessionView['session']> = {}): Se
     session: {
       session_id: '00000000-0000-4000-8000-000000000001',
       case_id: 'case_001',
-      case_version: '3-full',
+      case_version: '4-full',
       title: '停电之夜',
       phase: 'INVESTIGATION',
       state_version: 1,

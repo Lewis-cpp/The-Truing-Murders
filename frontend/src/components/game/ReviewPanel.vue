@@ -3,8 +3,10 @@ import { computed, ref, watch } from 'vue'
 import { ElButton, ElCard, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import { endingArtFor } from '../../assets/stageManifest'
 import { useGameStore } from '../../stores/game'
+import { useStageStore } from '../../stores/stage'
 
 const game = useGameStore()
+const stage = useStageStore()
 const review = computed(() => game.review!)
 const categories = {
   CORRECT: { text: '正确', type: 'success', seal: '真相大白' },
@@ -59,28 +61,10 @@ const truthSteps = computed(
       </ElTable>
       <h3>案情真相</h3>
       <p>{{ review.truth.explanation }}</p>
-      <h3>真相步骤与玩家关联的证据</h3>
+      <h3>真相步骤</h3>
       <ol class="truth-steps">
         <li v-for="step in truthSteps" :key="step">
           {{ review.truth.labels[step] ?? step }}
-          <span class="linked">
-            玩家关联证据：
-            {{
-              review.accusation.content.step_evidence_links
-                .filter((link) => link.step_id === step)
-                .map((link) => link.evidence_id)
-                .join('、') || '（未关联）'
-            }}
-          </span>
-          <span
-            v-for="criterion in verdict.criteria.filter((item) => item.criterion_id === step)"
-            :key="criterion.criterion_id"
-            class="missing"
-          >
-            <template v-if="criterion.missing_evidence_ids.length">
-              缺失证据：{{ criterion.missing_evidence_ids.join('、') }}
-            </template>
-          </span>
         </li>
       </ol>
       <h3 v-if="review.missed_evidence.length">遗漏的证据（复盘展示，不补入背包）</h3>
@@ -97,6 +81,9 @@ const truthSteps = computed(
         @click="game.finish()"
       >
         结束复盘
+      </ElButton>
+      <ElButton data-testid="return-home" :disabled="game.busy" @click="stage.openHome()">
+        返回主页面
       </ElButton>
     </div>
   </ElCard>
@@ -163,8 +150,5 @@ const truthSteps = computed(
   display: grid;
   gap: 6px;
   padding-left: 20px;
-}
-.linked {
-  color: var(--tm-text-muted);
 }
 </style>

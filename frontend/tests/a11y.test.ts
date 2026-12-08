@@ -19,7 +19,7 @@ describe('accessibility', () => {
           items: [
             {
               case_id: 'case_001',
-              case_version: '3-full',
+              case_version: '4-full',
               title: '停电之夜',
               synopsis: '简介',
             },

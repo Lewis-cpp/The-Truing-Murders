@@ -82,7 +82,7 @@ def test_legacy_save_is_kept_but_cannot_continue(legacy_database, migrated_url, 
             "state_version": META["state_version"],
         }
         cases = client.get("/api/v1/cases").json()["items"]
-        assert [(c["case_id"], c["case_version"]) for c in cases] == [("case_001", "3-full")]
+        assert [(c["case_id"], c["case_version"]) for c in cases] == [("case_001", "4-full")]
 
         player = Player(client)
         response = player.write(
@@ -90,14 +90,14 @@ def test_legacy_save_is_kept_but_cannot_continue(legacy_database, migrated_url, 
             "/api/v1/sessions",
             {
                 "case_id": "case_001",
-                "case_version": "3-full",
+                "case_version": "4-full",
                 "replaces_session_id": META["session_id"],
                 "confirm_restart": True,
             },
             version=META["state_version"],
         )
         assert response.status_code == 201, response.text
-        assert player.load()["session"]["case_version"] == "3-full"
+        assert player.load()["session"]["case_version"] == "4-full"
     assert count(legacy_database, "game_session") == 2
 
 

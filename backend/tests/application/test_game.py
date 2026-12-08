@@ -114,7 +114,7 @@ def test_closure_freezes_input_and_review_does_not_grant_missing_evidence(game):
     game.accuse()
     game.submit(accusation(steps=("P_ENTER",), cited_evidence_ids=("E01",)))
     frozen = game.state
-    assert game.state.verdict.score == 60
+    assert game.state.verdict.score == 80
     assert "truth" in game.view()
     for action in (
         lambda: game.inspect("A01"),

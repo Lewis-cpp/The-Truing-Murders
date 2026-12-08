@@ -27,7 +27,7 @@ from backend.domain.models import (
 from backend.domain.state_machine import evading, guard
 
 # Semantics of these functions; stored with each event and verdict to detect incompatible saves.
-RULE_EXECUTION_VERSION = "full-1"
+RULE_EXECUTION_VERSION = "full-2"
 
 FIXED_EXPLANATIONS = {
     "正确": "推理成立：凶手、凶器、动机与关键依据基本吻合。",

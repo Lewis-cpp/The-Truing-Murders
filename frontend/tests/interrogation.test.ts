@@ -180,10 +180,17 @@ describe('interrogation', () => {
     wrapper.unmount()
   })
 
-  it('carries a marked statement into the accusation and compares it with held evidence', async () => {
+  it('keeps the accusation to the four questions after recording a quote', async () => {
     const view = interrogation()
     const accusing = sessionView({ phase: 'ACCUSATION', state_version: 6 })
     accusing.evidence = view.evidence
+    accusing.accusation_options = {
+      suspects: [{ id: 'NPC01', label: '沈砚 · 副研究员' }],
+      weapons: [{ id: 'W01', label: '铜镇纸' }],
+      motives: [{ id: 'M01', label: '阻止实验造假被移交审计' }],
+      process_steps: [{ id: 'P_ENTER', label: '停电期间进入档案室' }],
+      process_constraints: { min_steps: 1, max_steps: 5, allow_repeated_steps: false },
+    }
     view.known_information = [
       testimony('K01', 'PUBLIC', null),
       testimony('K03', 'NPC', 'NPC01'),
@@ -197,21 +204,16 @@ describe('interrogation', () => {
       [`PUT ${session}/accusation-preparation`]: () => json(201, result({})),
     })
     const wrapper = await mountView()
-    expect(wrapper.find('[data-testid="move-contradict"]').exists()).toBe(false)
     await wrapper.get('[data-testid="record-opening-quote"]').trigger('click')
     await wrapper.get('[data-testid="open-accusation"]').trigger('click')
     await flushPromises()
-    await wrapper
-      .get('[data-testid="accusation-testimony"]')
-      .setValue('statement:NPC01:我一直在休息区。')
-    await wrapper.get('[data-testid="accusation-counterevidence"]').setValue('E03')
-    await wrapper.get('[data-testid="add-accusation-contradiction"]').trigger('click')
-    expect(
-      (wrapper.get('[data-testid="accusation-explanation"]').element as HTMLTextAreaElement).value,
-    ).toContain('证词：甲「我一直在休息区。」')
-    expect(
-      (wrapper.get('[data-testid="cite-check-E03"] input').element as HTMLInputElement).checked,
-    ).toBe(true)
+    // 四组必答项仍在：凶手、凶器、动机、作案过程。
+    expect(wrapper.find('[data-testid="option-NPC01"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="step-P_ENTER"]').exists()).toBe(true)
+    // 引用证据、证词比对本和补充说明已经退役，记录过的证词也不会自动带入表单。
+    expect(wrapper.find('[data-testid="cite-check-E03"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="accusation-testimony"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="accusation-explanation"]').exists()).toBe(false)
     localStorage.removeItem('tm-interview-quotes:00000000-0000-4000-8000-000000000001')
     wrapper.unmount()
   })
@@ -291,7 +293,7 @@ describe('unreadable save', () => {
       {
         body: {
           case_id: 'case_001',
-          case_version: '3-full',
+          case_version: '4-full',
           replaces_session_id: 'old-session',
           confirm_restart: true,
         },

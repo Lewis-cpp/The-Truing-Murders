@@ -2,8 +2,8 @@
   "schema_version": 3,
   "scope": "full_case",
   "case_id": "case_001",
-  "version": "3-full",
-  "rules_version": "full-1",
+  "version": "4-full",
+  "rules_version": "full-2",
   "title": "停电之夜",
   "synopsis": "研究所停电之夜，负责人陆衡死在档案室。查明凶手、凶器、动机与作案经过。",
   "introduction": "澄明研究所，案发当晚。21:25，负责人陆衡被发现死在档案室。走廊曾短暂停电，档案柜敞开。四名相关人员仍在所内：副研究员沈砚、档案管理员许岚、值班工程师周启、研究助理林澄。你受托核对现场记录，查明凶手、凶器、动机与作案经过。",
@@ -803,7 +803,7 @@
         "id": "C_CULPRIT",
         "label": "凶手",
         "kind": "culprit",
-        "points": 30,
+        "points": 40,
         "step_id": null,
         "evidence_ids": [],
         "explanation": "行凶者为沈砚；选错凶手时总类别直接判错。"
@@ -812,7 +812,7 @@
         "id": "C_WEAPON",
         "label": "凶器",
         "kind": "weapon",
-        "points": 15,
+        "points": 20,
         "step_id": null,
         "evidence_ids": [],
         "explanation": "致命伤对应铜镇纸。"
@@ -821,7 +821,7 @@
         "id": "C_MOTIVE",
         "label": "动机",
         "kind": "motive",
-        "points": 15,
+        "points": 20,
         "step_id": null,
         "evidence_ids": [],
         "explanation": "沈砚试图阻止实验造假进入审计。"
@@ -830,37 +830,10 @@
         "id": "C_PROCESS",
         "label": "过程顺序",
         "kind": "process",
-        "points": 15,
+        "points": 20,
         "step_id": null,
         "evidence_ids": [],
         "explanation": "必须恰好按进入、袭击、伪装失窃的顺序选择步骤，不能加入干扰步骤。"
-      },
-      {
-        "id": "C_ENTRY",
-        "label": "到场依据",
-        "kind": "support",
-        "points": 10,
-        "step_id": "P_ENTER",
-        "evidence_ids": ["E01", "E11"],
-        "explanation": "进入步骤必须同时关联E01备用门禁记录和E11独立校时记录。"
-      },
-      {
-        "id": "C_ATTACK",
-        "label": "袭击依据",
-        "kind": "support",
-        "points": 10,
-        "step_id": "P_ATTACK",
-        "evidence_ids": ["E02"],
-        "explanation": "袭击步骤必须关联E02镇纸与现场检验单。"
-      },
-      {
-        "id": "C_STAGE",
-        "label": "善后依据",
-        "kind": "support",
-        "points": 5,
-        "step_id": "P_STAGE",
-        "evidence_ids": ["E03", "E08"],
-        "explanation": "伪装步骤必须同时关联E03移交联与翻柜痕迹、E08签名快照。"
       }
     ]
   }

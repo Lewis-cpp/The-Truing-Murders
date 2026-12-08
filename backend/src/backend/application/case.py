@@ -305,9 +305,10 @@ def _validate_scoring(case: Case, evidence_ids: set[str], verified: set[str], st
                 raise ValueError("评分所需证据必须有核验来源。")
         elif criterion.step_id is not None or criterion.evidence_ids:
             raise ValueError("答案评分不能夹带证据条件。")
-    unsupported_max = sum(c.points for c in scoring.criteria if c.kind != "support")
-    if unsupported_max >= scoring.correct_min:
-        raise ValueError("无证据的猜测不能达到正确阈值。")
+    if any(c.kind == "support" for c in scoring.criteria):
+        unsupported_max = sum(c.points for c in scoring.criteria if c.kind != "support")
+        if unsupported_max >= scoring.correct_min:
+            raise ValueError("无证据的猜测不能达到正确阈值。")
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:

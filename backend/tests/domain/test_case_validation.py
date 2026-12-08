@@ -29,7 +29,7 @@ def test_empty_dependencies_mean_no_prerequisites():
 
 def test_loading_is_independent_of_cwd_and_rejects_non_json(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    assert load_case().version == "3-full"
+    assert load_case().version == "4-full"
     invalid = tmp_path / "broken.json"
     invalid.write_text("{broken")
     with pytest.raises(ValueError, match="结构校验失败"):

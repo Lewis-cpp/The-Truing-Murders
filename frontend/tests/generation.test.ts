@@ -69,7 +69,7 @@ function talkingView(pending: unknown[] = []): SessionView {
     session: {
       session_id: id,
       case_id: 'case_001',
-      case_version: '3-full',
+      case_version: '4-full',
       title: '停电之夜',
       phase: 'INTERROGATION',
       state_version: 9,

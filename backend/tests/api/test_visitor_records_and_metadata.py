@@ -186,7 +186,7 @@ def test_cases_endpoint_returns_enriched_metadata_and_omitted_fallback(db, clien
 
     assert by_id["case_001"] == {
         "case_id": "case_001",
-        "case_version": "3-full",
+        "case_version": "4-full",
         "title": "停电之夜",
         "synopsis": by_id["case_001"]["synopsis"],
         "difficulty": 4,
@@ -196,7 +196,7 @@ def test_cases_endpoint_returns_enriched_metadata_and_omitted_fallback(db, clien
     }
     assert by_id["case_002"] == {
         "case_id": "case_002",
-        "case_version": "1-full",
+        "case_version": "2-full",
         "title": "夜行列车",
         "synopsis": by_id["case_002"]["synopsis"],
         "difficulty": 3,
@@ -308,7 +308,7 @@ def test_visitor_records_multiple_finished_sessions_stats_and_isolation(db, clie
     assert r1.json()["data"]["verdict"]["category"] == "INCORRECT"
     assert player.finish().status_code == 201
 
-    # Session 2: case_001 PARTIALLY_CORRECT (75 / 100 -> A), stays in REVIEW (closed_at set).
+    # Session 2: case_001 PARTIALLY_CORRECT (80 / 100 -> A), stays in REVIEW (closed_at set).
     restart1 = player.write(
         "POST",
         "/api/v1/sessions",
@@ -325,11 +325,16 @@ def test_visitor_records_multiple_finished_sessions_stats_and_isolation(db, clie
     player.version = restart1.json()["result_state_version"]
     s2 = player.session_id
     player.accuse()
-    guess = {**CORRECT, "cited_evidence_ids": [], "step_evidence_links": []}
+    guess = {
+        **CORRECT,
+        "ordered_process_step_ids": ["P_ATTACK", "P_ENTER", "P_STAGE"],
+        "cited_evidence_ids": [],
+        "step_evidence_links": [],
+    }
     r2 = player.submit(guess)
     assert r2.status_code == 201
     assert r2.json()["data"]["verdict"]["category"] == "PARTIALLY_CORRECT"
-    assert r2.json()["data"]["verdict"]["score"] == "75.00"
+    assert r2.json()["data"]["verdict"]["score"] == "80.00"
 
     # Session 3: case_002 CORRECT (100 / 100 -> S), finished review.
     restart2 = player.write(
@@ -337,7 +342,7 @@ def test_visitor_records_multiple_finished_sessions_stats_and_isolation(db, clie
         "/api/v1/sessions",
         {
             "case_id": "case_002",
-            "case_version": "1-full",
+            "case_version": "2-full",
             "replaces_session_id": s2,
             "confirm_restart": True,
         },
@@ -399,7 +404,7 @@ def test_visitor_records_multiple_finished_sessions_stats_and_isolation(db, clie
         "PARTIALLY_CORRECT",
         "INCORRECT",
     ]
-    assert [r["score"] for r in records] == ["100", "75", "0"]
+    assert [r["score"] for r in records] == ["100", "80", "0"]
     assert [r["max_score"] for r in records] == ["100", "100", "100"]
     assert [r["rating"] for r in records] == ["S", "A", "C"]
     assert all(r["finished_at"] is not None for r in records)

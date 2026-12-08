@@ -18,7 +18,7 @@ const base = {
       items: [
         {
           case_id: 'case_001',
-          case_version: '3-full',
+          case_version: '4-full',
           title: '停电之夜',
           synopsis: '简介',
         },
@@ -56,7 +56,7 @@ function view(phase = 'DEEP_INVESTIGATION', version = 7, extra: Record<string, u
     session: {
       session_id: id,
       case_id: 'case_001',
-      case_version: '3-full',
+      case_version: '4-full',
       title: '停电之夜',
       phase,
       state_version: version,
@@ -475,7 +475,7 @@ describe('full case page', () => {
               content: emptyDraft,
               submitted_at: '2026-11-01T01:00:00Z',
               submitted_state_version: 11,
-              case_version: '3-full',
+              case_version: '4-full',
               rules_version: 'full-1',
               verdict: {
                 category: 'CORRECT',
@@ -523,6 +523,57 @@ describe('full case page', () => {
     expect(review).toContain('E11')
     expect(review).toContain('推理成立')
     expect(review).toContain('值班通话记录')
+    wrapper.unmount()
+  })
+
+  it('returns to the main menu from a finished case', async () => {
+    const closed = view('FINISHED', 12)
+    closed.session.closed_at = '2026-11-01T01:00:00Z'
+    closed.session.finished_at = '2026-11-01T01:05:00Z'
+    closed.session.available_actions = ['RESTART']
+    stubFetch({
+      ...base,
+      'GET /api/v1/sessions/current': current(closed),
+      [`GET ${session}/review`]: () =>
+        json(200, {
+          session_id: id,
+          state_version: 12,
+          data: {
+            accusation: {
+              content: emptyDraft,
+              submitted_at: '2026-11-01T01:00:00Z',
+              submitted_state_version: 11,
+              case_version: '4-full',
+              rules_version: 'full-1',
+              verdict: {
+                category: 'CORRECT',
+                score: '100.00',
+                max_score: '100.00',
+                fixed_explanation: '推理成立。',
+                criteria: [],
+              },
+            },
+            truth: {
+              suspect_character_id: 'NPC01',
+              weapon_option_id: 'W01',
+              motive_option_id: 'M01',
+              ordered_process_step_ids: ['P_ENTER'],
+              labels: { P_ENTER: '停电期间进入档案室' },
+              explanation: '复盘真相。',
+            },
+            evidence_chain: [],
+            missed_evidence: [],
+            fixed_review: '固定复盘。',
+          },
+        }),
+    })
+    const wrapper = await mountView()
+    expect(byTestId(wrapper, 'review-panel').exists()).toBe(true)
+    // 复盘已经结束，结束按钮退场，只剩返回主页面。
+    expect(wrapper.find('[data-testid="finish-review"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="return-home"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="case-menu"]').exists()).toBe(true)
     wrapper.unmount()
   })
 })

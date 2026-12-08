@@ -49,6 +49,22 @@ def _asymmetric_conflict(c):
     find(c["timeline"], "T05")["conflicts_with"] = []
 
 
+def _support_on_unverified_evidence(c):
+    scoring = c["scoring"]
+    find(scoring["criteria"], "C_CULPRIT")["points"] = 35
+    scoring["criteria"].append(
+        {
+            "id": "C_EXTRA",
+            "label": "额外依据",
+            "kind": "support",
+            "points": 5,
+            "step_id": "P_ENTER",
+            "evidence_ids": ["E09"],
+            "explanation": "引用未核验证据。",
+        }
+    )
+
+
 MUTATIONS = {
     "duplicate_character": lambda c: c["characters"][1].update(id="NPC01"),
     "duplicate_action_across_scenes": lambda c: action(c, "A05").update(id="A01"),
@@ -142,11 +158,9 @@ MUTATIONS = {
         participant_ids=["NPC09"]
     ),
     "scores_do_not_sum_to_100": lambda c: c["scoring"]["criteria"][0].update(points=35),
-    "support_on_unverified_evidence": lambda c: find(c["scoring"]["criteria"], "C_STAGE")[
-        "evidence_ids"
-    ].append("E09"),
+    "support_on_unverified_evidence": _support_on_unverified_evidence,
     "truth_unknown_step": lambda c: c["truth"].update(steps=["P_ENTER", "P_FLY"]),
-    "guessing_reaches_correct": lambda c: c["scoring"].update(correct_min=75),
+    "partial_min_not_below_correct": lambda c: c["scoring"].update(partial_min=90),
     "unknown_field": lambda c: c.update(rules_tree={}),
     "old_schema_version": lambda c: c.update(schema_version=2),
     "bad_evidence_kind": lambda c: c["evidence"][0].update(kind="VIDEO"),
@@ -155,7 +169,7 @@ MUTATIONS = {
 
 def test_official_case_is_valid_and_complete():
     case = load_case()
-    assert (case.schema_version, case.scope, case.version) == (3, "full_case", "3-full")
+    assert (case.schema_version, case.scope, case.version) == (3, "full_case", "4-full")
     assert len([c for c in case.characters if c.interrogatable]) == 4
     assert len(case.scenes) == 4
     assert len(case.evidence) == 12

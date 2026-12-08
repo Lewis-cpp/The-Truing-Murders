@@ -14,7 +14,7 @@ import { json, sessionView, stubFetch } from './fixtures'
 
 const CASE_001: CaseSummary = {
   case_id: 'case_001',
-  case_version: '3-full',
+  case_version: '4-full',
   title: '停电之夜',
   synopsis: '暴雨夜全楼停电，研究所负责人陆衡死在档案室。',
   difficulty: 4,
@@ -346,7 +346,7 @@ describe('StartPanel two-column Dark Noir Dossier Lobby', () => {
     await flushPromises()
     expect(postedBody).toEqual({
       case_id: 'case_001',
-      case_version: '3-full',
+      case_version: '4-full',
       replaces_session_id: 'legacy-save',
       confirm_restart: true,
     })

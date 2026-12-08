@@ -18,7 +18,7 @@ function view(phase: string, activeNpc: string | null): SessionView {
     session: {
       session_id: id,
       case_id: 'case_001',
-      case_version: '3-full',
+      case_version: '4-full',
       title: '停电之夜',
       phase,
       state_version: 9,
@@ -178,14 +178,11 @@ describe('recovery', () => {
     })
     const wrapper = await mountView()
     await wrapper.get('[data-testid="option-NPC02"]').trigger('click')
-    const explanation = wrapper.get(
-      '[data-testid="accusation-explanation"] textarea, textarea[data-testid="accusation-explanation"]',
-    )
-    await explanation.setValue('先记下这个想法')
     await wrapper.get('[data-testid="save-draft"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('游戏进度已更新')
-    expect((explanation.element as HTMLTextAreaElement).value).toBe('先记下这个想法')
+    const kept = wrapper.get('[data-testid="option-NPC02"] input').element as HTMLInputElement
+    expect(kept.checked).toBe(true)
     wrapper.unmount()
   })
 })

@@ -389,7 +389,7 @@ def test_two_cases_import_and_list_together(db, client, tmp_path):
 
     listed = GameService(db).list_cases()["items"]
     assert [(item["case_id"], item["case_version"]) for item in listed] == [
-        ("case_001", "3-full"),
+        ("case_001", "4-full"),
         ("case_second", "1-full"),
     ]
     api_listed = client.get("/api/v1/cases").json()["items"]
@@ -664,8 +664,8 @@ def test_real_case_001_and_case_002_coexist_isolate_guards_and_solve_100_points(
     with make_client(monkeypatch, migrated_url) as llm_client:
         listed = llm_client.get("/api/v1/cases").json()["items"]
         assert [(c["case_id"], c["case_version"]) for c in listed] == [
-            ("case_001", "3-full"),
-            ("case_002", "1-full"),
+            ("case_001", "4-full"),
+            ("case_002", "2-full"),
         ]
 
         gateway = FakeGateway(
@@ -677,7 +677,7 @@ def test_real_case_001_and_case_002_coexist_isolate_guards_and_solve_100_points(
         started = player.write(
             "POST",
             "/api/v1/sessions",
-            {"case_id": "case_002", "case_version": "1-full"},
+            {"case_id": "case_002", "case_version": "2-full"},
             version=None,
         )
         assert started.status_code == 201

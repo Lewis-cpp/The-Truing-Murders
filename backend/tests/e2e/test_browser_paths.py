@@ -5,13 +5,6 @@ import pytest
 pytestmark = pytest.mark.e2e
 
 ACTIONS = [f"A{i:02d}" for i in range(1, 13)]
-CORRECT_LINKS = [
-    ("P_ENTER", "E01"),
-    ("P_ENTER", "E11"),
-    ("P_ATTACK", "E02"),
-    ("P_STAGE", "E03"),
-    ("P_STAGE", "E08"),
-]
 
 
 def open_survey(page):
@@ -27,9 +20,10 @@ def open_survey(page):
 
 
 def open_dossier_tab(page, tab):
-    """The HUD opens the dossier; its tabs live inside the drawer."""
-    if page.get_by_test_id("dossier-evidence").get_attribute("aria-expanded") != "true":
-        page.get_by_test_id("dossier-evidence").click()
+    """The HUD dock opens the dossier; its remaining tabs live inside the drawer."""
+    trigger = page.get_by_test_id("dock-evidence")
+    if trigger.get_attribute("aria-pressed") != "true":
+        trigger.click()
     page.get_by_test_id(f"dossier-{tab}").click()
 
 
@@ -74,18 +68,22 @@ def present(page, evidence):
     page.get_by_test_id("conversation-log").filter(has_text=question).wait_for()
 
 
-def accuse(page, culprit, weapon, motive, steps, links):
-    page.get_by_test_id("open-accusation").click()
+def accuse(page, culprit, weapon, motive, steps):
+    # The dock owns accusation in 3D; the 2D board carries the same CTA as a section.
+    dock = page.get_by_test_id("dock-accusation")
+    board = page.get_by_test_id("board-accusation-submit")
+    if dock.count() and dock.is_visible():
+        dock.click()
+    elif board.count() and board.is_visible():
+        board.click()
+    else:
+        page.get_by_test_id("open-accusation").click()
     form = page.get_by_test_id("accusation-form")
     form.wait_for()
     for option in (culprit, weapon, motive):
         page.get_by_test_id(f"option-{option}").click()
     for step in steps:
         page.get_by_test_id(f"step-{step}").click()
-    for evidence in sorted({e for _, e in links}):
-        page.get_by_test_id(f"cite-check-{evidence}").click()
-    for step, evidence in links:
-        page.get_by_test_id(f"link-{step}-{evidence}").click()
     page.get_by_test_id("confirm-accusation").click()
     page.get_by_test_id("submit-accusation").click()
     page.get_by_test_id("review-panel").wait_for()
@@ -95,26 +93,28 @@ def test_no_confession_path_scores_full_marks(page):
     start(page)
     investigate(page)
     assert "深入调查" in page.get_by_test_id("phase").inner_text()
-    accuse(page, "NPC01", "W01", "M01", ["P_ENTER", "P_ATTACK", "P_STAGE"], CORRECT_LINKS)
+    accuse(page, "NPC01", "W01", "M01", ["P_ENTER", "P_ATTACK", "P_STAGE"])
     assert page.get_by_test_id("verdict-category").inner_text().strip() == "正确"
     assert "100.00" in page.get_by_test_id("verdict-score").inner_text()
     assert "21:12" in page.get_by_test_id("review-panel").inner_text()
     page.get_by_test_id("finish-review").click()
     page.get_by_test_id("phase").filter(has_text="已结束").wait_for()
+    # 结案复盘结束后有明确的出口，回到案件目录。
+    page.get_by_test_id("return-home").click()
+    page.get_by_test_id("case-menu").wait_for()
 
 
 @pytest.mark.parametrize(
     ("culprit", "weapon", "motive", "steps", "category", "score"),
     [
-        ("NPC01", "W02", "M03", ["P_CUT_POWER"], "部分正确", "30.00"),
-        ("NPC03", "W01", "M01", ["P_ENTER", "P_ATTACK", "P_STAGE"], "错误", "70.00"),
+        ("NPC01", "W02", "M03", ["P_CUT_POWER"], "部分正确", "40.00"),
+        ("NPC03", "W01", "M01", ["P_ENTER", "P_ATTACK", "P_STAGE"], "错误", "60.00"),
     ],
 )
 def test_partial_and_wrong_verdicts(page, culprit, weapon, motive, steps, category, score):
     start(page)
     investigate(page)
-    links = CORRECT_LINKS if category == "错误" else []
-    accuse(page, culprit, weapon, motive, steps, links)
+    accuse(page, culprit, weapon, motive, steps)
     assert page.get_by_test_id("verdict-category").inner_text().strip() == category
     assert score in page.get_by_test_id("verdict-score").inner_text()
 
