@@ -1484,14 +1484,15 @@ function enterWorld3d() {
   font-weight: 700;
 }
 
-/* Integrated Floorplan / Scene Survey host */
+/* Integrated Floorplan / Scene Survey host: the paper sheet is the surface, so the
+   host adds no card chrome of its own. */
 .scenes-host :deep(#floorplan.inline) {
-  max-width: 100%;
+  max-width: 940px;
   width: 100%;
-  margin-top: 0;
-  background: var(--tm-cork-elevated);
-  border: 1px solid var(--tm-border);
-  border-radius: 10px;
+  margin: 0 auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
 .scenes-host :deep(.scene-tab) {
