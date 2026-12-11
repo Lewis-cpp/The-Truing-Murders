@@ -707,7 +707,7 @@ function markAvatarFailed(charId: string) {
       data-testid="testimony-log"
     >
       <header class="testimony-head">
-        <h4>证词记录</h4>
+        <h3>证词记录</h3>
         <span class="testimony-count">{{ game.view?.known_information.length ?? 0 }} 条</span>
       </header>
       <p v-if="!game.view?.known_information.length" class="testimony-empty">
@@ -718,10 +718,10 @@ function markAvatarFailed(charId: string) {
         :key="info.information_ref.id"
         class="evidence testimony-item"
       >
-        <h5>
+        <h4>
           <span>{{ info.information_ref.id }} · 证词 · {{ info.source.label }}</span>
           <ElTag size="small" type="warning">未经核验</ElTag>
-        </h5>
+        </h4>
         <p>{{ info.content }}</p>
       </article>
     </section>
@@ -1579,7 +1579,7 @@ function markAvatarFailed(charId: string) {
   gap: 8px;
 }
 
-.testimony-head h4 {
+.testimony-head h3 {
   margin: 0;
   font-family: 'Songti SC', 'Noto Serif SC', serif;
   font-size: 0.95rem;
@@ -1600,7 +1600,7 @@ function markAvatarFailed(charId: string) {
   background: var(--tm-cork-elevated);
 }
 
-.testimony-item h5 {
+.testimony-item h4 {
   margin: 0 0 4px;
   display: flex;
   flex-wrap: wrap;

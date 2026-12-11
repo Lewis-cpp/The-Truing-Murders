@@ -28,6 +28,8 @@ import type {
 interface Notice {
   kind: 'success' | 'info' | 'warning'
   text: string
+  /** Shown where the action happened (the inspection drawer), not as a page alert. */
+  context?: 'investigation'
 }
 
 interface DataWithSummary {
@@ -235,10 +237,14 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
-  function summarize(data: DataWithSummary) {
+  function summarize(data: DataWithSummary, write?: PendingWrite) {
     if (data.outcome) {
       const kind = SETBACKS.includes(data.outcome.reason_code) ? 'warning' : 'success'
-      notice.value = { kind, text: data.outcome.summary }
+      notice.value = {
+        kind,
+        text: data.outcome.summary,
+        context: write?.path.includes('/investigations') ? 'investigation' : undefined,
+      }
     }
   }
 
@@ -268,7 +274,10 @@ export const useGameStore = defineStore('game', () => {
     checkRound: startPolling,
     init,
     loadVisitorRecords,
-    retry: () => pending.value && run(pending.value, summarize),
+    retry: () => {
+      const write = pending.value
+      return write ? run(write, (data) => summarize(data, write)) : undefined
+    },
     start: (game: CaseSummary) => {
       const old = unsupported.value
       const body = { case_id: game.case_id, case_version: game.case_version }
@@ -292,12 +301,14 @@ export const useGameStore = defineStore('game', () => {
           version(),
         ),
       ),
-    investigate: (sceneId: string, actionId: string) =>
-      run(command('POST', `/scenes/${sceneId}/investigations`, { action_id: actionId }), summarize),
+    investigate: (sceneId: string, actionId: string) => {
+      const write = command('POST', `/scenes/${sceneId}/investigations`, { action_id: actionId })
+      return run(write, (data) => summarize(data, write))
+    },
     talk: (npcId: string) => run(command('PUT', '/interrogation', { npc_id: npcId })),
     endTalk: () => run(command('DELETE', '/interrogation')),
     chat: (npcId: string, message: string) =>
-      run(command('POST', `/npcs/${npcId}/conversations`, { message }), summarize),
+      run(command('POST', `/npcs/${npcId}/conversations`, { message }), (data) => summarize(data)),
     retryReply: (conversationId: string) =>
       run(
         command('POST', `/conversations/${conversationId}/reply-retries`, {}),
@@ -310,14 +321,16 @@ export const useGameStore = defineStore('game', () => {
         },
       ),
     askTopic: (npcId: string, topicId: string) =>
-      run(command('POST', `/npcs/${npcId}/questions`, { topic_id: topicId }), summarize),
+      run(command('POST', `/npcs/${npcId}/questions`, { topic_id: topicId }), (data) =>
+        summarize(data),
+      ),
     present: (npcId: string, evidenceId: string, comment?: string) =>
       run(
         command('POST', `/npcs/${npcId}/evidence-presentations`, {
           evidence_id: evidenceId,
           ...(comment ? { comment } : {}),
         }),
-        summarize,
+        (data) => summarize(data),
       ),
     contradict: (npcId: string, knowledgeId: string, evidenceId: string) =>
       run(
@@ -325,10 +338,10 @@ export const useGameStore = defineStore('game', () => {
           knowledge_id: knowledgeId,
           evidence_id: evidenceId,
         }),
-        summarize,
+        (data) => summarize(data),
       ),
     saveDraft: (content: AccusationContent) =>
-      run(command('PUT', '/accusation-draft', { content }), summarize),
+      run(command('PUT', '/accusation-draft', { content }), (data) => summarize(data)),
     openAccusation: () => run(command('PUT', '/accusation-preparation', {})),
     cancelAccusation: () => run(command('DELETE', '/accusation-preparation')),
     submit: (content: AccusationContent) =>

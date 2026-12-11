@@ -413,7 +413,3 @@ export function rainProximity(x: number, z: number): number {
   const muffle = region === 'S03' || region === 'S04' ? 0.55 : 1
   return (0.3 + 0.7 * near) * muffle
 }
-
-export function propFor(actionId: string): PropSpec | undefined {
-  return PROPS.find((p) => p.actionId === actionId)
-}

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import GameView from '../src/views/GameView.vue'
+import { useGameStore } from '../src/stores/game'
 import { useStageStore } from '../src/stores/stage'
 import type { SessionView } from '../src/api/types'
 import { caseSummary, continueSavedCase, evidence, json, sessionView, stubFetch } from './fixtures'
@@ -71,10 +72,11 @@ function roomView(): SessionView {
   return view
 }
 
-async function openRoom() {
+async function openRoom(prepare?: (view: SessionView) => void) {
   localStorage.clear()
   setActivePinia(createPinia())
   const view = roomView()
+  prepare?.(view)
   stubFetch({
     'POST /api/v1/visitors': () => json(201, { current_session_id: view.session.session_id }),
     'GET /api/v1/cases': () => json(200, { items: [caseSummary] }),
@@ -132,6 +134,37 @@ describe('房间勘查页', () => {
     const wrapper = await openRoom()
     expect(wrapper.get('[data-testid="room-card-A01"]').text()).toContain('E03')
     expect(wrapper.get('[data-testid="room-card-A01"]').text()).toContain('审计移交联')
+    wrapper.unmount()
+  })
+
+  it('已勘查的行可以点击复查，复查弹窗不再提供重复勘查', async () => {
+    const wrapper = await openRoom()
+    const doneRow = wrapper.get('[data-testid="room-card-A01"] button')
+    expect(doneRow.attributes('disabled')).toBeUndefined()
+    await doneRow.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="inspect-overlay"]').text()).toContain('审计移交联')
+    expect(wrapper.find('[data-testid="inspect-complete"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('缺少画作或校准坐标时不画热点，只保留清单', async () => {
+    const wrapper = await openRoom((view) => {
+      view.session.case_id = 'case_002'
+    })
+    expect(wrapper.find('[data-testid="room-art"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid^="room-pin-"]')).toHaveLength(0)
+    expect(wrapper.findAll('[data-testid^="room-card-"]')).toHaveLength(4)
+    wrapper.unmount()
+  })
+
+  it('房间页里新增证据不再弹右下战报，避免遮挡勘查抽屉', async () => {
+    const wrapper = await openRoom()
+    const game = useGameStore()
+    const extra = evidence({ evidence_id: 'E09', name: '备用电源记录' })
+    game.view = { ...game.view!, evidence: [...game.view!.evidence, extra] }
+    await flushPromises()
+    expect(wrapper.find('.callouts').exists()).toBe(false)
     wrapper.unmount()
   })
 

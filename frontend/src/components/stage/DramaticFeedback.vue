@@ -68,9 +68,14 @@ watch(
       return
     }
 
+    // The room page and the inspection drawer carry their own findings; toasts would
+    // cover the drawer and repeat the same evidence.
+    const localFeedback = Boolean(stage.roomSceneId || stage.inspect)
+
     for (const item of view.evidence) {
       if (!seenEvidenceIds.has(item.evidence_id)) {
         seenEvidenceIds.add(item.evidence_id)
+        if (localFeedback) continue
         pushCallout({
           kind: 'evidence',
           eyebrow: '新证物入卷',
@@ -84,6 +89,7 @@ watch(
     for (const scene of view.scenes) {
       if (!seenSceneIds.has(scene.scene_id)) {
         seenSceneIds.add(scene.scene_id)
+        if (localFeedback) continue
         pushCallout({
           kind: 'scene',
           eyebrow: '新区域开放',
@@ -93,7 +99,11 @@ watch(
       }
     }
 
-    if (lastPhase === 'INVESTIGATION' && view.session.phase === 'DEEP_INVESTIGATION') {
+    if (
+      !localFeedback &&
+      lastPhase === 'INVESTIGATION' &&
+      view.session.phase === 'DEEP_INVESTIGATION'
+    ) {
       pushCallout({
         kind: 'phase',
         eyebrow: '案情深入',
@@ -144,14 +154,18 @@ onBeforeUnmount(() => {
 <template>
   <div class="feedback" role="status" aria-live="polite">
     <ElAlert
-      v-if="game.notice"
+      v-if="game.notice && game.notice.context !== 'investigation'"
       :type="game.notice.kind"
       :title="game.notice.text"
       :closable="false"
     />
   </div>
   <!-- 审讯是全屏 ADV，右下角的战报会压住卷宗窄条；台词与立绘已经承担了同样的反馈。 -->
-  <div v-if="callouts.length && stage.mode !== 'interrogation'" class="callouts" aria-hidden="true">
+  <div
+    v-if="callouts.length && stage.mode !== 'interrogation' && !stage.roomSceneId && !stage.inspect"
+    class="callouts"
+    aria-hidden="true"
+  >
     <div v-for="item in callouts" :key="item.id" class="callout tm-panel" :data-kind="item.kind">
       <p class="callout-eyebrow">{{ item.eyebrow }}</p>
       <p class="callout-title">{{ item.title }}</p>

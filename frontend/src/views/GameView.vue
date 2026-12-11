@@ -15,8 +15,7 @@ import StageBackdrop from '../components/stage/StageBackdrop.vue'
 import InstituteWorld3D from '../components/explore/InstituteWorld3D.vue'
 import ExploreHud from '../components/explore/ExploreHud.vue'
 import FloorplanOverlay from '../components/explore/FloorplanOverlay.vue'
-import DeviceInspectOverlay from '../components/explore/DeviceInspectOverlay.vue'
-import PhysicalInspectOverlay from '../components/explore/PhysicalInspectOverlay.vue'
+import InspectOverlay from '../components/explore/InspectOverlay.vue'
 import RoomInvestigationPage from '../components/investigation/RoomInvestigationPage.vue'
 import MurderBoard from '../components/stage/MurderBoard.vue'
 import DetectiveNotes from '../components/stage/DetectiveNotes.vue'
@@ -162,7 +161,7 @@ onUnmounted(() => {
     <!-- The live 3D floor is mounted only for 3D-capable active sessions in world3d viewMode. -->
     <StageBackdrop v-if="!stage.world3d" />
     <InstituteWorld3D v-if="showWorld3d" :key="caseKey" />
-    <ExploreHud v-if="game.view && stage.mode !== 'lobby'" />
+    <ExploreHud v-if="game.view && stage.mode !== 'lobby' && !showBoard" />
 
     <div class="alerts">
       <!-- In ACCUSATION the form renders the rejection itself, next to the fields it belongs to. -->
@@ -211,19 +210,22 @@ onUnmounted(() => {
         :live3d="showWorld3d"
       />
       <template v-else>
-        <div v-if="showBoard" class="board-workspace">
-          <MurderBoard :has3d="has3d">
-            <template #scenes>
-              <FloorplanOverlay />
-            </template>
-          </MurderBoard>
-        </div>
+        <template v-if="showBoard">
+          <!-- Settings and status sit at the top of the page and scroll away with it. -->
+          <ExploreHud docked />
+          <div class="board-workspace">
+            <MurderBoard :has3d="has3d">
+              <template #scenes>
+                <FloorplanOverlay />
+              </template>
+            </MurderBoard>
+          </div>
+        </template>
         <template v-else>
           <FloorplanOverlay />
           <DetectiveNotes />
         </template>
-        <DeviceInspectOverlay />
-        <PhysicalInspectOverlay />
+        <InspectOverlay />
         <RoomInvestigationPage />
 
         <!-- Persistent dock: 3D exploration only; the 2D board carries the same tools as sections. -->
@@ -350,6 +352,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* Board mode: the docked top bar is part of the page flow and scrolls with it. */
+.game.is-board {
+  padding: 0 16px 72px;
+}
+
 .board-workspace {
   position: relative;
   z-index: 1;
@@ -357,17 +364,11 @@ onUnmounted(() => {
   max-width: 100%;
   min-width: 0;
   margin-top: 8px;
-  padding-bottom: 24px;
+  padding-bottom: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-items: start;
-}
-
-@media (max-width: 1119px) {
-  .board-workspace {
-    margin-top: 52px;
-  }
 }
 
 .action-dock {
@@ -461,9 +462,8 @@ onUnmounted(() => {
 }
 
 @media (max-width: 760px) {
-  .board-workspace {
-    margin-top: 56px;
-    padding-bottom: 16px;
+  .game.is-board {
+    padding: 0 10px 16px;
   }
 
   .action-dock {

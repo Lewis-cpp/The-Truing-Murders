@@ -101,7 +101,8 @@ describe('game page', () => {
     await flushPromises()
     expect(keys).toHaveLength(2)
     expect(keys[1]).toBe(keys[0])
-    expect(wrapper.get('[role="status"]').text()).toContain('获得 E01')
+    // Investigation results stay in the drawer; no page-level success alert.
+    expect(wrapper.get('[role="status"]').text()).toBe('')
     expect(wrapper.find('.feedback.error').exists()).toBe(false)
     expect(fetchMock).toHaveBeenCalled()
     wrapper.unmount()

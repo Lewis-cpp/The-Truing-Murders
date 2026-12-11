@@ -136,12 +136,16 @@ describe('exploration shell', () => {
     expect(posts).toBe(1)
     expect(wrapper.get('[data-testid="inspect-overlay"]').text()).toContain('后端返回的正文。')
     expect(stage.actionEvidence).toEqual({ A01: ['E01'] })
+    // Inspection results stay in the drawer: no page alert and no toast over it.
+    expect(wrapper.find('.feedback .el-alert').exists()).toBe(false)
+    expect(wrapper.find('.callouts').exists()).toBe(false)
     // Finishing removes the step buttons; focus stays in the dialog and Esc still closes it.
     expect(document.activeElement).toBe(wrapper.get('[data-testid="inspect-overlay"]').element)
     document.body.focus()
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await flushPromises()
     expect(wrapper.find('[data-testid="inspect-overlay"]').exists()).toBe(false)
+    expect(wrapper.find('.feedback .el-alert').exists()).toBe(false)
 
     // Reopening a done prop shows the same card and offers no second request.
     stage.inspect = { actionId: 'A01', review: true }
@@ -174,10 +178,34 @@ describe('exploration shell', () => {
     wrapper.unmount()
   })
 
-  it('reviews collected evidence from the hotbar', async () => {
+  it('keeps the board top bar to settings and status, without an evidence hotbar', async () => {
     const view = sessionView()
     view.evidence = [evidence()]
     const { wrapper } = await mountWith(view)
+    expect(wrapper.find('[data-testid="hotbar-E03"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="open-settings"]').exists()).toBe(true)
+    expect(wrapper.get('.status').text()).toContain('存档版本')
+    wrapper.unmount()
+  })
+
+  it('keeps settings and status in the page flow above the board', async () => {
+    const { wrapper } = await mountWith()
+    const hud = wrapper.get('.explore-hud.is-docked')
+    expect(hud.find('[data-testid="open-settings"]').exists()).toBe(true)
+    expect(hud.get('.status').text()).toContain('档案室')
+    // No dedicated scroll container: the top bar and the board share the page scroll.
+    expect(wrapper.find('.board-scroll').exists()).toBe(false)
+    expect(hud.element.nextElementSibling?.classList.contains('board-workspace')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('reviews collected evidence from the 3D hotbar', async () => {
+    const view = sessionView()
+    view.evidence = [evidence()]
+    const { wrapper } = await mountWith(view)
+    const stage = useStageStore()
+    stage.world3d = true
+    await flushPromises()
     await wrapper.get('[data-testid="hotbar-E03"]').trigger('click')
     await flushPromises()
     const peek = wrapper.get('[data-testid="evidence-peek"]')

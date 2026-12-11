@@ -317,7 +317,8 @@ describe('full case page', () => {
     await wrapper.get('[data-testid="inspect-complete"]').trigger('click')
     await flushPromises()
     expect(sentTo).toEqual(['A05@7'])
-    expect(wrapper.get('[role="status"]').text()).toContain('获得 E05')
+    // The room drawer owns the result; the page keeps no duplicate success alert.
+    expect(wrapper.get('[role="status"]').text()).toBe('')
     wrapper.unmount()
   })
 

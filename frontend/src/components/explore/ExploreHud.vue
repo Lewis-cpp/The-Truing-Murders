@@ -10,6 +10,7 @@ import { REGION_LABELS, type RegionId } from '../../world3d/floorplan'
 
 const game = useGameStore()
 const stage = useStageStore()
+const props = withDefaults(defineProps<{ docked?: boolean }>(), { docked: false })
 const session = computed(() => game.view!.session)
 const phases: Record<string, string> = {
   INVESTIGATION: '调查',
@@ -82,7 +83,7 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
 </script>
 
 <template>
-  <div class="explore-hud" :class="{ 'is-board-mode': boardMode }">
+  <div class="explore-hud" :class="{ 'is-board-mode': boardMode, 'is-docked': props.docked }">
     <nav class="hud-icons" aria-label="探索工具">
       <button
         type="button"
@@ -199,7 +200,11 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
     </template>
     <p v-if="captionText && exploring" class="caption" aria-hidden="true">{{ captionText }}</p>
 
-    <ol v-if="exploring && game.view?.evidence.length" class="hotbar" aria-label="证物快捷槽">
+    <ol
+      v-if="exploring && !boardMode && game.view?.evidence.length"
+      class="hotbar"
+      aria-label="证物快捷槽"
+    >
       <li v-for="(item, i) in game.view.evidence" :key="item.evidence_id">
         <button
           type="button"
@@ -323,6 +328,82 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
   background: color-mix(in srgb, var(--tm-ink) 94%, transparent);
   backdrop-filter: blur(8px);
 }
+/* Docked in the board's in-flow top bar: one solid row above the scrolling content. */
+.explore-hud.is-docked {
+  position: relative;
+  z-index: 20;
+  box-sizing: border-box;
+  flex: 0 0 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--tm-border);
+  background: var(--tm-ink);
+}
+.is-docked .hud-icons {
+  position: static;
+  z-index: auto;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+.is-docked .status {
+  position: static;
+  z-index: auto;
+  min-width: 0;
+  max-width: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  padding: 0;
+  text-align: right;
+  justify-items: initial;
+  background: transparent;
+  backdrop-filter: none;
+}
+.is-docked .status .where {
+  flex: 0 0 auto;
+}
+.is-docked .room {
+  max-width: 38vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-docked .goal {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-docked .saved {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+@media (max-width: 1119px) {
+  .is-docked .saved {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .explore-hud.is-docked {
+    gap: 8px;
+    padding: 6px 2px;
+  }
+  .is-docked .status {
+    gap: 4px 8px;
+  }
+  .is-docked .room {
+    max-width: 30vw;
+    font-size: 0.95rem;
+  }
+  .is-docked .goal {
+    font-size: 0.78rem;
+  }
+}
 .status p {
   margin: 0;
 }
@@ -419,26 +500,8 @@ watch(peek, (now) => now && void nextTick(() => peekEl.value?.focus()))
   border: 1px solid var(--tm-border);
   border-radius: 8px;
 }
-/* In board mode park the evidence quick-peek bar in the open top-bar slot so it never floats
-   across the polaroid relationship board or edge labels. */
-.is-board-mode .hotbar {
-  top: 10px;
-  left: 118px;
-  bottom: auto;
-  z-index: 1350;
-  transform: none;
-  max-width: min(440px, calc(100vw - 760px));
-  padding: 4px 6px;
-  background: color-mix(in srgb, var(--tm-ink) 94%, transparent);
-  backdrop-filter: blur(8px);
-}
-@media (max-width: 1119px) {
-  .is-board-mode .hotbar {
-    top: 64px;
-    left: 14px;
-    max-width: calc(100vw - 28px);
-  }
-}
+/* The 2D board keeps a clean top bar: settings and status only, both viewport-fixed.
+   Quick evidence review lives in the board's own 证据卷宗 page and the 3D bottom hotbar. */
 .slot {
   position: relative;
   min-width: 48px;
