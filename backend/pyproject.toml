@@ -33,6 +33,7 @@ dev = [
 packages = ["src/backend"]
 
 [tool.hatch.build.targets.wheel.force-include]
+"assets/night/case.json" = "backend/assets/night/case.json"
 "assets/cases/case_001/v1/case.json" = "backend/assets/cases/case_001/v1/case.json"
 "assets/cases/case_001/v1/guard.json" = "backend/assets/cases/case_001/v1/guard.json"
 "assets/cases/case_002/v1/case.json" = "backend/assets/cases/case_002/v1/case.json"

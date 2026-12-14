@@ -153,6 +153,15 @@ class SessionRepository:
     def template(self, row: GameSession) -> CaseTemplate:
         return self._db.get_one(CaseTemplate, row.template_id)
 
+    def history(self, visitor_id: uuid.UUID) -> list[dict]:
+        rows = self._db.execute(
+            select(GameSession.session_id, CaseTemplate.title, GameSession.saved_at)
+            .join(CaseTemplate, CaseTemplate.template_id == GameSession.template_id)
+            .where(GameSession.visitor_id == visitor_id)
+            .order_by(GameSession.saved_at.desc())
+        )
+        return [dict(row) for row in rows.mappings()]
+
     def list_finished_records(self, visitor_id: uuid.UUID) -> list[VisitorRecordRow]:
         """Closed or finished sessions for this visitor that have an accusation verdict."""
         order_ts = func.coalesce(

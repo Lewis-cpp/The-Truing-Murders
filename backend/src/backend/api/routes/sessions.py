@@ -1,6 +1,7 @@
 """Session resources. Writes carry Idempotency-Key and expected versions; GETs never write."""
 
 from collections.abc import Callable
+from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -47,6 +48,22 @@ def create_session(
         body.confirm_restart,
     )
     return respond(result, rs.ActionResult[rs.SessionView])
+
+
+class HistoryEntry(BaseModel):
+    session_id: UUID
+    title: str
+    saved_at: datetime
+
+
+@router.get("/night/history", response_model=list[HistoryEntry])
+def history(visitor: VisitorId, game: Service) -> list[dict]:
+    return game.archived_games(visitor)
+
+
+@router.get("/night/history/{session_id}", response_model=rs.SessionView)
+def archived_game(session_id: UUID, visitor: VisitorId, game: Service) -> dict:
+    return game.archived_game(visitor, session_id)
 
 
 @router.get("/sessions/current", response_model=rs.CurrentSessionView)

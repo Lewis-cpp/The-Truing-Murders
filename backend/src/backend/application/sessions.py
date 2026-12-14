@@ -248,6 +248,16 @@ class GameService:
     def _is_current(db: Session, visitor_id: uuid.UUID, session_id: uuid.UUID) -> bool:
         return db.get_one(Visitor, visitor_id).current_session_id == session_id
 
+    def archived_games(self, visitor_id: uuid.UUID) -> list[dict]:
+        with self._read() as db:
+            return SessionRepository(db).history(visitor_id)
+
+    def archived_game(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
+        """Never resume, expire a turn, or switch the current session while browsing."""
+        with self._read() as db:
+            _, _, template, case, saved = self._load_owned(db, visitor_id, session_id)
+            return views.session_view(case, template, saved, False, [], False)
+
     def session_view(self, visitor_id: uuid.UUID, session_id: uuid.UUID) -> dict:
         recovered = False
         while True:

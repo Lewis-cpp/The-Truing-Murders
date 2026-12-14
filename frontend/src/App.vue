@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import GameView from './views/GameView.vue'
+import NightGame from './night/Night.vue'
 </script>
 
 <template>
-  <GameView />
+  <NightGame />
 </template>
