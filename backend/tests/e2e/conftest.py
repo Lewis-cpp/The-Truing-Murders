@@ -76,7 +76,7 @@ def servers(migrated_url):
 
 
 @pytest.fixture
-def page(servers, db):
+def browser_page(servers, db):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as playwright:
@@ -84,6 +84,12 @@ def page(servers, db):
         context = browser.new_context(viewport={"width": 1366, "height": 768})
         page = context.new_page()
         page.set_default_timeout(10_000)
-        page.goto(servers)
         yield page
         browser.close()
+
+
+@pytest.fixture
+def page(browser_page, servers):
+    """Keep the original 3D and dossier checks on the classic entry point."""
+    browser_page.goto(f"{servers}/classic/")
+    return browser_page

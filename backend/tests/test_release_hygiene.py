@@ -101,7 +101,9 @@ def test_no_credentials_in_tracked_text():
         assert not pattern.search(text), path
 
 
-def test_readme_is_the_only_tracked_document():
-    files = tracked()
-    assert [path for path in files if path.endswith(".md")] == ["README.md"]
-    assert not any(path.startswith("docs/") for path in files)
+def test_only_reviewed_documents_are_tracked():
+    documents = {p for p in tracked() if p.endswith(".md") or p.startswith("docs/")}
+    assert documents == {"README.md", "docs/night-art.md", "docs/player-experience.md"}
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for path in documents - {"README.md"}:
+        assert f"]({path})" in readme

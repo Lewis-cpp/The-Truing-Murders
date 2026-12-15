@@ -91,6 +91,18 @@ export function newWrite(
   return { key: crypto.randomUUID(), method, path, body, expectedVersion }
 }
 
+/** V1.10 requests replay a bounded list of choices. Retries have no side effects. */
+export async function nightRequest<T>(path: 'state' | 'verdict', body: unknown): Promise<T> {
+  const response = await fetch('/api/v1/night/' + path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    body: JSON.stringify(body),
+  })
+  return parse(response)
+}
+
 async function lookup(key: string): Promise<ActionResult | null> {
   try {
     const record = await get<RequestRecord>(`/api/v1/requests/${key}`)
@@ -128,4 +140,25 @@ export async function send<T>(write: PendingWrite): Promise<ActionResult<T>> {
     throw new UncertainError()
   }
   return parse<ActionResult<T>>(response)
+}
+
+// A suggestion only. Progress is committed by the game after checking the available actions.
+export async function askNight(
+  body: { p: number; question: string; available: string[]; log: string[]; recent?: string[] },
+  signal: AbortSignal,
+): Promise<{
+  action: string | null
+  text: string | null
+  ai: boolean
+  focus?: string
+  direction?: string
+}> {
+  const response = await fetch('/api/v1/night/ask', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+    body: JSON.stringify(body),
+    signal,
+  })
+  return parse(response)
 }

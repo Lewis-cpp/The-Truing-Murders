@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from backend.api.errors import error_response, install_error_handlers
-from backend.api.routes import cases, sessions, visitors
+from backend.api.routes import cases, night_ask, night_game, sessions, visitors
 from backend.application.errors import ApiProblem
 from backend.application.generation import (
     ZOMBIE_REAPER_INTERVAL_SECONDS,
@@ -19,6 +19,7 @@ from backend.application.generation import (
     ZombieRoundReaper,
     close_gateway,
 )
+from backend.application.night_ask import NightInterviews
 from backend.application.sessions import GameService
 from backend.config import Settings
 from backend.infrastructure.llm_client import LLMGateway
@@ -104,6 +105,7 @@ async def lifespan(app: FastAPI):
         gateway = LLMGateway(settings) if settings.llm_enabled else None
         app.state.llm_gateway = gateway
         app.state.llm_config = GenerationConfig.from_settings(settings)
+        app.state.night_interviews = NightInterviews(settings.llm_concurrency)
         dispatcher = ThreadDispatcher(max_workers=settings.llm_concurrency)
         app.state.generation_dispatcher = dispatcher
         reaper = ZombieRoundReaper(session_factory, interval_seconds=ZOMBIE_REAPER_INTERVAL_SECONDS)
@@ -130,6 +132,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="The Truing Murders", version="0.2.0", lifespan=lifespan)
 install_error_handlers(app)
 app.include_router(visitors.router)
+app.include_router(night_game.router)
+app.include_router(night_ask.router)
 app.include_router(cases.router)
 app.include_router(sessions.router)
 

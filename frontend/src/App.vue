@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import GameView from './views/GameView.vue'
+import { defineAsyncComponent } from 'vue'
+import NightGame from './night/Night.vue'
+
+const classic = /^\/classic\/?$/.test(window.location.pathname)
+const ClassicGame = defineAsyncComponent(() => import('./views/GameView.vue'))
 </script>
 
 <template>
-  <GameView />
+  <ClassicGame v-if="classic" />
+  <NightGame v-else />
 </template>
