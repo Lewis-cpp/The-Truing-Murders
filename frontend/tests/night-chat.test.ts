@@ -6,7 +6,9 @@ import { D, SAY, useNight, references } from '../src/night/game'
 import Interview from '../src/night/Interview.vue'
 
 vi.mock('../src/api/client', () => ({ askNight: vi.fn() }))
-vi.mock('../src/composables/useAudio', () => ({ useAudio: () => ({ playSfx: vi.fn() }) }))
+vi.mock('../src/composables/useAudio', () => ({
+  useAudio: () => ({ playSfx: vi.fn(), stopCue: vi.fn() }),
+}))
 
 const examples: Record<string, string> = {
   photo: '说说合照上那张桌子的事吧。',
