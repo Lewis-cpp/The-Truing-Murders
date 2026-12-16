@@ -166,13 +166,21 @@ export function portraitFor(
 const AUDIO_BASE = `${import.meta.env.BASE_URL}audio/`
 
 export const audioFiles = {
+  // Kenney RPG Audio and Interface Sounds (CC0)
+  door: `${AUDIO_BASE}doorOpen_2.ogg`,
+  page: `${AUDIO_BASE}bookFlip2.ogg`,
+  hover: `${AUDIO_BASE}click_001.ogg`,
+  interviewStart: `${AUDIO_BASE}click_005.ogg`,
+  pickerHover: `${AUDIO_BASE}click_002.ogg`,
+  challenge: `${AUDIO_BASE}challenge_hit.wav`,
   evidence: `${AUDIO_BASE}sfx_evidence.mp3`,
   impact: `${AUDIO_BASE}sfx_impact.mp3`,
   verdict: `${AUDIO_BASE}sfx_verdict.mp3`,
   rain: `${AUDIO_BASE}ambient_rain.mp3`,
+  thunder: `${AUDIO_BASE}ambient_thunder.wav`,
 } as const
 
-export type SfxKind = 'evidence' | 'impact' | 'verdict'
+export type SfxKind = Exclude<keyof typeof audioFiles, 'rain' | 'thunder'>
 
 const endings: Record<string, Record<string, string>> = {
   case_001: {

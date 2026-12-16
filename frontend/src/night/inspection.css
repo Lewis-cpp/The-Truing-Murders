@@ -1,0 +1,125 @@
+dialog {
+  padding: 0;
+  border: 1px solid #94724c;
+  border-radius: 6px;
+  max-width: 96vw;
+  max-height: 94dvh;
+  background: #10161e;
+  color: #ece4d6;
+  box-shadow: 0 18px 80px #000c;
+}
+dialog::backdrop {
+  background: #04070bbd;
+  backdrop-filter: blur(7px);
+}
+.station {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(1120px, 142dvh, 94vw);
+  font-family: var(--song);
+}
+.photo {
+  position: relative;
+  /* The artwork and percentage-based overlays must share the same bounds. */
+  width: 100%;
+  aspect-ratio: 4/5;
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  align-self: center;
+  user-select: none;
+}
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: clamp(18px, 2.6vw, 38px);
+  background: radial-gradient(ellipse at top left, #242b30, transparent 80%);
+  max-height: min(700px, 88.75dvh, 58.75vw);
+  overflow: auto;
+}
+header,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  letter-spacing: 0.09em;
+  color: #c8ae82;
+  font-size: 14px;
+}
+header {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 12px;
+}
+header button {
+  font: 26px Georgia;
+}
+.sheet {
+  color: #302619;
+  background: linear-gradient(120deg, #f2e8d3, #ddc8a4);
+  padding: 5%;
+  box-shadow: 0 6px 15px #0007;
+  overflow: auto;
+  min-height: 140px;
+  margin: auto 0;
+  animation: reveal 0.35s ease-out;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+.sheet small {
+  color: #74552b;
+}
+.sheet h2 {
+  font-size: 24px;
+}
+.sheet p {
+  font-size: clamp(15px, 1.15vw, 18px);
+}
+summary {
+  border-top: 1px dashed #816440;
+  padding-top: 10px;
+  cursor: pointer;
+}
+footer button:hover {
+  color: white;
+}
+@media (max-width: 760px), (max-height: 480px) {
+  .station {
+    display: block;
+    width: min(92vw, 480px);
+  }
+  .photo {
+    width: min(100%, 40dvh);
+    margin: auto;
+  }
+  .notes {
+    max-height: none;
+    gap: 10px;
+  }
+  .sheet {
+    overflow: visible;
+  }
+}
+.inspect-guide {
+  margin: auto 0;
+  line-height: 1.8;
+}
+.inspect-guide small {
+  color: #c8ae82;
+  letter-spacing: 0.16em;
+}
+.inspect-guide h2 {
+  font-size: clamp(24px, 2.2vw, 34px);
+  margin: 0.45em 0;
+}
+.inspect-guide strong {
+  display: block;
+  color: #ebb76b;
+  border-top: 1px solid var(--edge);
+  padding-top: 1em;
+  font-size: clamp(16px, 1.3vw, 20px);
+}

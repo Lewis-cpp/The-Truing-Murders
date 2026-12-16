@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
-import { P, C, SAY, BIO, roles, by, portrait, useNight } from './game'
-import { useAudio } from '../composables/useAudio'
+import { P, C, SAY, BIO, roles, by, portrait, useNight, art } from './game'
+import { boardTracks, useAudio } from '../composables/useAudio'
 import { nextHint } from './hints'
 import CaseText from './CaseText.vue'
 defineOptions({ name: 'NightOverlay' })
 const g = useNight(),
   a = useAudio()
+function readTimeline(id: string) {
+  a.playSfx('page')
+  g.read(id)
+}
 const titles = {
   settings: '音画设置',
   hint: '调查思路',
@@ -69,13 +73,25 @@ onBeforeUnmount(() => box.value?.close())
             <input type="checkbox" :checked="a.muted.value" @change="a.setMuted(!a.muted.value)"
           /></label>
           <label
-            >雨声
+            >背景音乐（案情板与审讯）
+            <select
+              :value="a.music.value"
+              @change="a.setMusic(($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="(title, id) in boardTracks" :key="id" :value="id">{{ title }}</option>
+            </select>
+          </label>
+          <label
+            >环境音（雨雷与房间声）
             <input
               type="checkbox"
               :checked="a.ambientEnabled.value"
               @change="a.setAmbientEnabled(!a.ambientEnabled.value)"
           /></label>
-          <p>点击现场的金色标记调查。按 Q 返回上一层。审讯时可在对话框内滚动回看。</p>
+          <p>
+            移动鼠标寻找微光，点击物品调查。按 Tab 或点击下方按钮切换调查点显示。按 Q
+            返回上一层。审讯时可在对话框内滚动回看。
+          </p>
           <small>调查进度自动保存在当前浏览器。旧版存档独立保留。</small>
         </template>
         <template v-else-if="g.modal === 'prologue'">
@@ -127,6 +143,12 @@ onBeforeUnmount(() => box.value?.close())
           </aside>
           <div>
             <h3>{{ C[g.s.idx] }}</h3>
+            <img
+              v-if="g.s.idx === 13"
+              class="phone-print"
+              :src="art('night/phone')"
+              alt="所长办公室内线电话现场特写"
+            />
             <p v-for="(line, i) in g.cards[g.s.idx]" :key="i"><CaseText :text="line" /></p>
             <small v-if="notes.some((n) => n.c === g.s.idx)">原始记录</small>
             <button
@@ -142,7 +164,10 @@ onBeforeUnmount(() => box.value?.close())
         <template v-else-if="g.modal === 'timeline'">
           <div v-for="event in g.timeline" :key="event.text" class="stamp">
             <small>{{ event.time }}</small
-            ><button v-if="event.id" @click="g.read(event.id)">
+            ><button
+              v-if="event.id"
+              @click="readTimeline(event.id)"
+            >
               <CaseText :text="event.text" /> ›</button
             ><CaseText v-else :text="event.text" />
           </div>
@@ -296,6 +321,13 @@ onBeforeUnmount(() => box.value?.close())
   </dialog>
 </template>
 <style scoped>
+.phone-print {
+  display: block;
+  width: min(100%, 360px);
+  margin: 14px auto 18px;
+  border: 7px solid #e6dbc3;
+  box-shadow: 0 5px 16px #0008;
+}
 dialog {
   padding: 0;
   border: 1px solid #9e7c4599;
@@ -422,6 +454,14 @@ label,
 .stamp button {
   padding: 0;
   text-align: left;
+}
+select {
+  background: #121921;
+  border: 1px solid #806644;
+  color: #eed4a1;
+  padding: 6px;
+  font: inherit;
+  max-width: 50%;
 }
 input {
   accent-color: #dba658;

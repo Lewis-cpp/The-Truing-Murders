@@ -3,8 +3,12 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { art, by, C, P, SAY, useNight } from './game'
 import BoardIcon from './BoardIcon.vue'
 import CaseText from './CaseText.vue'
+import { useAudio } from '../composables/useAudio'
+import { useBoardHover } from './boardHover'
 
 const g = useNight()
+const audio = useAudio()
+const hover = useBoardHover()
 const query = ref('')
 const linked = ref(0)
 const indexBox = ref<HTMLElement>()
@@ -65,6 +69,12 @@ const photos = [
   ['office', '20% 73%', 255],
 ] as const
 const illustration = computed(() => {
+  if (current.value === 13)
+    return {
+      backgroundImage: 'url(' + art('night/phone') + ')',
+      backgroundPosition: 'center',
+      backgroundSize: 'cover',
+    }
   const [slug, pos, zoom] = photos[current.value] || photos[0]
   return {
     backgroundImage: 'url(' + art('night/' + slug) + ')',
@@ -115,7 +125,7 @@ watch(current, () => nextTick(scrollSelection), { immediate: true })
           :data-testid="'board-card-' + i"
           :aria-current="current === i ? 'page' : undefined"
           type="button"
-          @click="choose(i)"
+          @click="choose(i); audio.playSfx('page')"
         >
           <BoardIcon :name="iconFor[i] || 'book'" />{{ C[i] }}
         </button>
@@ -124,7 +134,7 @@ watch(current, () => nextTick(scrollSelection), { immediate: true })
         </p>
       </div>
       <label class="archive-filter">
-        <select v-model="linked" aria-label="按已关联的人物筛选卷宗">
+        <select v-model="linked" aria-label="按已关联的人物筛选卷宗" @pointerdown.left="audio.playSfx('page')">
           <option :value="0">全部卷宗 · {{ g.ids.length }}</option>
           <option v-for="p in contacts" :key="p" :value="p">
             {{ P[p] }} · {{ g.s.links[p]?.length || 0 }}
@@ -162,6 +172,7 @@ watch(current, () => nextTick(scrollSelection), { immediate: true })
         <button
           type="button"
           class="testimony"
+          v-on="hover"
           v-for="st in statements"
           :key="st.p"
           :aria-label="'查看' + st.name + '的证词'"
