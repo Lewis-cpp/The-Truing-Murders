@@ -34,6 +34,7 @@ onBeforeUnmount(() => box.value?.close())
 </script>
 <template>
   <dialog
+    data-picker-hover
     ref="box"
     :class="{ wide: !file }"
     aria-labelledby="action-title"

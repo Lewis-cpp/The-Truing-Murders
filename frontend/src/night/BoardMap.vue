@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { P, useNight } from './game'
+import { useBoardHover } from './boardHover'
 
 const g = useNight()
+const hover = useBoardHover()
 // The corridor spans the full width, including the two entrances at its ends.
 const rooms = [
   { p: 0, shape: 'M17 17H332V113H17Z' },
@@ -63,6 +65,7 @@ const rooms = [
         :class="'room-' + room.p"
         :aria-current="g.s.room === room.p ? 'location' : undefined"
         :data-testid="'board-room-' + room.p"
+        v-on="hover"
         @click="g.room(room.p)"
       >
         <svg class="room-light" viewBox="0 0 680 288" aria-hidden="true">

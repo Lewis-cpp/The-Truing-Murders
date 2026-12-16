@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import BoardArchive from './BoardArchive.vue'
+import { useAudio } from '../composables/useAudio'
 import BoardMap from './BoardMap.vue'
+import { useBoardHover } from './boardHover'
 import BoardIcon from './BoardIcon.vue'
 import CaseText from './CaseText.vue'
 import { P, art, by, portrait, roles, useNight } from './game'
 
 defineOptions({ name: 'NightCaseBoard' })
 const g = useNight()
+const audio = useAudio()
+const hover = useBoardHover()
 const sections = ['现场', '卷宗', '人物', '时间线']
 const current = ref(0)
 const masthead = ref<HTMLElement>()
@@ -37,7 +41,12 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateSection)
 })
 
+function startInterview(p: number) {
+  g.interview(p)
+  audio.playSfx('interviewStart')
+}
 function timelineSource(time: string, id: string) {
+  audio.playSfx('page')
   if (id && g.has(id)) {
     g.read(id)
     return
@@ -128,7 +137,13 @@ function person(p: number) {
               <path d="M238 116 767 388M234 388 763 116" stroke="#e0543b" stroke-width="1.7" />
             </svg>
           </div>
-          <div v-for="p in [7, 6, 5, 4]" :key="p" class="photo-sheet" :class="'photo-' + p">
+          <div
+            v-for="p in [7, 6, 5, 4]"
+            :key="p"
+            class="photo-sheet"
+            :class="'photo-' + p"
+            v-on="hover"
+          >
             <i class="pin" aria-hidden="true"></i>
             <i class="pin thread-pin" aria-hidden="true"></i>
             <button
@@ -136,7 +151,7 @@ function person(p: number) {
               class="portrait"
               :aria-label="'审讯' + P[p]"
               :data-testid="'board-talk-' + p"
-              @click="g.interview(p)"
+              @click="startInterview(p)"
             >
               <img :src="portrait(p, g.mood(p))" :alt="P[p]" />
             </button>
@@ -152,7 +167,7 @@ function person(p: number) {
             <button
               class="question"
               type="button"
-              @click="g.interview(p)"
+              @click="startInterview(p)"
               :aria-label="'开始审讯' + P[p]"
             >
               审讯
@@ -160,6 +175,7 @@ function person(p: number) {
           </div>
           <button
             class="photo-sheet deceased"
+            v-on="hover"
             type="button"
             @click="person(8)"
             aria-label="查看陆衡的人物档案"
@@ -196,7 +212,11 @@ function person(p: number) {
         <div class="board-bar"><h2>时间线</h2></div>
         <ol class="event-trace">
           <li v-for="event in g.timeline" :key="event.time + '-' + event.id + '-' + event.text">
-            <button type="button" class="event-line" @click="timelineSource(event.time, event.id)">
+            <button
+              type="button"
+              class="event-line"
+              @click="timelineSource(event.time, event.id)"
+            >
               <i class="pin" aria-hidden="true"></i>
               <span class="event-time">{{ event.time }}</span>
               <CaseText :text="event.text" />

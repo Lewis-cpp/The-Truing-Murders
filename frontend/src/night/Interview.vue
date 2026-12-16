@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useAudio } from '../composables/useAudio'
 import { askNight } from '../api/client'
 import { useNight, P, D, C, SAY, references, by, art, portrait, reply, type Turn } from './game'
 import {
@@ -16,6 +17,7 @@ import CaseText from './CaseText.vue'
 import InterviewPicker from './InterviewPicker.vue'
 defineOptions({ name: 'NightInterview' })
 const g = useNight()
+const audio = useAudio()
 const p = computed(() => g.s.p)
 const who = computed(() => P[p.value])
 const records = computed(() => g.s.turns.filter((t) => t.p === p.value))
@@ -176,6 +178,7 @@ async function act(id: string, ask: string, kind: string, card?: number, directi
   const before = g.attitude(person)
   if (!(await g.act(id))) return false
   if (closed || person !== p.value) return false
+  audio.playSfx(kind === '指出矛盾' && g.has(id) ? 'challenge' : 'evidence')
   storeTurn({
     p: person,
     id,

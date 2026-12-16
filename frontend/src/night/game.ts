@@ -108,6 +108,7 @@ function blank() {
     resume: 'prologue' as Page,
     verdict: null as Result | null,
     opened: [] as number[],
+    stamped: [] as string[],
     seenVote: false,
     results: [] as { tier: number; date: number }[],
   }
@@ -115,8 +116,13 @@ function blank() {
 function load() {
   try {
     const val = JSON.parse(readStored(key) || 'null')
-    if (val && Array.isArray(val.choices) && Array.isArray(val.turns) && val.started)
+    if (val && Array.isArray(val.choices) && Array.isArray(val.turns) && val.started) {
+      if (!Array.isArray(val.stamped)) {
+        val.stamped = Array.isArray(val.log) ? [...val.log] : []
+        if (val.opened?.includes(1)) val.stamped.push('frame')
+      }
       return { ...blank(), ...val } as ReturnType<typeof blank>
+    }
   } catch {
     /* Invalid browser data is never sent to the server. */
   }
@@ -319,6 +325,7 @@ export const useNight = defineStore('night', () => {
     bonus.value = []
     notice.value = ''
     modal.value = ''
+    if (page.value !== to) audio.stopCue()
     page.value = to
     if (s.value.started && to !== 'menu') {
       s.value.resume = to
@@ -330,11 +337,17 @@ export const useNight = defineStore('night', () => {
     s.value.room = n
     s.value.p = n
     open('room')
+    if (n !== 1) audio.playSfx('door')
   }
   function interview(n: number) {
     s.value.p = n
     person.value = n
     open('interview')
+  }
+  function boardCard(index: number) {
+    boardSelection = index
+    board()
+    void nextTick(() => document.getElementById('night-section-1')?.scrollIntoView())
   }
   function board() {
     open('board')
@@ -379,7 +392,6 @@ export const useNight = defineStore('night', () => {
       apply(v)
       s.value.saveAt = Date.now()
       if (has(id)) s.value.idx = by(id).c
-      audio.playSfx(['blame', 'break', 'refute'].includes(id) ? 'impact' : 'evidence')
       if (bonus.value.length)
         toast('补充材料已送达　' + bonus.value.map((k) => C[by(k).c]).join('、'))
       return true
@@ -409,8 +421,8 @@ export const useNight = defineStore('night', () => {
       })
       s.value.verdict = verdict
       s.value.results.unshift({ tier: verdict.tier, date: Date.now() })
-      audio.playSfx('verdict')
       open('result')
+      audio.playSfx('verdict')
     } catch {
       toast('提交失败，结案草稿已保留。')
     } finally {
@@ -448,6 +460,7 @@ export const useNight = defineStore('night', () => {
     room,
     interview,
     board,
+    boardCard,
     start,
     resume,
     read,

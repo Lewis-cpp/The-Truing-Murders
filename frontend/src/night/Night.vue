@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { useBoardHover } from './boardHover'
 import BootScreen from '../components/game/BootScreen.vue'
 import DetectiveMark from '../components/game/DetectiveMark.vue'
 import { useAudio } from '../composables/useAudio'
@@ -13,6 +14,12 @@ defineOptions({ name: 'NightGame' })
 const g = useNight(),
   boot = ref(true),
   audio = useAudio()
+const interviewHover = useBoardHover('button:enabled')
+watch(
+  () => g.page === 'board' || g.page === 'interview',
+  (active) => audio.setCaseMix(active),
+  { immediate: true },
+)
 function unlock() {
   if (!audio.unlocked.value) void audio.unlock()
 }
@@ -35,7 +42,7 @@ function key(e: KeyboardEvent) {
     g.modal = ''
     return
   }
-  if (g.busy) return
+  if (g.busy || document.querySelector('dialog[open]')) return
   if (g.page === 'room' || g.page === 'vote') g.board()
   else if (g.page === 'board') g.open('menu')
 }
@@ -43,10 +50,17 @@ onMounted(() => {
   void g.boot()
   window.addEventListener('keydown', key, true)
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', key, true))
+onBeforeUnmount(() => {
+  audio.setCaseMix(false)
+  window.removeEventListener('keydown', key, true)
+})
 </script>
 <template>
-  <div class="night-game" @pointerdown.capture="unlock">
+  <div
+    class="night-game"
+    @pointerdown.capture="unlock"
+    v-on="g.page === 'interview' ? interviewHover : {}"
+  >
     <BootScreen v-if="boot" @complete="boot = false" />
     <main
       v-if="g.page === 'menu'"
