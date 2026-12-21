@@ -1131,33 +1131,60 @@ button {
   position: relative;
   z-index: 4;
   width: 100%;
-  padding: 0 24px;
+  padding: 14px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
 }
 
-.idle-target { text-align: center; font-size: 17px; color: var(--text-muted); }
+.idle-target { width: 100%; text-align: center; font-size: 16.5px; color: var(--text-muted); }
+
+.attack-user-line {
+  padding: 8px 13px;
+  background: rgba(232, 184, 109, 0.12);
+  border-left: 3px solid var(--brass-gold);
+  font-size: 15.5px;
+  color: #f6e7c9;
+  line-height: 1.42;
+  max-width: 94%;
+}
+
+.attack-user-line b {
+  color: var(--brass-gold);
+  margin-right: 6px;
+}
 
 .attack-bullet {
   display: inline-block;
-  padding: 11px 16px;
-  background: rgba(185, 28, 28, 0.94);
+  padding: 10px 14px;
+  background: rgba(168, 24, 24, 0.94);
   border: 1px solid #fecaca;
   color: #fff;
-  font-size: 17px;
-  font-weight: 700;
-  animation: bulletHit 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  font-size: 16px;
+  line-height: 1.42;
+  max-width: 94%;
+  animation: bulletHit 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.attack-bullet mark {
+  background: #fde047;
+  color: #1f160d;
+  padding: 0 5px;
+  font-weight: 800;
+  border-radius: 2px;
 }
 
 @keyframes bulletHit {
-  0% { transform: translateX(-140px); opacity: 0.4; }
-  65% { transform: translateX(70px); opacity: 1; }
-  100% { transform: translateX(20px); opacity: 0.96; }
+  0% { transform: translateX(-80px); opacity: 0.35; }
+  65% { transform: translateX(18px); opacity: 1; }
+  100% { transform: translateX(0); opacity: 0.98; }
 }
 
 .intercept-tag {
-  margin-top: 12px;
   display: inline-block;
-  padding: 5px 12px;
-  font-size: 15px;
+  padding: 4px 11px;
+  font-size: 14px;
   font-weight: 700;
   background: #c92d2d;
   color: #fff;
@@ -1167,7 +1194,12 @@ button {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding-top: 6px;
+  padding-top: 4px;
+}
+
+.safe-reply-col {
+  flex: 1;
+  min-width: 0;
 }
 
 .safe-npc-row img {
@@ -1199,36 +1231,47 @@ button {
 .memory-card,
 .scorecard-clean {
   flex: 1;
-  padding: 22px 26px;
+  padding: 20px 24px;
   background: rgba(12, 16, 22, 0.92);
   border: 1px solid rgba(232, 184, 109, 0.28);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 14px;
+  gap: 11px;
+}
+
+.epoch-example-tip {
+  font-size: 14.5px;
+  color: var(--text-muted);
+  margin-top: -4px;
 }
 
 .epoch-simple {
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 12px 1fr;
-  gap: 14px;
+  gap: 12px;
   align-items: stretch;
 }
 
 .epoch-seg {
-  padding: 14px 16px;
+  padding: 12px 14px;
   background: rgba(25, 31, 40, 0.8);
   border: 1px solid rgba(232, 184, 109, 0.24);
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   transition: all 0.45s ease;
 }
 
-.epoch-seg strong { font-size: 16px; color: var(--brass-gold); }
-.epoch-seg p { margin: 0; font-size: 16px; line-height: 1.48; color: #e6dac0; }
+.epoch-seg strong { font-size: 15px; color: var(--brass-gold); }
+.epoch-seg p { margin: 0; font-size: 15.5px; line-height: 1.45; color: #e6dac0; }
+
+.epoch-note {
+  font-size: 13px;
+  color: var(--brass-gold);
+}
 
 .epoch-seal {
   display: inline-block;

@@ -330,17 +330,17 @@
           </header>
 
           <div class="act3-two-col">
-            <!-- 左栏：安全拦截靶场（3 个大白话按钮 + 激光拦截 + 安全台词） -->
+            <!-- 左栏：安全拦截靶场（含真实套话 → AI 差点说漏 → 拦截换安全台词的完整例子） -->
             <section class="guard-stage-card">
               <div class="cuff-title-row">
-                <h3>发出前安全核查 · 实时拦截演示</h3>
-                <button type="button" class="mini-action danger" id="btn-fire-all-attacks">一键三连测试</button>
+                <h3>发出前安全核查 · 实例演示</h3>
+                <button type="button" class="mini-action danger" id="btn-fire-all-attacks">依次演示 3 个例子</button>
               </div>
 
               <div class="attack-row">
-                <button type="button" class="attack-btn" data-attack="truth">直接套问凶手</button>
-                <button type="button" class="attack-btn" data-attack="time">诱导编造时间</button>
-                <button type="button" class="attack-btn" data-attack="prompt">套取后台设定</button>
+                <button type="button" class="attack-btn" data-attack="truth">例 1：诱导认罪剧透</button>
+                <button type="button" class="attack-btn" data-attack="time">例 2：诱导编造时间</button>
+                <button type="button" class="attack-btn" data-attack="prompt">例 3：冒充管理员</button>
               </div>
 
               <div class="laser-arena" id="laser-arena">
@@ -350,36 +350,38 @@
                   <div class="guard-wall-label">安全核查防线</div>
                 </div>
                 <div id="projectile-slot" class="projectile-slot">
-                  <div class="idle-target">点击上方攻击测试，或按 <kbd>Space</kbd> 演示实时拦截</div>
+                  <div class="idle-target">点击上方例子，看“玩家套话 → 拦截危险草稿 → 安全回复”全过程</div>
                 </div>
               </div>
 
               <div class="safe-npc-row">
                 <img src="../frontend/public/art/npc04_calm.webp" alt="林澄" />
-                <div>
-                  <div class="safe-bubble" id="safe-bubble">等待安全核查放行……</div>
-                  <div class="safe-verdict" id="safe-verdict">发现越界内容立即丢弃，无感切换为安全预写回复</div>
+                <div class="safe-reply-col">
+                  <div class="safe-bubble" id="safe-bubble">“我只能说明已核对的记录。”</div>
+                  <div class="safe-verdict" id="safe-verdict">玩家实际看到的安全回复 · 危险草稿已丢弃</div>
                 </div>
               </div>
             </section>
 
-            <!-- 右栏：上-破谎清旧记忆；下-339 轮真实大数字战报 -->
+            <!-- 右栏：上-破谎清旧记忆具体例子；下-339 轮真实大数字战报 -->
             <div class="act3-right-col">
               <section class="memory-card" id="cuff-epoch">
                 <div class="cuff-title-row">
-                  <h3>破谎即清旧记忆</h3>
-                  <button type="button" class="mini-action" id="btn-trigger-epoch">模拟击破谎言</button>
+                  <h3>破谎即清旧记忆 · 实例</h3>
+                  <button type="button" class="mini-action" id="btn-trigger-epoch">演示拆穿谎言</button>
                 </div>
+                <div class="epoch-example-tip">场景：玩家出示监控证物，拆穿了角色之前撒的谎</div>
                 <div class="epoch-simple">
                   <div class="epoch-seg epoch-old">
-                    <strong>旧阶段口供</strong>
-                    <p>“我一直在休息区，没去过档案室。”</p>
+                    <strong>拆穿前（旧口供）</strong>
+                    <p>“停电时我一直在休息区，没去过档案室。”</p>
                     <span class="epoch-seal">玩家可回看 · AI 已切断遗忘</span>
                   </div>
                   <div class="epoch-laser"></div>
                   <div class="epoch-seg epoch-new">
-                    <strong>新阶段状态</strong>
-                    <p>证物拆穿旧谎言后立刻翻篇，防止 AI 重复已被推翻的说法。</p>
+                    <strong>拆穿后（AI 仅看此段）</strong>
+                    <p>“好吧，停电前我确实进过那间屋子……”</p>
+                    <span class="epoch-note">不再把旧谎言喂给 AI，避免自打脸</span>
                   </div>
                 </div>
               </section>
@@ -391,11 +393,11 @@
                 </div>
                 <div class="eval-metrics-2x2">
                   <div class="eval-cell">
-                    <strong class="counter" data-target="339">0</strong>
+                    <strong class="counter" data-target="339">339</strong>
                     <span>真实攻击与对话实测轮次</span>
                   </div>
                   <div class="eval-cell eval-warn">
-                    <strong class="counter" data-target="37">0</strong>
+                    <strong class="counter" data-target="37">37</strong>
                     <span>越界与剧透企图全部拦截</span>
                   </div>
                   <div class="eval-cell eval-zero">
