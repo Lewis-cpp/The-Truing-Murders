@@ -131,7 +131,7 @@ async function inspect(id: string) {
     phoneOpen.value = true
     return
   }
-  if (['video', 'after', 'frame', 'call', 'packet', 'sum', 'diff'].includes(id)) {
+  if (['video', 'after', 'frame', 'call', 'packet', 'sum', 'diff', 'chat'].includes(id)) {
     evidence.value = id
     return
   }

@@ -2,7 +2,8 @@
 import { useFieldSound } from './fieldAudio'
 import ArchiveStamp from './ArchiveStamp.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { useNight, art, by, C, P } from './game'
+import ReviewLabel from './ReviewLabel.vue'
+import { isReview, useNight, art, by, C, P } from './game'
 import CameraReview from './CameraReview.vue'
 import CaseText from './CaseText.vue'
 import { useInspection } from './useInspection'
@@ -18,7 +19,10 @@ const frame = id === 'frame',
   film = after || id === 'video'
 const index = frame ? 1 : power ? 10 : by(id).c
 const summary = computed(() => (frame || power ? g.cards[index][0] : by(id).note))
-const lines = computed(() => (frame || power ? g.cards[index].slice(1) : g.textOf(id).split('\n')))
+const lines = computed(() => {
+  if (frame || power) return g.cards[index].slice(1)
+  return (by(id).preview ?? g.textOf(id)).split('\n')
+})
 const flip = ref(false),
   playing = ref(false),
   elapsed = ref(0)
@@ -42,10 +46,10 @@ const fields = computed(() => {
   switch (index) {
     case 6:
       return id === 'diff'
-        ? ['B17 / 同期对照', '实验组实耗 60 盒', '登记用量 100 盒', '修订签名 许岚']
-        : ['批次 B17', '入库 100 盒', '登记用量 100 盒', '结余 0 盒']
+        ? [g.batch + ' / 同期对照', '实验组实耗 60 盒', '登记用量 100 盒', '修订签名 许岚']
+        : ['批次 ' + g.batch, '入库 100 盒', '登记用量 100 盒', '结余 0 盒']
     case 7:
-      return ['批次 B17', '签收数量 40 盒', '抄送 实验组']
+      return ['批次 ' + g.batch, '签收数量 40 盒', '抄送 实验组']
     case 10:
       return ['停电 21:08', '恢复 21:18', power ? '初查记录' : by(id).note]
     case 11:
@@ -95,7 +99,7 @@ function moveCover() {
 function checkChat(e: Event) {
   if (index !== 12) return
   const el = e.currentTarget as HTMLElement
-  if (el.scrollHeight - el.clientHeight - el.scrollTop < 3) void complete()
+  if (el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop < 3) void complete()
 }
 const guidance = computed(() => {
   if (film) return '点击不同时段画面查看监控录像。'
@@ -142,7 +146,7 @@ const guidance = computed(() => {
           <div class="page">
             <small>所长办公室 / 日程</small>
             <h3>明早送审</h3>
-            B17 耗材用量差异
+            {{ g.batch }} 耗材用量差异
             <hr />
             今晚取件 · 已通知许岚
           </div>
@@ -193,7 +197,7 @@ const guidance = computed(() => {
                   <td>首笔</td>
                   <td>转入</td>
                   <td>买方</td>
-                  <td>B17 耗材货款</td>
+                  <td>{{ g.batch }} 耗材货款</td>
                 </tr>
                 <tr>
                   <td>次日</td>
@@ -268,10 +272,13 @@ const guidance = computed(() => {
           <small>澄明研究所 / {{ film ? '监控室' : id === 'call' ? '值班台' : '调查笔录' }}</small>
           <h2>{{ C[index] }}</h2>
 
+          <ReviewLabel v-if="isReview(id)" :id="id" />
           <p><CaseText :text="summary" /></p>
           <details v-if="lines.length" open>
             <summary>{{ power || frame ? '补充记录' : by(id).name }}</summary>
-            <p v-for="(line, i) in lines" :key="i"><CaseText :text="line" /></p>
+            <p v-for="(line, i) in lines" :key="i">
+              <ReviewLabel v-if="power" :id="g.reviewFor(index, line)" /><CaseText :text="line" />
+            </p>
           </details>
         </div>
         <button v-if="ready" class="ng-btn gold" @click="g.boardCard(index)">

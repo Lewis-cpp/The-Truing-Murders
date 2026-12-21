@@ -2,10 +2,11 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from backend.api.dependencies import Origin, idempotency_key, visitor_id
+from backend.application.errors import ApiProblem
 from backend.application.night_case import grade, project, replay
 
 router = APIRouter(
@@ -27,7 +28,7 @@ def state(body: Play) -> dict[str, Any]:
     try:
         return project(body.choices)
     except ValueError as err:
-        raise HTTPException(status_code=409, detail=str(err)) from err
+        raise ApiProblem("SAVE_VERSION_UNSUPPORTED", str(err)) from err
 
 
 @router.post("/verdict")
@@ -35,5 +36,5 @@ def verdict(body: Verdict) -> dict[str, Any]:
     try:
         log, _ = replay(body.choices)
     except ValueError as err:
-        raise HTTPException(status_code=409, detail=str(err)) from err
+        raise ApiProblem("ACTION_NOT_ALLOWED", str(err)) from err
     return grade(log, body.answers, body.proof)

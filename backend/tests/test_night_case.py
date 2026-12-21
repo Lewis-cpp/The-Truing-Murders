@@ -20,6 +20,7 @@ OTHER = "video enter reply linend job call blame attendance neglect relief xuend
 
 def test_projection_keeps_the_last_words_separate():
     state = project(["phone", "echo"])
+    assert state["batch"] == "B17"
     assert state["queue"] == ["echo"]
     assert "echo" not in state["active"] and "parting" not in state["active"]
     assert all("lines" not in a for a in state["D"] if a["id"] != "phone")
@@ -75,6 +76,27 @@ def test_mixed_reference_questions_hide_future_prompts_and_answers():
             assert set(questions) <= valid
     assert STEPS["photo"]["ask"] in project([])["references"][7]
     assert STEPS["parting"]["ask"] in project(MAIN[:-1])["references"][7]
+
+
+def test_incomplete_cases_give_identical_feedback_for_every_suspect():
+    complete, _ = replay(MAIN)
+    for log, proof in [([], PROOF), (complete[:-1], PROOF), (complete, [*PROOF[:3], [11]])]:
+        results = [grade(log, [p, *ANSWERS[1:]], proof) for p in range(4)]
+        assert results[0]["tier"] == 1
+        assert results == [results[0]] * 4
+
+
+def test_phone_preview_is_not_an_archived_record():
+    def chat(state):
+        return next(item for item in state["D"] if item["id"] == "chat")
+
+    assert "preview" not in chat(project([]))
+    opened = project(["packet"])
+    assert chat(opened)["preview"] == STEPS["chat"]["lines"]
+    assert "note" not in chat(opened) and "chat" not in opened["log"]
+    assert "chat" in opened["active"]
+    saved = project(["packet", "chat"])
+    assert "chat" in saved["log"] and chat(saved)["note"]
 
 
 def test_all_grades_and_retry():

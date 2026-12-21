@@ -35,7 +35,7 @@ onMounted(() => {
         <section v-if="kind === 'books'">
           <small>澄明研究所 / 实验组</small>
           <h2>实验耗材记录</h2>
-          <p>批次标识 B17</p>
+          <p>批次标识 {{ g.batch }}</p>
           <div
             v-for="(row, i) in [
               ['本期入库', '100 盒'],
@@ -85,7 +85,9 @@ onMounted(() => {
           <template v-if="kind === 'books'">
             <small>澄明研究所 / 用量核查</small>
             <h2>实验记录</h2>
-            <p><CaseText text="B17 本期入库 100 盒。各组签字确认的实际用量合计 60 盒。" /></p>
+            <p>
+              <CaseText :text="g.batch + ' 本期入库 100 盒。各组签字确认的实际用量合计 60 盒。'" />
+            </p>
             <details open>
               <summary>勘查笔录 · 记录本末页</summary>
               <p>好几页都写着同一句话。</p>

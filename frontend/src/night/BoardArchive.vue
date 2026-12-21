@@ -87,6 +87,11 @@ const shownNote = computed(() => activeRows.value.at(-1) || '')
 function choose(i: number) {
   g.s.idx = i
 }
+function selectFile(i: number) {
+  choose(i)
+  audio.playSfx('page')
+  if (g.unreadReview(i)) detail()
+}
 function detail() {
   g.s.idx = current.value
   g.modal = 'file'
@@ -125,16 +130,21 @@ watch(current, () => nextTick(scrollSelection), { immediate: true })
           :data-testid="'board-card-' + i"
           :aria-current="current === i ? 'page' : undefined"
           type="button"
-          @click="choose(i); audio.playSfx('page')"
+          @click="selectFile(i)"
         >
           <BoardIcon :name="iconFor[i] || 'book'" />{{ C[i] }}
+          <strong v-if="g.unreadReview(i)" class="updated">有更新</strong>
         </button>
         <p v-if="!index.length" class="empty">
           {{ linked && !query ? '尚未归档到这个人名下。' : '没有找到对应线索。' }}
         </p>
       </div>
       <label class="archive-filter">
-        <select v-model="linked" aria-label="按已关联的人物筛选卷宗" @pointerdown.left="audio.playSfx('page')">
+        <select
+          v-model="linked"
+          aria-label="按已关联的人物筛选卷宗"
+          @pointerdown.left="audio.playSfx('page')"
+        >
           <option :value="0">全部卷宗 · {{ g.ids.length }}</option>
           <option v-for="p in contacts" :key="p" :value="p">
             {{ P[p] }} · {{ g.s.links[p]?.length || 0 }}
@@ -155,6 +165,7 @@ watch(current, () => nextTick(scrollSelection), { immediate: true })
           <span class="taped-photo"><span :style="illustration"></span></span>
           <span class="record-text" :key="current">
             <CaseText :text="activeRows[0]" />
+            <b v-if="g.reviewFor(current, shownNote)" class="review-title">补充核查</b>
             <CaseText v-if="activeRows.length > 1" class="latest" :text="shownNote" />
           </span>
         </span>
@@ -272,6 +283,19 @@ watch(current, () => nextTick(scrollSelection), { immediate: true })
   transition:
     background-color var(--tm-motion-duration),
     border-color var(--tm-motion-duration);
+}
+.updated {
+  color: #ffcf80;
+  font-size: 0.8em;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.review-title {
+  color: #854917;
+  font-size: 0.85em;
+}
+.review-title + .latest {
+  margin-top: 0;
 }
 .paper-row + .paper-row {
   margin-top: 0.49em;

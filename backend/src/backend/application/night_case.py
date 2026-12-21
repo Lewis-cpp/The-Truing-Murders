@@ -98,6 +98,9 @@ def project(choices: list[str]) -> dict[str, Any]:
             item.update(step)
         elif key in active or key in pending:
             item["name"] = step["name"]
+            if key == "chat" and key in active:
+                # The phone needs the messages before the player earns the case note.
+                item["preview"] = step["lines"]
             if "ask" in step:
                 item["ask"] = step["ask"]
         actions.append(item)
@@ -107,7 +110,7 @@ def project(choices: list[str]) -> dict[str, Any]:
         "active": active,
         "references": {p: _references(p, active, log) for p in CHECKS},
         "D": actions,
-        **{k: CASE[k] for k in ("P", "C", "INIT", "SAY", "BIO", "questions")},
+        **{k: CASE[k] for k in ("batch", "P", "C", "INIT", "SAY", "BIO", "questions")},
         "reply": CASE["reply"] if "last" in log else [],
     }
 
@@ -130,14 +133,15 @@ def grade(log: list[str], answers: list[int], proof: list[list[int]]) -> dict[st
             "分别问清通话结束前发生了什么、离开办公室前说过什么。",
         ),
     ]
-    if answers[0] != 1:
+    # Never reveal whether a suspect is correct until the case is substantiated.
+    for i, (needed, answer, cards, message) in enumerate(criteria):
+        if not needed <= found or set(proof[i]) != cards or (i > 0 and answers[i] != answer):
+            return {"tier": 1, "message": message}
+    if answers[0] != criteria[0][1]:
         return {
             "tier": 0,
             "message": "再核对一下这个人在停电期间的去向。隐瞒的事，真的和命案有关吗？",
         }
-    for i, (needed, answer, cards, message) in enumerate(criteria):
-        if not needed <= found or answers[i] != answer or set(proof[i]) != cards:
-            return {"tier": 1, "message": message}
     extra = [
         ({"reply", "linend", "job", "enter"}, 2, "林澄"),
         ({"relief", "guard"}, 1, "周启"),

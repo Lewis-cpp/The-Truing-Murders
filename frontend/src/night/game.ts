@@ -11,6 +11,7 @@ export interface Action {
   c: number
   name: string
   lines: string
+  preview?: string
   ask?: string
   chat?: string
   note: string
@@ -51,6 +52,7 @@ interface Snapshot {
   C: string[]
   INIT: [number, string][]
   SAY: string[]
+  batch: string
   BIO: string[]
   questions: Question[]
   reply: string[][]
@@ -90,6 +92,7 @@ export const portrait = (p: number, mood = 'calm') => art('npc0' + (8 - p) + '_'
 export const by = (id: string) => D.find((a) => a.id === id)!
 export const roomNames = ['office', 'corridor', 'reference', 'power']
 const key = 'truing-murders:night:v1.10'
+export const isReview = (id: string) => id === 'echo' || id === 'verify'
 function blank() {
   return {
     p: 0,
@@ -108,32 +111,72 @@ function blank() {
     resume: 'prologue' as Page,
     verdict: null as Result | null,
     opened: [] as number[],
+    unreadReviews: [] as string[],
     stamped: [] as string[],
     seenVote: false,
     results: [] as { tier: number; date: number }[],
   }
 }
-function load() {
+const backupKey = key + ':backup'
+class InvalidSave extends Error {}
+function decodeSave(raw: string) {
   try {
-    const val = JSON.parse(readStored(key) || 'null')
-    if (val && Array.isArray(val.choices) && Array.isArray(val.turns) && val.started) {
-      if (!Array.isArray(val.stamped)) {
-        val.stamped = Array.isArray(val.log) ? [...val.log] : []
-        if (val.opened?.includes(1)) val.stamped.push('frame')
-      }
-      return { ...blank(), ...val } as ReturnType<typeof blank>
+    const val = JSON.parse(raw)
+    const save = { ...blank(), ...val } as ReturnType<typeof blank>
+    const strings = (v: unknown): v is string[] =>
+      Array.isArray(v) && v.every((x) => typeof x === 'string')
+    const cards = (v: unknown) =>
+      Array.isArray(v) && v.every((x) => Number.isInteger(x) && x >= 0 && x < 14)
+    if (
+      val?.started !== true ||
+      !strings(val.choices) ||
+      val.choices.length > 48 ||
+      !Array.isArray(val.turns) ||
+      !save.turns.every(
+        (t) =>
+          t && Number.isInteger(t.p) && typeof t.ask === 'string' && typeof t.answer === 'string',
+      ) ||
+      !['prologue', 'board', 'room', 'interview', 'vote', 'result', 'truth'].includes(
+        save.resume,
+      ) ||
+      ![0, 1, 2, 3].includes(save.room) ||
+      (save.resume === 'interview' && ![4, 5, 6, 7].includes(save.p)) ||
+      (['result', 'truth'].includes(save.resume) && !Number.isInteger(save.verdict?.tier)) ||
+      !Array.isArray(save.answers) ||
+      save.answers.length !== 7 ||
+      !save.answers.every(Number.isInteger) ||
+      !Array.isArray(save.proof) ||
+      save.proof.length !== 4 ||
+      !save.proof.every(cards) ||
+      !save.links ||
+      typeof save.links !== 'object' ||
+      !Object.values(save.links).every(cards) ||
+      !cards(save.opened) ||
+      !strings(save.unreadReviews) ||
+      !save.unreadReviews.every(isReview) ||
+      !strings(save.stamped) ||
+      !Array.isArray(save.results) ||
+      !save.results.every((r) => r && Number.isInteger(r.tier) && Number.isFinite(r.date))
+    )
+      throw new InvalidSave()
+    if (!val.stamped) {
+      save.stamped = strings(val.log) ? [...val.log] : []
+      if (save.opened.includes(1)) save.stamped.push('frame')
     }
+    return save
   } catch {
-    /* Invalid browser data is never sent to the server. */
+    throw new InvalidSave()
   }
-  return blank()
 }
 function replace<T>(target: T[], src: T[]) {
   target.splice(0, target.length, ...src)
 }
 
 export const useNight = defineStore('night', () => {
-  const s = ref(load()),
+  const recovery = ref(false)
+  const hasBackup = ref(false)
+  let lastGood: string | null = null
+  const s = ref(blank()),
     audio = useAudio(),
     page = ref<Page>('menu'),
     modal = ref<Modal>(''),
@@ -146,6 +189,7 @@ export const useNight = defineStore('night', () => {
     saving = ref(true),
     reading = ref(''),
     bonus = ref<string[]>([])
+  const batch = ref('')
   const init = ref<[number, string][]>([]),
     active = ref<string[]>([]),
     legacy = ref<SessionView | null>(null),
@@ -185,6 +229,16 @@ export const useNight = defineStore('night', () => {
       return '周启　“没做。就漏了一次。你要记就记。我到现在都怕是我害死了人。”'
     }
     return lines
+  }
+  function unreadReview(card: number) {
+    return s.value.unreadReviews.find((id) => has(id) && by(id)?.c === card)
+  }
+  function markReviewRead(id: string) {
+    const i = s.value.unreadReviews.indexOf(id)
+    if (i >= 0) s.value.unreadReviews.splice(i, 1)
+  }
+  function reviewFor(card: number, note: string) {
+    return s.value.log.find((id) => isReview(id) && by(id).c === card && by(id).note === note)
   }
   const cards = computed(() => {
     const out: Record<number, string[]> = {}
@@ -263,18 +317,42 @@ export const useNight = defineStore('night', () => {
     )
     Object.assign(references, view.references)
     active.value = view.active
+    batch.value = view.batch ?? ''
     init.value = view.INIT
     s.value.log = view.log
     s.value.queue = view.queue
   }
-  async function boot() {
+  async function boot(mode: 'load' | 'restore' | 'restart' = 'load') {
     if (busy.value) return
     busy.value = true
     error.value = ''
     try {
+      const original = readStored(key)
+      const raw = mode === 'restore' ? readStored(backupKey) : original
+      if (mode === 'restore' && raw === null) throw new InvalidSave()
+      const next = mode === 'restart' || raw === null ? blank() : decodeSave(raw)
       await ensureVisitor()
-      apply(await nightRequest<Snapshot>('state', { choices: s.value.choices }))
+      const view = await nightRequest<Snapshot>('state', { choices: next.choices })
+      if (mode !== 'load') {
+        if (mode === 'restart') {
+          next.started = true
+          next.saveAt = Date.now()
+        }
+        try {
+          if (original !== null) localStorage.setItem(key + ':recovery:' + Date.now(), original)
+          localStorage.setItem(key, JSON.stringify(next))
+        } catch {
+          error.value = '无法安全备份，原存档未覆盖。请释放浏览器存储空间后重试。'
+          return
+        }
+      }
+      s.value = next
+      apply(view)
+      lastGood = next.started ? JSON.stringify(next) : null
       ready.value = true
+      recovery.value = false
+      if (mode === 'restart') open('prologue')
+      if (mode === 'restore') resume()
       void getVisitorRecords()
         .then((v) => {
           records.value = v
@@ -289,8 +367,22 @@ export const useNight = defineStore('night', () => {
         .catch(() => {
           legacyError.value = true
         })
-    } catch {
-      error.value = '未能载入案卷。请确认本机游戏服务和数据库已启动，再重试。'
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code
+      if (
+        err instanceof InvalidSave ||
+        code === 'SAVE_VERSION_UNSUPPORTED' ||
+        code === 'VALIDATION_ERROR'
+      ) {
+        recovery.value = true
+        hasBackup.value = mode !== 'restore' && readStored(backupKey) !== null
+        error.value =
+          mode === 'restore'
+            ? '备用存档也无法读取，原进度未改动。'
+            : '案卷读取失败，存档可能损坏或与当前版本不兼容。'
+      } else {
+        error.value = '未能连接案卷服务，请检查连接后重试。原进度未改动。'
+      }
     } finally {
       busy.value = false
     }
@@ -308,7 +400,13 @@ export const useNight = defineStore('night', () => {
     () => {
       if (!ready.value || !s.value.started) return
       try {
-        localStorage.setItem(key, JSON.stringify(s.value))
+        const raw = JSON.stringify(s.value)
+        // Rotate only server-validated progress. Reloading must not discard the fallback.
+        if (raw !== lastGood || !readStored(backupKey)) {
+          localStorage.setItem(backupKey, lastGood ?? raw)
+        }
+        localStorage.setItem(key, raw)
+        lastGood = raw
         saving.value = true
       } catch {
         saving.value = false
@@ -388,12 +486,16 @@ export const useNight = defineStore('night', () => {
       const choices = [...s.value.choices, id]
       const v = await nightRequest<Snapshot>('state', { choices })
       bonus.value = s.value.queue.filter((k) => v.log.includes(k))
+      const delivered = v.log.filter((k) => isReview(k) && !has(k))
+      s.value.unreadReviews.push(...delivered)
       s.value.choices = choices
       apply(v)
       s.value.saveAt = Date.now()
       if (has(id)) s.value.idx = by(id).c
-      if (bonus.value.length)
+      if (bonus.value.length) {
+        audio.playSfx('delivery')
         toast('补充材料已送达　' + bonus.value.map((k) => C[by(k).c]).join('、'))
+      }
       return true
     } catch {
       toast('本次调查没有保存，请检查连接再试一次。')
@@ -433,6 +535,8 @@ export const useNight = defineStore('night', () => {
     s,
     ready,
     boot,
+    recovery,
+    hasBackup,
     page,
     modal,
     person,
@@ -442,6 +546,10 @@ export const useNight = defineStore('night', () => {
     saving,
     reading,
     bonus,
+    batch,
+    unreadReview,
+    markReviewRead,
+    reviewFor,
     legacy,
     history,
     legacyError,

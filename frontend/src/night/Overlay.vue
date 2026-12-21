@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
-import { P, C, SAY, BIO, roles, by, portrait, useNight, art } from './game'
+import ReviewLabel from './ReviewLabel.vue'
+import { isReview, P, C, SAY, BIO, roles, by, portrait, useNight, art } from './game'
 import { boardTracks, useAudio } from '../composables/useAudio'
 import { nextHint } from './hints'
 import CaseText from './CaseText.vue'
@@ -113,6 +114,7 @@ onBeforeUnmount(() => box.value?.close())
         <template v-else-if="g.modal === 'detail'">
           <small>{{ P[by(g.reading).p] }} / {{ by(g.reading).name }}</small>
           <h3>{{ C[by(g.reading).c] }}</h3>
+          <ReviewLabel v-if="isReview(g.reading)" :id="g.reading" :key="g.reading" />
           <p class="transcript"><CaseText :text="g.textOf(g.reading)" /></p>
           <button
             class="link"
@@ -138,7 +140,7 @@ onBeforeUnmount(() => box.value?.close())
               :class="{ selected: i === g.s.idx }"
               @click="g.s.idx = i"
             >
-              {{ C[i] }}
+              {{ C[i] }} <small v-if="g.unreadReview(i)" class="updated">有更新</small>
             </button>
           </aside>
           <div>
@@ -149,7 +151,10 @@ onBeforeUnmount(() => box.value?.close())
               :src="art('night/phone')"
               alt="所长办公室内线电话现场特写"
             />
-            <p v-for="(line, i) in g.cards[g.s.idx]" :key="i"><CaseText :text="line" /></p>
+            <p v-for="(line, i) in g.cards[g.s.idx]" :key="g.s.idx + '-' + i">
+              <ReviewLabel :id="g.reviewFor(g.s.idx, line)" />
+              <CaseText :text="line" />
+            </p>
             <small v-if="notes.some((n) => n.c === g.s.idx)">原始记录</small>
             <button
               v-for="n in notes.filter((n) => n.c === g.s.idx)"
@@ -164,10 +169,7 @@ onBeforeUnmount(() => box.value?.close())
         <template v-else-if="g.modal === 'timeline'">
           <div v-for="event in g.timeline" :key="event.text" class="stamp">
             <small>{{ event.time }}</small
-            ><button
-              v-if="event.id"
-              @click="readTimeline(event.id)"
-            >
+            ><button v-if="event.id" @click="readTimeline(event.id)">
               <CaseText :text="event.text" /> ›</button
             ><CaseText v-else :text="event.text" />
           </div>
@@ -175,7 +177,8 @@ onBeforeUnmount(() => box.value?.close())
         <template v-else-if="g.modal === 'log'">
           <small v-if="!notes.length">暂无调查记录。先去办公室看看。</small>
           <button v-for="n in [...notes].reverse()" :key="n.id" class="row" @click="g.read(n.id)">
-            <small>{{ P[n.p] }}</small> {{ n.name }} ›
+            <small>{{ P[n.p] }}</small> {{ n.name }}
+            <small v-if="g.s.unreadReviews.includes(n.id)" class="updated">有更新</small> ›
           </button>
         </template>
         <div v-else-if="g.modal === 'people' || g.modal === 'testimony'" class="split">
@@ -321,6 +324,10 @@ onBeforeUnmount(() => box.value?.close())
   </dialog>
 </template>
 <style scoped>
+.updated {
+  color: #ffcf80;
+  font-weight: bold;
+}
 .phone-print {
   display: block;
   width: min(100%, 360px);

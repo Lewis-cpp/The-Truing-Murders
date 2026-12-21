@@ -212,11 +212,7 @@ function person(p: number) {
         <div class="board-bar"><h2>时间线</h2></div>
         <ol class="event-trace">
           <li v-for="event in g.timeline" :key="event.time + '-' + event.id + '-' + event.text">
-            <button
-              type="button"
-              class="event-line"
-              @click="timelineSource(event.time, event.id)"
-            >
+            <button type="button" class="event-line" @click="timelineSource(event.time, event.id)">
               <i class="pin" aria-hidden="true"></i>
               <span class="event-time">{{ event.time }}</span>
               <CaseText :text="event.text" />

@@ -14,6 +14,17 @@ defineOptions({ name: 'NightGame' })
 const g = useNight(),
   boot = ref(true),
   audio = useAudio()
+const noticeBox = ref<HTMLElement>()
+// Keep the delivery banner above inspection dialogs without moving focus.
+watch(
+  [noticeBox, () => g.notice],
+  ([el, message]) => {
+    if (el && message.startsWith('补充材料已送达') && el.showPopover) {
+      el.showPopover()
+    }
+  },
+  { flush: 'post' },
+)
 const interviewHover = useBoardHover('button:enabled')
 watch(
   () => g.page === 'board' || g.page === 'interview',
@@ -102,9 +113,18 @@ onBeforeUnmount(() => {
           历史档案
         </button>
       </nav>
-      <div v-else class="ng-loading">
+      <div v-else class="ng-loading" aria-live="polite">
         {{ g.error || '正在调取案卷…' }}
-        <button v-if="g.error" class="ng-btn" @click="g.boot">重新连接</button>
+        <template v-if="g.error">
+          <button class="ng-btn" @click="g.boot()">重新连接</button>
+          <template v-if="g.recovery">
+            <button v-if="g.hasBackup" class="ng-btn gold" @click="g.boot('restore')">
+              恢复最近一次有效备份
+            </button>
+            <button class="ng-btn" @click="g.boot('restart')">备份异常存档并重新开始</button>
+            <small>恢复或重新开始前，会在本浏览器单独保存原始存档。</small>
+          </template>
+        </template>
       </div>
       <footer>21:25</footer>
     </main>
@@ -134,7 +154,13 @@ onBeforeUnmount(() => {
     <Interview v-else-if="g.page === 'interview'" :key="g.s.p" />
     <Verdict v-else />
     <Overlay v-if="g.modal" :key="g.modal" />
-    <div v-if="(g.notice && !g.modal) || !g.saving" role="status" class="ng-notice">
+    <div
+      ref="noticeBox"
+      :popover="g.notice.startsWith('补充材料已送达') ? 'manual' : undefined"
+      v-if="(g.notice && !g.modal) || !g.saving"
+      role="status"
+      class="ng-notice"
+    >
       {{ g.notice || '浏览器存储不可用，进度仅在当前页面有效。' }}
     </div>
   </div>
@@ -233,6 +259,10 @@ onBeforeUnmount(() => {
   margin-top: 8vh;
   display: grid;
   gap: 1.1vh;
+}
+.ng-loading {
+  max-width: min(26em, 85vw);
+  line-height: 1.6;
 }
 .ng-menu nav button {
   font-size: clamp(20px, 2vw, 36px);
@@ -337,6 +367,8 @@ onBeforeUnmount(() => {
   font-size: 18px;
 }
 .ng-notice {
+  inset: auto;
+  margin: 0;
   position: fixed;
   bottom: 6%;
   left: 50%;

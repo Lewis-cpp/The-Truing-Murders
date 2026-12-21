@@ -100,7 +100,12 @@ let thunder: HTMLAudioElement | null = null
 let stormTimer: number | undefined
 let foreground: HTMLAudioElement | undefined
 const hoverGain = 0.7
-const shortGains = { hover: hoverGain, interviewStart: hoverGain, pickerHover: hoverGain * 0.7 }
+const shortGains = {
+  delivery: 0.24,
+  hover: hoverGain,
+  interviewStart: hoverGain,
+  pickerHover: hoverGain * 0.7,
+}
 const shortSounds = new Map<keyof typeof shortGains, HTMLAudioElement>()
 let duck = 1
 let recovery: number | undefined
@@ -200,7 +205,12 @@ function duckWeather() {
 }
 function playSfx(kind: SfxKind) {
   if (!canPlayAudio() || muted.value || volume.value <= 0) return
-  if (kind === 'hover' || kind === 'pickerHover' || kind === 'interviewStart') {
+  if (
+    kind === 'delivery' ||
+    kind === 'hover' ||
+    kind === 'pickerHover' ||
+    kind === 'interviewStart'
+  ) {
     let sound = shortSounds.get(kind)
     if (!sound) {
       sound = new Audio(audioFiles[kind])

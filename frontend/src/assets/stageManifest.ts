@@ -173,6 +173,7 @@ export const audioFiles = {
   interviewStart: `${AUDIO_BASE}click_005.ogg`,
   pickerHover: `${AUDIO_BASE}click_002.ogg`,
   challenge: `${AUDIO_BASE}challenge_hit.wav`,
+  delivery: `${AUDIO_BASE}sfx_evidence.mp3`,
   evidence: `${AUDIO_BASE}sfx_evidence.mp3`,
   impact: `${AUDIO_BASE}sfx_impact.mp3`,
   verdict: `${AUDIO_BASE}sfx_verdict.mp3`,
