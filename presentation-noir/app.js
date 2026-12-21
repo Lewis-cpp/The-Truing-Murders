@@ -19,9 +19,16 @@ const STATIONS = {
 
 const BEATS = [
   {
-    act: '开场',
+    act: '开场引入',
+    rubric: '评分项：讲解技巧（视频导入）',
+    time: '00:00 – 01:45',
+    title: '开场引入视频（Space 播放暂停 · → 进片头）',
+    note: '按 Space 或点击画面有声播放开场引入视频；播完后会自动平滑淡入《图灵谋杀案》雨夜片头，也可随时按 → 提前切入。',
+  },
+  {
+    act: '片头',
     rubric: '评分项：讲解技巧',
-    time: '00:00 – 00:35',
+    time: '01:45 – 02:10',
     title: '图灵谋杀案 · 雨夜片头',
     note: '“大家好，我们带来的是《图灵谋杀案》——一款让 AI 自由演戏、却绝不剧透跑偏的探案推理游戏。今天我们顺着这张案情板，带大家走完需求、设计、实现与现场试玩。”',
   },
@@ -863,6 +870,14 @@ function main() {
 
   initOpenerRain();
 
+  const introStage = document.getElementById('intro-video-stage');
+  const introVideo = document.getElementById('intro-video');
+  const btnIntroPlay = document.getElementById('btn-intro-play');
+  const btnVidToggle = document.getElementById('btn-vid-toggle');
+  const btnVidMute = document.getElementById('btn-vid-mute');
+  const btnVidSkip = document.getElementById('btn-vid-skip');
+  const vidSeek = document.getElementById('vid-seek');
+  const vidTime = document.getElementById('vid-time');
   const openerEl = document.getElementById('noir-opener');
   const finaleEl = document.getElementById('finale-layer');
   const astAlert = document.getElementById('ast-alert');
@@ -870,6 +885,66 @@ function main() {
 
   let currentBeat = 0;
   let astTimer = null;
+
+  function fmtSec(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function syncVideoUi() {
+    const playing = !introVideo.paused && !introVideo.ended;
+    introStage.classList.toggle('playing', playing);
+    introStage.classList.toggle('paused-mid', !playing && introVideo.currentTime > 0.2);
+    btnVidToggle.textContent = playing ? '暂停' : '播放';
+    btnVidMute.textContent = introVideo.muted ? '已静音' : '有声';
+    const dur = introVideo.duration || 105;
+    vidTime.textContent = `${fmtSec(introVideo.currentTime)} / ${fmtSec(dur)}`;
+    if (dur > 0) vidSeek.value = String(Math.round((introVideo.currentTime / dur) * 1000));
+  }
+
+  function startOrToggleIntroVideo() {
+    if (introVideo.paused || introVideo.ended) {
+      if (introVideo.ended) introVideo.currentTime = 0;
+      introVideo.muted = false;
+      introVideo.play().catch(() => {
+        introVideo.muted = true;
+        introVideo.play().catch(() => {});
+      });
+    } else {
+      introVideo.pause();
+    }
+    syncVideoUi();
+  }
+
+  function stopIntroVideo() {
+    introVideo.pause();
+    syncVideoUi();
+  }
+
+  btnIntroPlay.addEventListener('click', startOrToggleIntroVideo);
+  introVideo.addEventListener('click', startOrToggleIntroVideo);
+  btnVidToggle.addEventListener('click', startOrToggleIntroVideo);
+  btnVidMute.addEventListener('click', () => {
+    introVideo.muted = !introVideo.muted;
+    syncVideoUi();
+  });
+  btnVidSkip.addEventListener('click', () => goToBeat(1));
+  vidSeek.addEventListener('input', () => {
+    if (introVideo.duration) {
+      introVideo.currentTime = (Number(vidSeek.value) / 1000) * introVideo.duration;
+      syncVideoUi();
+    }
+  });
+  introVideo.addEventListener('timeupdate', syncVideoUi);
+  introVideo.addEventListener('play', syncVideoUi);
+  introVideo.addEventListener('pause', syncVideoUi);
+  introVideo.addEventListener('loadedmetadata', syncVideoUi);
+  introVideo.addEventListener('ended', () => {
+    syncVideoUi();
+    if (currentBeat === 0) goToBeat(1);
+  });
 
   function triggerAstFirewall() {
     arch3d.fireAstViolation();
@@ -933,7 +1008,7 @@ function main() {
   }, 1000);
 
   // Overview click-to-fly
-  const stationEntryBeat = { 1: 1, 2: 4, 3: 7, 4: 9, 5: 11 };
+  const stationEntryBeat = { 1: 2, 2: 5, 3: 8, 4: 10, 5: 12 };
   document.querySelectorAll('.station').forEach((st) => {
     st.addEventListener('click', () => {
       if (!camera.overview) return;
@@ -960,10 +1035,27 @@ function main() {
     updateHud(beat);
 
     finaleEl.classList.remove('show-cards', 'show-stamp');
-    finaleEl.setAttribute('aria-hidden', beat >= 13 ? 'false' : 'true');
+    finaleEl.setAttribute('aria-hidden', beat >= 14 ? 'false' : 'true');
 
-    // Beat 0: Unified Dark Noir Rain Opener
+    // Beat 0: Full-Screen Intro Film
     if (beat === 0) {
+      arch3d.setActive(false);
+      introStage.classList.remove('exit');
+      introStage.classList.add('active');
+      openerEl.classList.remove('active', 'exit');
+      camera.focusStation(1, true);
+      twine.revealUpTo(0);
+      syncVideoUi();
+      return;
+    }
+
+    stopIntroVideo();
+    introStage.classList.remove('active');
+    introStage.classList.add('exit');
+
+    // Beat 1: Unified Dark Noir Rain Opener
+    if (beat === 1) {
+      arch3d.setActive(false);
       openerEl.classList.remove('exit');
       openerEl.classList.add('active');
       camera.focusStation(1, true);
@@ -973,28 +1065,29 @@ function main() {
 
     openerEl.classList.remove('active');
     openerEl.classList.add('exit');
-    thesisEl.classList.toggle('visible', beat === 3);
-    if (beat !== 5) astAlert.classList.remove('show');
+    thesisEl.classList.toggle('visible', beat === 4);
+    if (beat !== 6) astAlert.classList.remove('show');
+    arch3d.setActive(beat === 5 || beat === 6 || beat === 7 || beat === 13);
 
     switch (beat) {
-      case 1:
+      case 2:
         setAct1Mode('pain');
         camera.focusStation(1);
         twine.revealUpTo(0);
         runRogueSequence(audio);
         break;
-      case 2:
+      case 3:
         setAct1Mode('req');
         camera.focusStation(1);
         twine.revealUpTo(0);
         audio.play('flip');
         break;
-      case 3:
+      case 4:
         camera.focusStation(1);
         twine.revealUpTo(0);
         audio.play('impact');
         break;
-      case 4:
+      case 5:
         setAct2Mode('arch');
         camera.focusStation(2);
         twine.revealUpTo(1);
@@ -1006,63 +1099,63 @@ function main() {
         });
         audio.play('flip');
         break;
-      case 5:
+      case 6:
         setAct2Mode('arch');
         camera.focusStation(2);
         twine.revealUpTo(1);
         document.querySelectorAll('.end-card').forEach((c) => c.classList.add('lit'));
         triggerAstFirewall();
         break;
-      case 6:
+      case 7:
         setAct2Mode('ui');
         camera.focusStation(2);
         twine.revealUpTo(1);
         arch3d.setExploded(true);
         audio.play('flip');
         break;
-      case 7:
+      case 8:
         camera.focusStation(3);
         twine.revealUpTo(2);
         document.getElementById('cuff-epoch').classList.remove('sliced');
         animateEvalCounters();
         runGuardBarrage(laserSparks, audio);
         break;
-      case 8:
+      case 9:
         camera.focusStation(3);
         twine.revealUpTo(2);
         document.getElementById('cuff-epoch').classList.add('sliced');
         audio.play('verdict');
         break;
-      case 9:
+      case 10:
         camera.focusStation(4);
         twine.revealUpTo(3);
         walkout.reset();
         setTimeout(runFunnelAnimation, 360);
         audio.play('flip');
         break;
-      case 10:
+      case 11:
         camera.focusStation(4);
         twine.revealUpTo(3);
         runFunnelAnimation();
         walkout.runDemoSequence();
         break;
-      case 11:
+      case 12:
         camera.focusStation(5);
         twine.revealUpTo(4);
         revealTeamSection(audio);
         break;
-      case 12:
+      case 13:
         camera.focusPanorama(false, false);
         twine.revealUpTo(5);
         audio.play('flip');
         break;
-      case 13:
+      case 14:
         camera.focusPanorama(false, false);
         twine.revealUpTo(5);
         finaleEl.classList.add('show-cards');
         audio.play('flip');
         break;
-      case 14:
+      case 15:
         camera.focusPanorama(false, false);
         twine.revealUpTo(5);
         finaleEl.classList.add('show-cards', 'show-stamp');
@@ -1086,16 +1179,20 @@ function main() {
     document.getElementById('hud-notes').classList.toggle('active', on);
   });
   document.getElementById('hud-overview').addEventListener('click', () => {
-    if (currentBeat === 0) {
+    if (currentBeat < 2) {
+      stopIntroVideo();
+      introStage.classList.remove('active');
+      introStage.classList.add('exit');
       openerEl.classList.remove('active');
       openerEl.classList.add('exit');
-      currentBeat = 1;
-      updateHud(1);
+      currentBeat = 2;
+      updateHud(2);
     }
     if (camera.overview) goToBeat(currentBeat, currentBeat);
     else {
       finaleEl.classList.remove('show-cards', 'show-stamp');
       twine.revealUpTo(5);
+      arch3d.setActive(true);
       camera.focusPanorama(false, true);
     }
   });
@@ -1115,9 +1212,17 @@ function main() {
     if (qa.isOpen()) return;
 
     switch (e.key) {
+      case ' ':
+        e.preventDefault();
+        if (currentBeat === 0) startOrToggleIntroVideo();
+        else goToBeat(currentBeat + 1);
+        break;
+      case 'p':
+      case 'P':
+        if (currentBeat === 0) startOrToggleIntroVideo();
+        break;
       case 'ArrowRight':
       case 'PageDown':
-      case ' ':
       case 'Enter':
         e.preventDefault();
         goToBeat(currentBeat + 1);

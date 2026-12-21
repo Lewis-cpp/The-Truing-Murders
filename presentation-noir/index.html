@@ -7,8 +7,30 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <!-- ==================== 开场 Beat 0：直接进入统一的暗黑雨夜电影片头 ==================== -->
-    <section id="noir-opener" class="noir-opener active" aria-label="图灵谋杀案雨夜片头">
+    <!-- ==================== 开场 Beat 0：全屏电影引入视频 ==================== -->
+    <section id="intro-video-stage" class="intro-video-stage active" aria-label="开场引入视频">
+      <video id="intro-video" class="intro-video" src="./media/intro.mp4" poster="./media/intro-poster.jpg" playsinline preload="metadata"></video>
+
+      <div id="intro-curtain" class="intro-curtain">
+        <div class="intro-top-tag"><span class="rec-dot"></span>开场引入 · INTRO FILM</div>
+        <button type="button" id="btn-intro-play" class="intro-play-hero" aria-label="播放开场引入视频">
+          <span class="play-ring"><span class="play-tri"></span></span>
+          <span class="play-label">播放开场视频</span>
+          <span class="play-sub">点击画面或按 <kbd>Space</kbd> 有声播放 · 按 <kbd>→</kbd> 随时进入《图灵谋杀案》</span>
+        </button>
+      </div>
+
+      <div id="intro-controls" class="intro-controls">
+        <button type="button" class="mini-action" id="btn-vid-toggle">播放</button>
+        <span class="vid-time" id="vid-time">00:00 / 01:45</span>
+        <input type="range" id="vid-seek" class="vid-seek" min="0" max="1000" value="0" aria-label="视频进度" />
+        <button type="button" class="mini-action" id="btn-vid-mute">有声</button>
+        <button type="button" class="mini-action danger" id="btn-vid-skip">进入片头 →</button>
+      </div>
+    </section>
+
+    <!-- ==================== Beat 1：统一的暗黑雨夜电影片头 ==================== -->
+    <section id="noir-opener" class="noir-opener" aria-label="图灵谋杀案雨夜片头">
       <div class="opener-backdrop"></div>
       <canvas id="opener-rain-canvas" class="fx-canvas" aria-hidden="true"></canvas>
       <div id="flashlight-veil" class="flashlight-veil" aria-hidden="true"></div>
@@ -658,9 +680,9 @@
     <nav class="cinema-hud" aria-label="演示控制栏">
       <div class="hud-left">
         <button type="button" class="hud-btn" id="hud-prev" title="上一拍 (←)">◀</button>
-        <span class="hud-step" id="hud-step">01 / 15</span>
+        <span class="hud-step" id="hud-step">01 / 16</span>
         <button type="button" class="hud-btn" id="hud-next" title="下一拍 (Space / →)">▶</button>
-        <span class="hud-title" id="hud-title">图灵谋杀案</span>
+        <span class="hud-title" id="hud-title">开场引入视频</span>
       </div>
       <div class="hud-progress"><div class="hud-progress-fill" id="hud-progress-fill"></div></div>
       <div class="hud-right">
@@ -672,6 +694,6 @@
       </div>
     </nav>
 
-    <script type="module" src="./app.js"></script>
+    <script defer src="./bundle.js"></script>
   </body>
 </html>
