@@ -5,17 +5,16 @@ import { createArch3D } from './arch3d.js';
    Clean Typography · Generous Whitespace · Plain-Spoken · All 5 Rubric Points
    ========================================================================== */
 
-const WORLD_W = 5600;
-const WORLD_H = 3400;
+const WORLD_W = 5400;
+const WORLD_H = 3160;
 
 const STATIONS = {
   1: { cx: 940, cy: 670, rot: 1.0 },
-  2: { cx: 2800, cy: 610, rot: -0.6 },
-  3: { cx: 4640, cy: 730, rot: 0.8 },
-  4: { cx: 4620, cy: 2550, rot: -0.8 },
-  5: { cx: 2780, cy: 2650, rot: 0.5 },
-  6: { cx: 960, cy: 2530, rot: -0.9 },
-  panorama: { cx: 2800, cy: 1640, rot: 0 },
+  2: { cx: 2700, cy: 610, rot: -0.6 },
+  3: { cx: 4460, cy: 710, rot: 0.8 },
+  4: { cx: 3740, cy: 2430, rot: -0.8 },
+  5: { cx: 1660, cy: 2430, rot: 0.8 },
+  panorama: { cx: 2700, cy: 1560, rot: 0 },
 };
 
 const BEATS = [
@@ -91,20 +90,13 @@ const BEATS = [
   },
   {
     act: '04 · 三次跑题',
-    rubric: '评分项：实现 20%（交互亮点）',
-    time: '05:25 – 05:55',
-    title: '角色真脾气：连聊三次闲话直接离场',
-    note: '演示林澄立绘从平静到焦躁再到受惊并说出原话“我上台做实验汇报都没这么紧张过”：问回案情计数清零，连跑三次则 5 秒自动退回案情板。',
+    rubric: '评分项：实现 20%（交互亮点 + 切真机）',
+    time: '05:25 – 08:40',
+    title: '角色真脾气：连聊三次闲话离场（此处可切真机演示）',
+    note: '演示林澄立绘变脸与原话后，直接切到浏览器真机标签页演示《停电之夜》搜证、自由追问破谎、连聊 3 次闲话被赶走及 3D/CLI 快闪，演示完切回按空格进下一幕！',
   },
   {
-    act: '05 · 实机演示',
-    rubric: '评分项：实现 20% + 团队配合',
-    time: '05:55 – 08:40',
-    title: '进入《停电之夜》现场实机演示',
-    note: '走通搜证归档 → 大白话自由追问与出示证物破谎 → 故意连聊 3 次闲话被赶走（不剧透真凶）→ 顺手闪切 3D 研究所与离线命令行！',
-  },
-  {
-    act: '06 · 团队协作',
+    act: '05 · 团队协作',
     rubric: '评分项：团队合作 20%',
     time: '08:40 – 09:15',
     title: '三大模块清晰分工 · 自动化检查协作合流',
@@ -198,7 +190,7 @@ class CameraRig {
   panoramaScale() {
     const vw = window.innerWidth;
     const vh = window.innerHeight - 50;
-    return Math.min((vw - 88) / 5360, (vh - 80) / 3160);
+    return Math.min((vw - 88) / 5120, (vh - 80) / 2920);
   }
 
   applyTransform(instant = false) {
@@ -265,7 +257,7 @@ class CameraRig {
    ========================================================================== */
 class RedStringDirector {
   constructor() {
-    this.segments = ['twine-1-2', 'twine-2-3', 'twine-3-4', 'twine-4-5', 'twine-5-6', 'twine-6-1'].map((id) => {
+    this.segments = ['twine-1-2', 'twine-2-3', 'twine-3-4', 'twine-4-5', 'twine-5-1'].map((id) => {
       const el = document.getElementById(id);
       const len = el.getTotalLength();
       el.style.strokeDasharray = `${len}`;
@@ -932,26 +924,6 @@ function main() {
     });
   });
 
-  // Live demo timer
-  let demoInterval = null;
-  let demoSec = 205;
-  const demoClock = document.getElementById('demo-clock');
-  const demoBtn = document.getElementById('btn-demo-timer');
-  demoBtn.addEventListener('click', () => {
-    if (demoInterval) {
-      clearInterval(demoInterval);
-      demoInterval = null;
-      demoBtn.textContent = '继续';
-      return;
-    }
-    demoBtn.textContent = '暂停';
-    demoInterval = setInterval(() => {
-      demoSec = Math.max(0, demoSec - 1);
-      demoClock.textContent = `${String(Math.floor(demoSec / 60)).padStart(2, '0')}:${String(demoSec % 60).padStart(2, '0')}`;
-      if (demoSec === 0) { clearInterval(demoInterval); demoInterval = null; }
-    }, 1000);
-  });
-
   // Global 10:00 timer
   let elapsedSec = 0;
   setInterval(() => {
@@ -961,7 +933,7 @@ function main() {
   }, 1000);
 
   // Overview click-to-fly
-  const stationEntryBeat = { 1: 1, 2: 4, 3: 7, 4: 9, 5: 11, 6: 12 };
+  const stationEntryBeat = { 1: 1, 2: 4, 3: 7, 4: 9, 5: 11 };
   document.querySelectorAll('.station').forEach((st) => {
     st.addEventListener('click', () => {
       if (!camera.overview) return;
@@ -988,7 +960,7 @@ function main() {
     updateHud(beat);
 
     finaleEl.classList.remove('show-cards', 'show-stamp');
-    finaleEl.setAttribute('aria-hidden', beat >= 14 ? 'false' : 'true');
+    finaleEl.setAttribute('aria-hidden', beat >= 13 ? 'false' : 'true');
 
     // Beat 0: Unified Dark Noir Rain Opener
     if (beat === 0) {
@@ -1077,27 +1049,22 @@ function main() {
       case 11:
         camera.focusStation(5);
         twine.revealUpTo(4);
-        audio.play('flip');
+        revealTeamSection(audio);
         break;
       case 12:
-        camera.focusStation(6);
+        camera.focusPanorama(false, false);
         twine.revealUpTo(5);
-        revealTeamSection(audio);
+        audio.play('flip');
         break;
       case 13:
         camera.focusPanorama(false, false);
-        twine.revealUpTo(6);
+        twine.revealUpTo(5);
+        finaleEl.classList.add('show-cards');
         audio.play('flip');
         break;
       case 14:
         camera.focusPanorama(false, false);
-        twine.revealUpTo(6);
-        finaleEl.classList.add('show-cards');
-        audio.play('flip');
-        break;
-      case 15:
-        camera.focusPanorama(false, false);
-        twine.revealUpTo(6);
+        twine.revealUpTo(5);
         finaleEl.classList.add('show-cards', 'show-stamp');
         if (movingForward) {
           setTimeout(() => {
@@ -1128,7 +1095,7 @@ function main() {
     if (camera.overview) goToBeat(currentBeat, currentBeat);
     else {
       finaleEl.classList.remove('show-cards', 'show-stamp');
-      twine.revealUpTo(6);
+      twine.revealUpTo(5);
       camera.focusPanorama(false, true);
     }
   });

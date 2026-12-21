@@ -35,7 +35,7 @@
     <!-- ==================== 主舞台：5600 × 3400 六站点无界 Dark Noir 软木案情板 ==================== -->
     <main id="viewport" class="viewport" aria-label="暗黑软木案情板舞台">
       <div id="board-world" class="board-world">
-        <svg id="twine-svg" class="twine-svg" viewBox="0 0 5600 3400" fill="none" aria-hidden="true">
+        <svg id="twine-svg" class="twine-svg" viewBox="0 0 5400 3160" fill="none" aria-hidden="true">
           <defs>
             <filter id="twine-shadow" x="-10%" y="-10%" width="120%" height="120%">
               <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#000000" flood-opacity="0.72" />
@@ -48,17 +48,16 @@
               </feMerge>
             </filter>
           </defs>
-          <path id="twine-1-2" class="twine-path" d="M 1610 660 Q 1860 360 2120 580" />
-          <path id="twine-2-3" class="twine-path" d="M 3480 590 Q 3730 390 3960 720" />
-          <path id="twine-3-4" class="twine-path" d="M 4640 1120 Q 4920 1620 4620 2160" />
-          <path id="twine-4-5" class="twine-path" d="M 3940 2560 Q 3700 2860 3460 2640" />
-          <path id="twine-5-6" class="twine-path" d="M 2100 2640 Q 1860 2840 1640 2540" />
-          <path id="twine-6-1" class="twine-path twine-loop" d="M 960 2140 Q 640 1580 940 1060" />
-          <path class="twine-sub" d="M 1220 1060 Q 1800 1380 2450 1560" />
-          <path class="twine-sub" d="M 2800 1000 Q 2720 1280 2660 1440" />
-          <path class="twine-sub" d="M 4120 1120 Q 3480 1420 2960 1560" />
-          <path class="twine-sub" d="M 2800 1840 Q 2790 2060 2780 2260" />
-          <path class="twine-sub" d="M 1400 2140 Q 1920 1860 2420 1680" />
+          <path id="twine-1-2" class="twine-path" d="M 1610 660 Q 1820 360 2020 580" />
+          <path id="twine-2-3" class="twine-path" d="M 3380 590 Q 3590 380 3780 680" />
+          <path id="twine-3-4" class="twine-path" d="M 4460 1100 Q 4700 1620 4260 2040" />
+          <path id="twine-4-5" class="twine-path" d="M 3060 2450 Q 2700 2760 2340 2450" />
+          <path id="twine-5-1" class="twine-path twine-loop" d="M 1180 2040 Q 740 1600 940 1060" />
+          <path class="twine-sub" d="M 1220 1060 Q 1780 1340 2360 1500" />
+          <path class="twine-sub" d="M 2700 1000 Q 2680 1240 2640 1340" />
+          <path class="twine-sub" d="M 3920 1100 Q 3380 1380 2960 1500" />
+          <path class="twine-sub" d="M 3260 2040 Q 3040 1820 2880 1680" />
+          <path class="twine-sub" d="M 2060 2040 Q 2260 1820 2460 1680" />
         </svg>
 
         <div class="board-props" aria-hidden="true">
@@ -514,58 +513,12 @@
           </div>
         </article>
 
-        <!-- ==================== 站点 5：现场实机演示（实现 20% + 讲解技巧） ==================== -->
+        <!-- ==================== 站点 5：团队分工与协作（团队合作 20%） ==================== -->
         <article id="station-act5" class="station station-act5" data-station="5">
-          <span class="pin pin-crimson pin-tl"></span>
-          <span class="pin pin-brass pin-tr"></span>
-          <header class="station-head">
-            <div class="station-tag tag-crimson"><span class="rec-dot"></span>05 · 现场实机演示</div>
-            <h2>直接进真机，现场体验《停电之夜》</h2>
-          </header>
-
-          <div class="live-hub-grid">
-            <div class="live-launcher">
-              <div class="signal-monitor">
-                <img src="../frontend/public/art/night/office.png" alt="所长办公室现场" />
-                <div class="signal-overlay">
-                  <div class="signal-badge">实机环境就绪</div>
-                  <div class="live-links">
-                    <a href="http://127.0.0.1:5173" target="_blank" rel="noopener" class="launch-btn primary">
-                      打开《停电之夜》网页版
-                    </a>
-                    <a href="http://127.0.0.1:5173/classic/" target="_blank" rel="noopener" class="launch-btn secondary">
-                      闪切经典 3D 研究所
-                    </a>
-                  </div>
-                  <div class="cli-snippet">离线命令行快闪：<code>uv run --offline truing-play</code></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="demo-runbook">
-              <div class="runbook-head">
-                <h3>3 分钟实机路线（防剧透）</h3>
-                <div class="demo-timer">
-                  <span id="demo-clock">03:25</span>
-                  <button type="button" class="mini-action" id="btn-demo-timer">计时</button>
-                </div>
-              </div>
-              <ol class="runbook-list">
-                <li><label><input type="checkbox" /> <strong>搜证归档</strong>：查现场亮点，看卷宗与时间线自动汇总</label></li>
-                <li><label><input type="checkbox" /> <strong>自由追问破谎</strong>：用大白话提问，出示证物拆穿谎言</label></li>
-                <li><label><input type="checkbox" /> <strong>连聊 3 次闲话</strong>：现场看角色变脸把侦探“请出审讯室”</label></li>
-                <li><label><input type="checkbox" /> <strong>一核三端彩蛋</strong>：顺手闪切 3D 研究所与离线命令行</label></li>
-              </ol>
-            </div>
-          </div>
-        </article>
-
-        <!-- ==================== 站点 6：团队分工与协作（团队合作 20%） ==================== -->
-        <article id="station-act6" class="station station-act6" data-station="6">
           <span class="pin pin-brass pin-tl"></span>
           <span class="pin pin-crimson pin-tr"></span>
           <header class="station-head">
-            <div class="station-tag">06 · 团队分工与协作</div>
+            <div class="station-tag">05 · 团队分工与协作</div>
             <h2>三大模块清晰分工，靠自动化检查默契汇合</h2>
           </header>
 
@@ -705,7 +658,7 @@
     <nav class="cinema-hud" aria-label="演示控制栏">
       <div class="hud-left">
         <button type="button" class="hud-btn" id="hud-prev" title="上一拍 (←)">◀</button>
-        <span class="hud-step" id="hud-step">01 / 16</span>
+        <span class="hud-step" id="hud-step">01 / 15</span>
         <button type="button" class="hud-btn" id="hud-next" title="下一拍 (Space / →)">▶</button>
         <span class="hud-title" id="hud-title">图灵谋杀案</span>
       </div>

@@ -229,8 +229,8 @@ button {
   position: absolute;
   top: 0;
   left: 0;
-  width: 5600px;
-  height: 3400px;
+  width: 5400px;
+  height: 3160px;
   transform-origin: 0 0;
   will-change: transform;
   background:
@@ -243,8 +243,8 @@ button {
 .twine-svg {
   position: absolute;
   inset: 0;
-  width: 5600px;
-  height: 3400px;
+  width: 5400px;
+  height: 3160px;
   pointer-events: none;
   z-index: 4;
 }
@@ -278,13 +278,13 @@ button {
 
 .prop-map {
   position: absolute;
-  left: 2380px;
-  top: 1360px;
+  left: 2340px;
+  top: 1290px;
   width: 680px;
   padding: 16px 16px 24px;
   background: var(--parchment);
   color: var(--parchment-ink);
-  transform: rotate(-2.5deg);
+  transform: rotate(-2.2deg);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.72);
 }
 
@@ -329,9 +329,9 @@ button {
   text-align: center;
 }
 
-.prop-pol-1 { left: 3240px; top: 1410px; transform: rotate(4.2deg); }
-.prop-pol-2 { left: 1740px; top: 1460px; transform: rotate(-5.5deg); }
-.prop-pol-3 { left: 3680px; top: 1460px; transform: rotate(-2.8deg); }
+.prop-pol-1 { left: 3200px; top: 1350px; transform: rotate(4.2deg); }
+.prop-pol-2 { left: 1660px; top: 1380px; transform: rotate(-5.5deg); }
+.prop-pol-3 { left: 3640px; top: 1390px; transform: rotate(-2.8deg); }
 
 .prop-note {
   position: absolute;
@@ -346,8 +346,8 @@ button {
 .prop-note strong { display: block; font-size: 18px; color: #8f1d1d; margin-bottom: 8px; }
 .prop-note p { margin: 0; font-size: 21px; line-height: 1.5; font-weight: 700; }
 
-.prop-note-1 { left: 2070px; top: 1530px; transform: rotate(-4deg); }
-.prop-note-2 { left: 4080px; top: 1470px; transform: rotate(3.4deg); }
+.prop-note-1 { left: 2010px; top: 1450px; transform: rotate(-4deg); }
+.prop-note-2 { left: 4030px; top: 1410px; transform: rotate(3.4deg); }
 
 .prop-watermark {
   position: absolute;
@@ -402,11 +402,10 @@ button {
 }
 
 .station-act1 { left: 260px; top: 280px; transform: rotate(-1.0deg); }
-.station-act2 { left: 2120px; top: 220px; transform: rotate(0.6deg); }
-.station-act3 { left: 3960px; top: 340px; transform: rotate(-0.8deg); }
-.station-act4 { left: 3940px; top: 2160px; transform: rotate(0.8deg); }
-.station-act5 { left: 2100px; top: 2260px; transform: rotate(-0.5deg); }
-.station-act6 { left: 280px; top: 2140px; transform: rotate(0.9deg); }
+.station-act2 { left: 2020px; top: 220px; transform: rotate(0.6deg); }
+.station-act3 { left: 3780px; top: 320px; transform: rotate(-0.8deg); }
+.station-act4 { left: 3060px; top: 2040px; transform: rotate(0.8deg); }
+.station-act5 { left: 980px; top: 2040px; transform: rotate(-0.8deg); }
 
 .station-head {
   margin-bottom: 30px;
