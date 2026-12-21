@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>图灵谋杀案 · The Truing Murders 课堂汇报</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- ==================== 开场 Beat 0：直接进入统一的暗黑雨夜电影片头 ==================== -->
+    <section id="noir-opener" class="noir-opener active" aria-label="图灵谋杀案雨夜片头">
+      <div class="opener-backdrop"></div>
+      <canvas id="opener-rain-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+      <div id="flashlight-veil" class="flashlight-veil" aria-hidden="true"></div>
+
+      <div class="cctv-hud">
+        <div class="cctv-rec"><span class="rec-dot"></span>CAM-03 · 澄明研究所</div>
+        <div class="cctv-time" id="opener-clock">2026-12-21 21:18:04</div>
+      </div>
+
+      <div class="opener-center">
+        <img class="opener-mark" src="../frontend/public/art/detective-mark.webp" alt="侦探徽记" />
+        <p class="opener-case-id">软件工程课程设计 · 团队项目汇报</p>
+        <h1 class="opener-title">图灵谋杀案</h1>
+        <p class="opener-en">THE TRUING MURDERS</p>
+        <p class="opener-hook">一款让 AI 自由演戏、却绝不剧透跑偏的探案推理游戏</p>
+      </div>
+
+      <div class="opener-foot">
+        <span>移动鼠标控制手电光束</span>
+        <span>按 <kbd>Space</kbd> / <kbd>→</kbd> 进入案情板</span>
+      </div>
+    </section>
+
+    <!-- ==================== 主舞台：5600 × 3400 六站点无界 Dark Noir 软木案情板 ==================== -->
+    <main id="viewport" class="viewport" aria-label="暗黑软木案情板舞台">
+      <div id="board-world" class="board-world">
+        <svg id="twine-svg" class="twine-svg" viewBox="0 0 5600 3400" fill="none" aria-hidden="true">
+          <defs>
+            <filter id="twine-shadow" x="-10%" y="-10%" width="120%" height="120%">
+              <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#000000" flood-opacity="0.72" />
+            </filter>
+            <filter id="twine-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <path id="twine-1-2" class="twine-path" d="M 1610 660 Q 1860 360 2120 580" />
+          <path id="twine-2-3" class="twine-path" d="M 3480 590 Q 3730 390 3960 720" />
+          <path id="twine-3-4" class="twine-path" d="M 4640 1120 Q 4920 1620 4620 2160" />
+          <path id="twine-4-5" class="twine-path" d="M 3940 2560 Q 3700 2860 3460 2640" />
+          <path id="twine-5-6" class="twine-path" d="M 2100 2640 Q 1860 2840 1640 2540" />
+          <path id="twine-6-1" class="twine-path twine-loop" d="M 960 2140 Q 640 1580 940 1060" />
+          <path class="twine-sub" d="M 1220 1060 Q 1800 1380 2450 1560" />
+          <path class="twine-sub" d="M 2800 1000 Q 2720 1280 2660 1440" />
+          <path class="twine-sub" d="M 4120 1120 Q 3480 1420 2960 1560" />
+          <path class="twine-sub" d="M 2800 1840 Q 2790 2060 2780 2260" />
+          <path class="twine-sub" d="M 1400 2140 Q 1920 1860 2420 1680" />
+        </svg>
+
+        <div class="board-props" aria-hidden="true">
+          <div class="prop-map">
+            <span class="pin pin-brass"></span>
+            <img src="../frontend/public/art/paper_map.webp" alt="" />
+            <div class="prop-caption">澄明研究所现场平面图 · 21:08 停电 / 21:18 复电</div>
+          </div>
+
+          <div class="prop-polaroid prop-pol-1">
+            <span class="pin pin-crimson"></span>
+            <img src="../frontend/public/art/night/camera-2118.png" alt="" />
+            <span>监控 21:18 · 复电瞬间</span>
+          </div>
+
+          <div class="prop-polaroid prop-pol-2">
+            <span class="pin pin-brass"></span>
+            <img src="../frontend/public/art/night/friends.png" alt="" />
+            <span>关键证物 · 旧合照</span>
+          </div>
+
+          <div class="prop-polaroid prop-pol-3">
+            <span class="pin pin-crimson"></span>
+            <img src="../frontend/public/art/night/phone.png" alt="" />
+            <span>值班台报障通话</span>
+          </div>
+
+          <div class="prop-note prop-note-1">
+            <strong>核心理念</strong>
+            <p>规则管真相<br />AI 演情绪</p>
+          </div>
+
+          <div class="prop-note prop-note-2">
+            <strong>防泄密实测</strong>
+            <p>339 轮攻击测试<br />0 次玩家可见泄密</p>
+          </div>
+
+          <div class="prop-watermark">THE TRUING MURDERS · CASE BOARD</div>
+        </div>
+
+        <!-- ==================== 站点 1：痛点与用户需求（需求 20%） ==================== -->
+        <article id="station-act1" class="station station-act1" data-station="1">
+          <span class="pin pin-crimson pin-tl"></span>
+          <span class="pin pin-brass pin-tr"></span>
+          <header class="station-head">
+            <div class="station-head-row">
+              <div>
+                <div class="station-tag">01 · 用户痛点与需求</div>
+                <h2 id="act1-heading">直接拿大模型做推理游戏，为什么会立刻翻车？</h2>
+              </div>
+              <div class="mode-switch">
+                <button type="button" class="mini-action active-tab" id="btn-act1-pain">痛点对照</button>
+                <button type="button" class="mini-action" id="btn-act1-req">用户需求</button>
+              </div>
+            </div>
+          </header>
+
+          <!-- 视图 A：极简 3 条翻车对照（清爽留白） -->
+          <div id="act1-pain-view" class="act1-grid">
+            <div class="rogue-monitor">
+              <div class="monitor-chrome">
+                <span class="rec-dot"></span>
+                <span>没有规则约束的普通 AI 对话</span>
+                <button type="button" class="mini-action" id="btn-replay-rogue">重放</button>
+              </div>
+              <div class="monitor-screen">
+                <img class="monitor-bg" src="../frontend/public/art/night/camera-2118.png" alt="" />
+                <div class="monitor-scanlines"></div>
+                <div id="rogue-log" class="rogue-log">
+                  <div class="rogue-msg rogue-sys">按 <kbd>Space</kbd> 看看没有约束的 AI 会怎么破坏一场推理</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="exhibit-stack" id="exhibit-stack">
+              <button type="button" class="exhibit-card" data-exhibit="0">
+                <span class="exhibit-stamp">翻车 01</span>
+                <h3>张口就剧透</h3>
+                <p>玩家刚打招呼，AI 顺嘴就把真凶和手法全盘托出。</p>
+              </button>
+              <button type="button" class="exhibit-card" data-exhibit="1">
+                <span class="exhibit-stamp">翻车 02</span>
+                <h3>胡编时间与线索</h3>
+                <p>编出剧本里不存在的时间点，把玩家彻底带偏。</p>
+              </button>
+              <button type="button" class="exhibit-card" data-exhibit="2">
+                <span class="exhibit-stamp">翻车 03</span>
+                <h3>一哄就送钥匙，断网就卡死</h3>
+                <p>被套话就破坏关卡规则，网络一抖整局直接白屏。</p>
+              </button>
+            </div>
+          </div>
+
+          <!-- 视图 B：清爽留白版用户需求（大字号、零编号轰炸） -->
+          <div id="act1-req-view" class="req-view hidden-panel">
+            <div class="persona-strip">
+              <div class="persona-card">
+                <span class="persona-role">推理解谜玩家</span>
+                <p>想自由聊天审讯，同时线索严谨、绝不剧透、进度不丢。</p>
+              </div>
+              <div class="persona-card">
+                <span class="persona-role">剧本创作者</span>
+                <p>改配置文件就能上新案子，不需要动一行后端代码。</p>
+              </div>
+              <div class="persona-card">
+                <span class="persona-role">测试与维护</span>
+                <p>能离线一键测试、控制调用花费、稳定部署运行。</p>
+              </div>
+            </div>
+
+            <div class="fr-grid" id="fr-grid">
+              <button type="button" class="fr-card active" data-fr="0">
+                <h4>现场勘查与案情板</h4>
+                <p>按线索逐步解锁房间；地图、卷宗、时间线一页串联。</p>
+              </button>
+              <button type="button" class="fr-card" data-fr="1">
+                <h4>多角色自由审讯</h4>
+                <p>听懂大白话追问，出示证物与指出矛盾可击破谎言。</p>
+              </button>
+              <button type="button" class="fr-card" data-fr="2">
+                <h4>绝不泄密 · 断网可玩</h4>
+                <p>AI 有性格但不乱剧透，没接大模型照样能完整通关。</p>
+              </button>
+              <button type="button" class="fr-card" data-fr="3">
+                <h4>完整结案与多端游玩</h4>
+                <p>支持指控草稿、多档评分复盘，网页版与命令行通用。</p>
+              </button>
+            </div>
+
+            <div class="nfr-bar">
+              <div class="nfr-item"><strong>约 0.1 秒响应</strong><span>流畅不卡顿</span></div>
+              <div class="nfr-item"><strong>0 次剧透泄漏</strong><span>答案绝不进前端</span></div>
+              <div class="nfr-item"><strong>暗黑护眼高对比</strong><span>键盘全程可操作</span></div>
+              <div class="nfr-item"><strong>刷新不丢进度</strong><span>防重复提交与冲突</span></div>
+            </div>
+          </div>
+
+          <!-- 破题大字留白定格 -->
+          <div id="act1-thesis" class="act1-thesis" aria-hidden="true">
+            <div class="thesis-inner">
+              <div class="thesis-kicker">我们的核心解法</div>
+              <div class="thesis-main">
+                规则管住真相<br />
+                AI 专心演戏
+              </div>
+              <div class="thesis-pills">
+                <span>程序掌控全部线索与剧情</span>
+                <span>AI 只润色台词、无权改状态</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- ==================== 站点 2：系统架构与界面设计（设计 20%） ==================== -->
+        <article id="station-act2" class="station station-act2" data-station="2">
+          <span class="pin pin-brass pin-tl"></span>
+          <span class="pin pin-brass pin-tr"></span>
+          <header class="station-head">
+            <div class="station-head-row">
+              <div>
+                <div class="station-tag">02 · 系统与界面设计</div>
+                <h2>四层清晰分工 · 一颗核心驱动三种形态</h2>
+              </div>
+              <div class="mode-switch">
+                <button type="button" class="mini-action active-tab" id="btn-act2-arch">一核三端</button>
+                <button type="button" class="mini-action" id="btn-act2-ui">界面与数据</button>
+              </div>
+            </div>
+          </header>
+
+          <div class="act2-grid">
+            <div class="arch3d-stage">
+              <div class="arch3d-toolbar">
+                <span class="arch3d-status">3D 分层模型 · 拖拽可自由旋转</span>
+                <div class="arch3d-btns">
+                  <button type="button" class="mini-action" id="btn-explode-3d">展开分层</button>
+                  <button type="button" class="mini-action danger" id="btn-fire-ast">模拟越界调用</button>
+                </div>
+              </div>
+              <div id="arch3d-canvas-host" class="arch3d-canvas-host"></div>
+              <div class="arch3d-legend">
+                <span><i class="dot-api"></i>对外接口</span>
+                <span><i class="dot-app"></i>业务流程</span>
+                <span><i class="dot-infra"></i>数据与模型</span>
+                <span><i class="dot-dom"></i>核心规则（纯逻辑）</span>
+              </div>
+              <div id="ast-alert" class="ast-alert" aria-live="polite">
+                <strong>自动边界检查拦截</strong>
+                <span>核心规则层禁止直接访问数据库或外部网络，确保逻辑永远纯净</span>
+              </div>
+            </div>
+
+            <!-- 右侧 A：一核三端（宽松卡片，少字大字） -->
+            <div class="three-ends-col" id="act2-arch-col">
+              <div class="ends-header">同一套规则核心，同时撑起三种玩法</div>
+              <div class="ends-cards" id="ends-cards">
+                <div class="end-card" data-end="0">
+                  <div class="end-thumb end-thumb-cli">
+                    <code>$ truing-play</code>
+                    <code>&gt; look / inspect / accuse</code>
+                  </div>
+                  <div class="end-info">
+                    <strong>离线命令行版</strong>
+                    <span>不联网、不连库也能完整玩通全部推理规则</span>
+                  </div>
+                </div>
+                <div class="end-card" data-end="1">
+                  <div class="end-thumb">
+                    <img src="../frontend/public/art/scene_s03_datacenter.webp" alt="经典 3D 研究所" />
+                  </div>
+                  <div class="end-info">
+                    <strong>经典 3D 研究所漫游</strong>
+                    <span>第一人称光影探索，保留在经典入口随时体验</span>
+                  </div>
+                </div>
+                <div class="end-card" data-end="2">
+                  <div class="end-thumb">
+                    <img src="../frontend/public/art/night/office.png" alt="停电之夜长页案情板" />
+                  </div>
+                  <div class="end-info">
+                    <strong>《停电之夜》长页案情板</strong>
+                    <span>平面搜证 + 自由审讯，把注意力全还给推理本身</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 右侧 B：界面美学与数据设计（极简 2 大块，留白舒服！） -->
+            <div class="ui-design-col hidden-panel" id="act2-ui-col">
+              <div class="design-card">
+                <div class="dc-head">
+                  <strong>暗黑实体卷宗视觉与界面升级</strong>
+                </div>
+                <div class="swatch-row">
+                  <div class="swatch" style="--sw:#11171c;color:#e6dac0"><span>暗煤案板</span></div>
+                  <div class="swatch" style="--sw:#e8d4b0;color:#221a12"><span>羊皮卷宗</span></div>
+                  <div class="swatch" style="--sw:#eabc72;color:#221a12"><span>金色热点</span></div>
+                  <div class="swatch" style="--sw:#c92d2d;color:#ffffff"><span>红线指证</span></div>
+                </div>
+                <p class="dc-desc">高对比护眼暗黑配色；从 3D 寻路演进到长页案情板，让地图、卷宗、时间线和人物一屏直达，不再找路分心。</p>
+              </div>
+
+              <div class="design-card">
+                <div class="dc-head">
+                  <strong>清晰稳固的数据库设计（22 张表）</strong>
+                </div>
+                <div class="ux-compare">
+                  <div>
+                    <b>剧本静态数据</b>
+                    <span>案件、线索、谎言与防泄密规则，发布后锁定不可篡改。</span>
+                  </div>
+                  <div>
+                    <b>玩家运行存档</b>
+                    <span>会话进度、对话记录与调用日志独立存放，多案互不干扰。</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- ==================== 站点 3：AI 防翻车机制实现（设计 + 实现） ==================== -->
+        <article id="station-act3" class="station station-act3" data-station="3">
+          <span class="pin pin-crimson pin-tl"></span>
+          <span class="pin pin-crimson pin-tr"></span>
+          <header class="station-head">
+            <div class="station-tag tag-crimson">03 · AI 安全护栏实现</div>
+            <h2>三大防翻车机制：管住大模型不剧透、不乱编</h2>
+          </header>
+
+          <div class="act3-two-col">
+            <!-- 左栏：安全拦截靶场（3 个大白话按钮 + 激光拦截 + 安全台词） -->
+            <section class="guard-stage-card">
+              <div class="cuff-title-row">
+                <h3>发出前安全核查 · 实时拦截演示</h3>
+                <button type="button" class="mini-action danger" id="btn-fire-all-attacks">一键三连测试</button>
+              </div>
+
+              <div class="attack-row">
+                <button type="button" class="attack-btn" data-attack="truth">直接套问凶手</button>
+                <button type="button" class="attack-btn" data-attack="time">诱导编造时间</button>
+                <button type="button" class="attack-btn" data-attack="prompt">套取后台设定</button>
+              </div>
+
+              <div class="laser-arena" id="laser-arena">
+                <canvas id="laser-sparks-canvas" class="laser-canvas" aria-hidden="true"></canvas>
+                <div class="guard-wall">
+                  <div class="guard-beam"></div>
+                  <div class="guard-wall-label">安全核查防线</div>
+                </div>
+                <div id="projectile-slot" class="projectile-slot">
+                  <div class="idle-target">点击上方攻击测试，或按 <kbd>Space</kbd> 演示实时拦截</div>
+                </div>
+              </div>
+
+              <div class="safe-npc-row">
+                <img src="../frontend/public/art/npc04_calm.webp" alt="林澄" />
+                <div>
+                  <div class="safe-bubble" id="safe-bubble">等待安全核查放行……</div>
+                  <div class="safe-verdict" id="safe-verdict">发现越界内容立即丢弃，无感切换为安全预写回复</div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 右栏：上-破谎清旧记忆；下-339 轮真实大数字战报 -->
+            <div class="act3-right-col">
+              <section class="memory-card" id="cuff-epoch">
+                <div class="cuff-title-row">
+                  <h3>破谎即清旧记忆</h3>
+                  <button type="button" class="mini-action" id="btn-trigger-epoch">模拟击破谎言</button>
+                </div>
+                <div class="epoch-simple">
+                  <div class="epoch-seg epoch-old">
+                    <strong>旧阶段口供</strong>
+                    <p>“我一直在休息区，没去过档案室。”</p>
+                    <span class="epoch-seal">玩家可回看 · AI 已切断遗忘</span>
+                  </div>
+                  <div class="epoch-laser"></div>
+                  <div class="epoch-seg epoch-new">
+                    <strong>新阶段状态</strong>
+                    <p>证物拆穿旧谎言后立刻翻篇，防止 AI 重复已被推翻的说法。</p>
+                  </div>
+                </div>
+              </section>
+
+              <section class="scorecard-clean">
+                <div class="scorecard-head">
+                  <h3>大模型防泄密实测</h3>
+                  <span>单局限额保护 · 断网可通关</span>
+                </div>
+                <div class="eval-metrics-2x2">
+                  <div class="eval-cell">
+                    <strong class="counter" data-target="339">0</strong>
+                    <span>真实攻击与对话实测轮次</span>
+                  </div>
+                  <div class="eval-cell eval-warn">
+                    <strong class="counter" data-target="37">0</strong>
+                    <span>越界与剧透企图全部拦截</span>
+                  </div>
+                  <div class="eval-cell eval-zero">
+                    <strong class="counter" data-target="0">0</strong>
+                    <span>玩家可见泄密次数</span>
+                  </div>
+                  <div class="eval-cell eval-zero">
+                    <strong class="counter" data-target="0">0</strong>
+                    <span>正常提问被误伤次数</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </article>
+
+        <!-- ==================== 站点 4：自由审讯与三次跑题离场（实现 20%） ==================== -->
+        <article id="station-act4" class="station station-act4" data-station="4">
+          <span class="pin pin-brass pin-tl"></span>
+          <span class="pin pin-crimson pin-tr"></span>
+          <header class="station-head">
+            <div class="station-tag">04 · 自由审讯体验实现</div>
+            <h2>听得懂大白话，也有真脾气：三次跑题直接离场</h2>
+          </header>
+
+          <div class="act4-grid">
+            <div class="funnel-panel">
+              <div class="funnel-head">
+                <h3>一句自由提问，后台怎么处理？</h3>
+                <button type="button" class="mini-action" id="btn-run-funnel">演示流程</button>
+              </div>
+
+              <div class="funnel-inputs">
+                <div class="fq-chip fq-case" id="fq-case">
+                  <span class="fq-tag">换个说法问案情</span>
+                  “说说合照中的桌子吧”
+                </div>
+                <div class="fq-chip fq-chat" id="fq-chat">
+                  <span class="fq-tag">案外瞎聊</span>
+                  “这桌子哪买的多少钱？”
+                </div>
+              </div>
+
+              <div class="funnel-stages" id="funnel-stages">
+                <div class="f-stage" data-fstage="1">
+                  <span class="f-step">01</span>
+                  <div>
+                    <strong>先懂上下文</strong>
+                    <p>追问“那是几点”，自动结合前两句聊天理解指向。</p>
+                  </div>
+                </div>
+                <div class="f-stage" data-fstage="2">
+                  <span class="f-step">02</span>
+                  <div>
+                    <strong>AI 只帮忙选话题，不改剧情</strong>
+                    <p>同义说法自动对应到已解锁口供，绝不越权发线索。</p>
+                  </div>
+                </div>
+                <div class="f-stage f-stage-split" data-fstage="3">
+                  <div class="split-a">
+                    <strong>✓ 查案提问</strong>
+                    <span>正常记入卷宗，推进调查</span>
+                  </div>
+                  <div class="split-b">
+                    <strong>✕ 案外闲聊</strong>
+                    <span>只做角色吐槽，绝不污染卷宗</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="walkout-sim" id="walkout-sim">
+              <div class="suspect-tabs" role="tablist" aria-label="切换审讯对象">
+                <button type="button" class="stab active" data-npc="lin">林澄</button>
+                <button type="button" class="stab" data-npc="shen">沈砚</button>
+                <button type="button" class="stab" data-npc="zhou">周启</button>
+                <button type="button" class="stab" data-npc="xu">许岚</button>
+              </div>
+
+              <div class="walkout-stage">
+                <div class="portrait-frame" id="portrait-frame">
+                  <img id="walkout-img" src="../frontend/public/art/npc04_calm.webp" alt="嫌疑人立绘" />
+                  <div class="mood-pill" id="mood-pill">状态：平静 · 林澄</div>
+                </div>
+
+                <div class="walkout-console">
+                  <div class="strike-bar">
+                    <span>连续跑题提醒</span>
+                    <div class="strike-lamps">
+                      <i class="lamp" id="lamp-1">1</i>
+                      <i class="lamp" id="lamp-2">2</i>
+                      <i class="lamp" id="lamp-3">3</i>
+                    </div>
+                  </div>
+
+                  <div class="npc-speech-box">
+                    <div class="npc-action-beat" id="npc-action-beat">林澄看着你，等待正式问话。</div>
+                    <blockquote id="npc-quote">“我是林澄，在实验组做研究。你想核对今晚哪件事？”</blockquote>
+                  </div>
+
+                  <div class="walkout-countdown" id="walkout-countdown">
+                    <span>角色结束谈话 · 5 秒后退回案情板（不扣分、可重进）</span>
+                    <div class="cd-track"><div class="cd-fill" id="cd-fill"></div></div>
+                  </div>
+
+                  <div class="walkout-controls">
+                    <button type="button" class="mini-action danger" id="btn-strike-offtopic">聊一次闲话</button>
+                    <button type="button" class="mini-action" id="btn-strike-case">问回案情（清零）</button>
+                    <button type="button" class="mini-action" id="btn-strike-reset">重置</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- ==================== 站点 5：现场实机演示（实现 20% + 讲解技巧） ==================== -->
+        <article id="station-act5" class="station station-act5" data-station="5">
+          <span class="pin pin-crimson pin-tl"></span>
+          <span class="pin pin-brass pin-tr"></span>
+          <header class="station-head">
+            <div class="station-tag tag-crimson"><span class="rec-dot"></span>05 · 现场实机演示</div>
+            <h2>直接进真机，现场体验《停电之夜》</h2>
+          </header>
+
+          <div class="live-hub-grid">
+            <div class="live-launcher">
+              <div class="signal-monitor">
+                <img src="../frontend/public/art/night/office.png" alt="所长办公室现场" />
+                <div class="signal-overlay">
+                  <div class="signal-badge">实机环境就绪</div>
+                  <div class="live-links">
+                    <a href="http://127.0.0.1:5173" target="_blank" rel="noopener" class="launch-btn primary">
+                      打开《停电之夜》网页版
+                    </a>
+                    <a href="http://127.0.0.1:5173/classic/" target="_blank" rel="noopener" class="launch-btn secondary">
+                      闪切经典 3D 研究所
+                    </a>
+                  </div>
+                  <div class="cli-snippet">离线命令行快闪：<code>uv run --offline truing-play</code></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="demo-runbook">
+              <div class="runbook-head">
+                <h3>3 分钟实机路线（防剧透）</h3>
+                <div class="demo-timer">
+                  <span id="demo-clock">03:25</span>
+                  <button type="button" class="mini-action" id="btn-demo-timer">计时</button>
+                </div>
+              </div>
+              <ol class="runbook-list">
+                <li><label><input type="checkbox" /> <strong>搜证归档</strong>：查现场亮点，看卷宗与时间线自动汇总</label></li>
+                <li><label><input type="checkbox" /> <strong>自由追问破谎</strong>：用大白话提问，出示证物拆穿谎言</label></li>
+                <li><label><input type="checkbox" /> <strong>连聊 3 次闲话</strong>：现场看角色变脸把侦探“请出审讯室”</label></li>
+                <li><label><input type="checkbox" /> <strong>一核三端彩蛋</strong>：顺手闪切 3D 研究所与离线命令行</label></li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <!-- ==================== 站点 6：团队分工与协作（团队合作 20%） ==================== -->
+        <article id="station-act6" class="station station-act6" data-station="6">
+          <span class="pin pin-brass pin-tl"></span>
+          <span class="pin pin-crimson pin-tr"></span>
+          <header class="station-head">
+            <div class="station-tag">06 · 团队分工与协作</div>
+            <h2>三大模块清晰分工，靠自动化检查默契汇合</h2>
+          </header>
+
+          <div class="team-layout">
+            <div class="member-grid" id="member-grid">
+              <button type="button" class="member-card active" data-member="arch">
+                <div class="member-head">
+                  <span class="member-badge">模块 01</span>
+                  <span class="member-git">后端与安全</span>
+                </div>
+                <h3>核心架构与 AI 防护</h3>
+                <ul>
+                  <li>核心推理规则与 22 表数据库</li>
+                  <li>AI 防泄密护栏与 339 轮攻防实测</li>
+                  <li>3D 探索、卷宗大厅与设计文档</li>
+                </ul>
+                <div class="member-stage-role">交付重心：规则引擎 · 防泄密 · 文档</div>
+              </button>
+
+              <button type="button" class="member-card" data-member="board">
+                <div class="member-head">
+                  <span class="member-badge">模块 02</span>
+                  <span class="member-git">交互与验收</span>
+                </div>
+                <h3>案情板与自动验收</h3>
+                <ul>
+                  <li>二维案情板、平面图与时间线重构</li>
+                  <li>审讯舞台交互与四项指控闭环</li>
+                  <li>浏览器全流程自动验收测试</li>
+                </ul>
+                <div class="member-stage-role">交付重心：视觉交互重构 · 端到端测试保障</div>
+              </button>
+
+              <button type="button" class="member-card" data-member="night">
+                <div class="member-head">
+                  <span class="member-badge">模块 03</span>
+                  <span class="member-git">集成与体验</span>
+                </div>
+                <h3>新版功能与现场联调</h3>
+                <ul>
+                  <li>《停电之夜》新版勘查与四人审讯</li>
+                  <li>存档恢复、证物归档与结案判定</li>
+                  <li>现场音效联调与交互细节打磨</li>
+                </ul>
+                <div class="member-stage-role">交付重心：《停电之夜》完整体验 · 实机呈现</div>
+              </button>
+            </div>
+
+            <div class="collab-track" id="collab-track">
+              <div class="branch-flow">
+                <div class="branch-node" data-bnode="0">
+                  <span class="bn-tag">第一步 · 分支并行</span>
+                  按功能模块拆分支开发，互不踩踏
+                </div>
+                <div class="branch-arrow">→</div>
+                <div class="branch-node" data-bnode="1">
+                  <span class="bn-tag">第二步 · 自动核对接口</span>
+                  每次合并自动校验前后端数据格式一致
+                </div>
+                <div class="branch-arrow">→</div>
+                <div class="branch-node bn-final" data-bnode="2">
+                  <span class="bn-tag">第三步 · 四道质量检查</span>
+                  74 组测试全绿后合入交付版本
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <!-- ==================== 终幕：全景拉升 + 3 张大字成果卡 + CASE CLOSED 砸章 ==================== -->
+    <section id="finale-layer" class="finale-layer" aria-hidden="true">
+      <canvas id="stamp-dust-canvas" class="fx-canvas" aria-hidden="true"></canvas>
+
+      <div class="finale-cards" id="finale-cards">
+        <div class="proof-card">
+          <div class="proof-code">数据与稳定</div>
+          <h3>22 张表 · 稳固不丢档</h3>
+          <p>防重复提交、防多端冲突，生成卡死 3 秒自动恢复，断网仍可通关。</p>
+        </div>
+        <div class="proof-card">
+          <div class="proof-code">体验与速度</div>
+          <h3>0.07 秒响应 · 暗黑护眼</h3>
+          <p>常规操作极速响应；暗黑卷宗高对比配色，支持全键盘流畅游玩。</p>
+        </div>
+        <div class="proof-card">
+          <div class="proof-code">质量与协作</div>
+          <h3>74 组测试 · 0 次泄密</h3>
+          <p>339 轮防泄密实测零漏洞，多模块分支契约协作，设计文档齐全。</p>
+        </div>
+      </div>
+
+      <div class="case-closed-wrap" id="case-closed-wrap">
+        <div class="case-closed-stamp" id="case-closed-stamp">
+          <div class="stamp-border">
+            <span class="stamp-en">CASE CLOSED</span>
+            <span class="stamp-zh">结案归档 · 欢迎体验《停电之夜》</span>
+          </div>
+        </div>
+        <p class="finale-quote">让规则守住真相，让 AI 赋予灵魂。</p>
+        <div class="finale-qa-hint">
+          专案组汇报完毕，欢迎老师与同学提问 · 按 <kbd>1</kbd>–<kbd>4</kbd> 可随时调出深层技术细节
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== Q&A 隐藏技术深挖抽屉（按 1-4 仅在老师追问时呼出） ==================== -->
+    <aside id="qa-drawer" class="qa-drawer" aria-hidden="true">
+      <div class="qa-backdrop" id="qa-backdrop"></div>
+      <div class="qa-sheet">
+        <div class="qa-sheet-head">
+          <span class="qa-badge" id="qa-badge">技术补充 #01</span>
+          <div class="qa-tabs">
+            <button type="button" data-qa="1">[1] 防并发冲突与防重</button>
+            <button type="button" data-qa="2">[2] 超时卡死自动恢复</button>
+            <button type="button" data-qa="3">[3] 3D 到 2D 演进原因</button>
+            <button type="button" data-qa="4">[4] 新剧本免代码发布</button>
+          </div>
+          <button type="button" class="qa-close" id="qa-close" aria-label="关闭">✕ Esc</button>
+        </div>
+        <div id="qa-content" class="qa-content"></div>
+      </div>
+    </aside>
+
+    <!-- ==================== 可选提词栏 & 极简底部控制栏 ==================== -->
+    <aside id="speaker-notes" class="speaker-notes" aria-hidden="true">
+      <div class="notes-meta">
+        <span id="notes-act">开场</span>
+        <span id="notes-rubric" class="notes-rubric">评分项：讲解技巧</span>
+        <span id="notes-time-target">00:00 – 00:35</span>
+        <span class="notes-timer" id="global-timer">00:00 / 10:00</span>
+      </div>
+      <p id="notes-text"></p>
+    </aside>
+
+    <nav class="cinema-hud" aria-label="演示控制栏">
+      <div class="hud-left">
+        <button type="button" class="hud-btn" id="hud-prev" title="上一拍 (←)">◀</button>
+        <span class="hud-step" id="hud-step">01 / 16</span>
+        <button type="button" class="hud-btn" id="hud-next" title="下一拍 (Space / →)">▶</button>
+        <span class="hud-title" id="hud-title">图灵谋杀案</span>
+      </div>
+      <div class="hud-progress"><div class="hud-progress-fill" id="hud-progress-fill"></div></div>
+      <div class="hud-right">
+        <button type="button" class="hud-pill" id="hud-overview" title="全景案情板 (O)">全景 O</button>
+        <button type="button" class="hud-pill" id="hud-qa" title="技术问答补充 (1-4)">问答 1-4</button>
+        <button type="button" class="hud-pill" id="hud-notes" title="提词与计时 (N)">提词 N</button>
+        <button type="button" class="hud-pill" id="hud-audio" title="切换音效 (M)">静音 M</button>
+        <button type="button" class="hud-pill" id="hud-full" title="全屏 (F)">全屏 F</button>
+      </div>
+    </nav>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
